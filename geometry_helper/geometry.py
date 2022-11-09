@@ -1,4 +1,5 @@
 import numpy as np
+from petsc4py import PETSc
 
 # function to evaluate the length that exists between two nodes 
 def segment_length(node1, node2):
@@ -76,3 +77,29 @@ def out_cylinder(x):
     marking = np.logical_or(both_acute, outside)
 
     return marking
+
+# calculate the circumference of a vessel slice given its radius
+def vessel_circumference(radius):
+    return PETSc.ScalarType(2*np.pi*radius)
+
+# calculate the surface area of a vessel segment given its radius and its length
+def vessel_surface(radius,length):
+    circumference = vessel_circumference(radius)
+    return PETSc.ScalarType(circumference*length)
+
+# calculate the area of a vessel slice given its radius
+def vessel_area(radius):
+    return float(float(np.pi)*radius*radius)
+
+# calculate the volume of a vessel segment given its radius and its length
+def vessel_volume(radius,length):
+    area = vessel_area(radius)
+    return PETSc.ScalarType(area*length)
+
+# Define functions to find boundaries of the vessel segments
+# Function to find the inlet boundary
+def inlet(x):
+    return np.isclose(x[0],0)
+# Function to find the outlet boundary (Uses knowledge about the geometry)
+def outlet(x):
+    return np.isclose(x[0], np.amax(x[0]))

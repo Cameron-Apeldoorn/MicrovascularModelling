@@ -1,35 +1,16 @@
-L = 1
-H = 1.3
-lambda_ = 1.25 
-mu = 1
-rho = 1
-g = 1
-
-from dolfinx.fem import (Constant, dirichletbc, Function, FunctionSpace, locate_dofs_geometrical,
-                         locate_dofs_topological)
-from dolfinx.fem.petsc import LinearProblem
-from dolfinx.mesh import CellType, create_rectangle, locate_entities_boundary, create_interval, create_box
-from ufl import Identity, Measure, TestFunction, TrialFunction, VectorElement, dot, dx, inner, grad, nabla_div, sym
-from mpi4py import MPI
-from petsc4py.PETSc import ScalarType
-
 import numpy as np
-import pyvista
+from haemodynamics.Bloodflow1D import pressure_velocity_1D_segment, haematocrit_1d_segment
+from oxygen.Oxygen1D import oxygen_1d_segment
 
-mesh = create_interval(MPI.COMM_WORLD,6,[0, L])
-#mesh = create_rectangle(MPI.COMM_WORLD, np.array([[0,0],[L, H]]), [30,30], cell_type=CellType.triangle)
-#mesh = create_box(MPI.COMM_WORLD,[[0, 0, 0], [L,H,L]],[6,6,6])
+node1 = np.array([0,0,0])
+node2 = np.array([50,0,0])
 
-element = VectorElement("CG", mesh.ufl_cell(), 2)
-V = FunctionSpace(mesh, element)
+inlet_pressure = 32
+outlet_pressure = 28
 
+radius = 4
+H_in = 0.45
 
-
-ds = Measure("ds", domain=mesh)
-
-
-u = TrialFunction(V)
-v = TestFunction(V)
-T = Constant(mesh, [ScalarType(0)])
-
-L = inner(T, v) * ds
+pressure, velocity, mesh = pressure_velocity_1D_segment(node1, node2, inlet_pressure, outlet_pressure, radius)
+haematocrit = haematocrit_1d_segment(mesh, velocity, H_in)
+oxygen = oxygen_1d_segment(mesh, velocity, haematocrit, radius)

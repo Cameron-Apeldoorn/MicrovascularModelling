@@ -1,6 +1,6 @@
 import numpy as np
 from petsc4py import PETSc
-from geometry_helper import geometry as g
+from geometry_helper.geometry import vessel_area, segment_length, inlet, outlet
 from haemodynamics import BloodflowHelper
 from dolfinx import fem
 from dolfinx.fem import Constant, Function, FunctionSpace, assemble_scalar, dirichletbc, form, locate_dofs_topological, locate_dofs_geometrical
@@ -48,7 +48,7 @@ def pries_viscosity(haematocrit_discharge, radius, temperature=37):
     C2 = 1/(1+np.power(diameter, 12)*10**-11)
     C = C1 + C2
     
-    viscosity_vessel = viscosity_ref*((1+((viscosity_nominal/viscosity_ref)-1)*(np.power(1-H,C)-1)/(np.power(1-0.45,C)-1)*np.power((D/(D-1.1)),2))*np.power((D/(D-1.1)),2))
+    viscosity_vessel = viscosity_ref*((1+((viscosity_nominal/viscosity_ref)-1)*(np.power(1-H,C)-1)/(np.power(1-0.45,C)-1)*np.power((diameter/(diameter-1.1)),2))*np.power((diameter/(diameter-1.1)),2))
 
     return PETSc.ScalarType(viscosity_vessel)
 ################################################################################################################################################
@@ -92,7 +92,7 @@ mu_v = float(pries_viscosity(H_in, R))
 ################################################################################################################################################
 
 # Establish Geometry
-length = g.segment_length(node1,node2)
+length = segment_length(node1,node2)
 mesh, p_element, v_element = BloodflowHelper.gen_segment_elements(node1, node2, num_cells=3)
 #E stablish Function Spaces
 P = FunctionSpace(mesh, p_element)
@@ -154,20 +154,20 @@ a_mat = [[a_uv,a_pv],[a_uq,a_pq]]
 b_vec = form([b_u,b_p])
 
 # Assemble the matrix in memory
-A = fem.petsc.assemble_matrix_block(a_mat)
+A = fem.petsc.assemble_matrix_block(a_mat, bcs=bcp)
 A.assemble()
 
 # Assemble the vector in memory 
-b = fem.petsc.assemble_vector_block(b_vec, a_mat)
+b = fem.petsc.assemble_vector_block(b_vec, a_mat, bcs=bcp)
 
-# Set near nullspace for pressure
-null_vec = A.createVecLeft()
-offset = V.dofmap.index_map.size_local * V.dofmap.index_map_bs
-null_vec.array[offset:] = 1.0
-null_vec.normalize()
-nsp = PETSc.NullSpace().create(vectors=[null_vec])
-#assert nsp.test(A)
-A.setNullSpace(nsp)
+# # Set near nullspace for pressure
+# null_vec = A.createVecLeft()
+# offset = V.dofmap.index_map.size_local * V.dofmap.index_map_bs
+# null_vec.array[offset:] = 1.0
+# null_vec.normalize()
+# nsp = PETSc.NullSpace().create(vectors=[null_vec])
+# #assert nsp.test(A)
+# A.setNullSpace(nsp)
 
 # Build IndexSets for each field (global dof indices for each field)
 V_map = V.dofmap.index_map
@@ -243,10 +243,10 @@ A_h.assemble()
 # Assemble the vector in memory
 b_h = fem.petsc.assemble_vector(form(L_h))
 
-print(A_h.getValues(range(A_h.getSize()[0]),range(A_h.getSize()[1])))
+#print(A_h.getValues(range(A_h.getSize()[0]),range(A_h.getSize()[1])))
 B = A_h.convert("dense")
-C = A_h.getDenseArray()
-print(C)
+#C = A_h.getDenseArray()
+#print(C)
 
 #print(b_h)
 D = b_h.getArray()
@@ -311,24 +311,19 @@ def o_initial(x):
 o_k.interpolate(o_initial)
 
 def modify_velocity(Ck):
-    return 1 + kappa1 * ((Ck**(hill_exponent-1))/(Ck**hill_exponent + kappa2))
+    return (kappa1 * h_output * ((Ck**(hill_exponent-1))/(Ck**hill_exponent + kappa2)))
 
 
 Dov = inner(vessel_area(R) * diffusivity_O2_v * grad(o)[0], grad(o_prime)[0]) * dx
-Aov1 = inner(vessel_area(R) * modify_velocity(o_k) * grad(o)[0], o_prime) * dx
-Aov2 = inner(vessel_area(R) * div(modify_velocity(o_k)) * o, o_prime) * dx
+Aov1 = inner(vessel_area(R) * u_results[0] * (1 + modify_velocity(o_k)) * grad(o)[0], o_prime) * dx
+Aov2 = inner(vessel_area(R) * grad(u_results[0] * (1 + modify_velocity(o_k)))[0] * o, o_prime) * dx
 Aov3 = inner(vessel_area(R) * betav * o, o_prime) * ds(2) 
-Aov = Aov1 + Aov3
+Aov = Aov1 + Aov2 + Aov3
 
 Fov = inner(Constant(mesh, PETSc.ScalarType(0)), o_prime) * dx - inner(vessel_area(R) * betav * o_outlet, o_prime) * ds(2) 
 
-dvo = form(Dov)
-avo = form(Aov)
-#print("Aov rank:", rank(Aov))
-
 a_o = form(Dov + Aov)
 L_o = Fov
-
 
 A_o = fem.petsc.assemble_matrix(a_o, bcs = bcsO2)
 A_o.assemble()
@@ -339,7 +334,7 @@ fem.petsc.apply_lifting(b_o, [a_o], bcs=[bcsO2])
 b_o.ghostUpdate(addv=PETSc.InsertMode.ADD, mode=PETSc.ScatterMode.REVERSE)
 fem.petsc.set_bc(b_o, bcsO2)
 
-B = A_o.convert("dense")
+#B = A_o.convert("dense")
 # print("u_results rank:", rank(u_results))
 # print("o_output rank:", rank(o_output))
 # print("Modified Velocity rank: ", rank(div(modified_velocity)))

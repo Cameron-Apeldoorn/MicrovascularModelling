@@ -19,14 +19,5 @@
         </Attribute>
       </Grid>
     </Grid>
-    <Grid Name="Facet tag" GridType="Uniform">
-      <xi:include xpointer="xpointer(/Xdmf/Domain/Grid/Geometry)" />
-      <Topology TopologyType="PolyVertex" NumberOfElements="2" NodesPerElement="1">
-        <DataItem Dimensions="2 1" NumberType="Int" Format="HDF">haematocrit.h5:/MeshTags/Facet tag/topology</DataItem>
-      </Topology>
-      <Attribute Name="Facet tag" AttributeType="Scalar" Center="Cell">
-        <DataItem Dimensions="2 1" Format="HDF">haematocrit.h5:/MeshTags/Facet tag/Values</DataItem>
-      </Attribute>
-    </Grid>
   </Domain>
 </Xdmf>

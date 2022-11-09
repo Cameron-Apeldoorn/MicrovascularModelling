@@ -31,4 +31,22 @@ def gen_segment_elements(node1,node2,num_cells = 10):
 
     return mesh, p_element, v_element
 
+def pries_viscosity(haematocrit_discharge, radius, temperature=37):
+    #basic establishing coefficients
+    H = haematocrit_discharge
+    diameter = 2 * radius
+    #chain of viscosity calculations
+    viscosity_water_0 = 1.808 #centipoise viscosity at 0 degrees celcius
+    viscosity_ref = 1.8*viscosity_water_0/(1+0.0337*temperature+0.00022*temperature*temperature) #reference viscosity adjusting from water to blood
+    viscosity_nominal = viscosity_ref*(6*np.exp(-0.085*diameter)+3.2-2.44*np.exp(-0.06*np.power(diameter, 0.645))) #value of a nominal viscosity with H=0.45
+    C11 = (0.8+np.exp(-0.075*diameter)) #C is a diameter dependent parameter
+    C12 = (-1+1/(1+np.power(diameter, 12)*10**-11))
+    C1 = C11*C12
+    C2 = 1/(1+np.power(diameter, 12)*10**-11)
+    C = C1 + C2
+    
+    viscosity_vessel = viscosity_ref*((1+((viscosity_nominal/viscosity_ref)-1)*(np.power(1-H,C)-1)/(np.power(1-0.45,C)-1)*np.power((diameter/(diameter-1.1)),2))*np.power((diameter/(diameter-1.1)),2))
+
+    return PETSc.ScalarType(viscosity_vessel)
+
 
