@@ -147,23 +147,43 @@ outlet_facets3 = locate_entities_boundary(mesh3, fdim, outlet)
 marked_facets = np.hstack([inlet_facets1, outlet_facets1])
 marked_values = np.hstack([np.full_like(inlet_facets1, 1), np.full_like(outlet_facets1, 2)])
 sorted_facets = np.argsort(marked_facets)
-facet_tag = meshtags(mesh1, fdim, marked_facets[sorted_facets], marked_values[sorted_facets])
-facet_tag.name = "Facet tag"
+facet_tag1 = meshtags(mesh1, fdim, marked_facets[sorted_facets], marked_values[sorted_facets])
+facet_tag1.name = "Facet tag"
 
 # Create an integration measure associated with specific boundaries
-ds = Measure("ds", domain = mesh, subdomain_data = facet_tag)
+ds1 = Measure("ds", domain = mesh1, subdomain_data = facet_tag1)
+
+# Mark and tag the inlet and outlet facets
+marked_facets = np.hstack([inlet_facets2, outlet_facets2])
+marked_values = np.hstack([np.full_like(inlet_facets2, 1), np.full_like(outlet_facets2, 2)])
+sorted_facets = np.argsort(marked_facets)
+facet_tag2 = meshtags(mesh2, fdim, marked_facets[sorted_facets], marked_values[sorted_facets])
+facet_tag2.name = "Facet tag"
+
+# Create an integration measure associated with specific boundaries
+ds2 = Measure("ds", domain = mesh2, subdomain_data = facet_tag2)
+
+# Mark and tag the inlet and outlet facets
+marked_facets = np.hstack([inlet_facets3, outlet_facets3])
+marked_values = np.hstack([np.full_like(inlet_facets3, 1), np.full_like(outlet_facets3, 2)])
+sorted_facets = np.argsort(marked_facets)
+facet_tag3 = meshtags(mesh3, fdim, marked_facets[sorted_facets], marked_values[sorted_facets])
+facet_tag3.name = "Facet tag"
+
+# Create an integration measure associated with specific boundaries
+ds3 = Measure("ds", domain = mesh1, subdomain_data = facet_tag3)
 
 # Construct the block components of the Matrix in the linear system
-a_uv = form(inner(float(-2 * (mu_v/(R*R)) * -4) * vessel_area(R) * u, v) * dx)
-a_pv = form(- inner(p * (vessel_area(R)), div(v)) * dx)
-a_uq = form(inner(vessel_area(R)* div(u), q) * dx)
-a_pq = form(inner(Constant(mesh, PETSc.ScalarType(0)) * p, q) * dx)
+a_uv1 = form(inner(float(-2 * (mu_v/(R*R)) * -4) * vessel_area(R) * u1, v1) * dx)
+a_pv1 = form(- inner(p1 * (vessel_area(R)), div(v1)) * dx)
+a_uq1 = form(inner(vessel_area(R)* div(u1), q1) * dx)
+a_pq1 = form(inner(Constant(mesh1, PETSc.ScalarType(0)) * p1, q1) * dx)
 
 # Construct the block components of the Vector in the linear system
-flux_in = -Constant(mesh, [inlet_pressure * vessel_area(R)])
-flux_out = -Constant(mesh, [outlet_pressure * vessel_area(R)])
+flux_in = -Constant(mesh1, [inlet_pressure * vessel_area(R)])
+flux_out = -Constant(mesh1, [outlet_pressure * vessel_area(R)])
 
-b_u = -(inner(flux_in, v) * ds(1) - inner(flux_out, v) * ds(2))
+b_u = -(inner(flux_in, v1) * ds(1) - inner(flux_out, v1) * ds(2))
 b_p = inner(Constant(mesh, PETSc.ScalarType(0)), q) * dx
 
 # Build the matrix and vector
