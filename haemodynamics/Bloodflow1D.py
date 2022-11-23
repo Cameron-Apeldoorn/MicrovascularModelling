@@ -51,7 +51,7 @@ mu_v = float(BloodflowHelper.pries_viscosity(H_in, R*10**6))
 ################################################################################################################################################
 ##############################################################    1D Haemodynamics      ########################################################
 ################################################################################################################################################
-def pressure_velocity_1D_segment(node1, node2, inlet_pressure, outlet_pressure, R, mu_v = mu_v, num_cells=3):
+def pressure_velocity_1D_segment(node1, node2, inlet_pressure, outlet_pressure, R, mu_v = mu_v, num_cells=1):
     # Establish Geometry
     length = segment_length(node1,node2)
     mesh, p_element, v_element = BloodflowHelper.gen_segment_elements(node1, node2, num_cells)

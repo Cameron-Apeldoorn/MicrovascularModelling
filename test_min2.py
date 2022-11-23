@@ -21,7 +21,7 @@ print("Viscosity in Centipoise is: ", viscosity)
 viscosity = viscosity * 10**-3 #convert to Pa
 
 # Solve for the Pressure and Velocity in the segment
-pressure, velocity, mesh = pressure_velocity_1D_segment(node1, node2, inlet_pressure, outlet_pressure, radius, viscosity, num_cells=3)
+pressure, velocity, mesh = pressure_velocity_1D_segment(node1, node2, inlet_pressure, outlet_pressure, radius, viscosity, num_cells=1)
 # Solve for the Haematocrit in the segment
 haematocrit = haematocrit_1d_segment(mesh, velocity, H_in)
 # Solve for the Oxygen in the segment
