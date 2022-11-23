@@ -21,7 +21,7 @@ d = PETSc.ScalarType(0.0001)
 # characteristic length of the domain | unit = m | value = 1x10^-4
 D = PETSc.ScalarType(0.0001) 
 # average radius | unit = m | value = 4x10^-6
-R = PETSc.ScalarType(4*10**-0) 
+R = PETSc.ScalarType(4*10**-6) 
 # tissue hydraulic conductivity | unit = m^2 | value = 1x10^-18
 K = PETSc.ScalarType(1*10**-18)
 # interstitial fluid viscosity | unit = cP | value = 1.2
@@ -44,16 +44,17 @@ B_t = PETSc.ScalarType(5*10**-11)
 p_far = PETSc.ScalarType(-1)
 # hydrostatic pressure drop | unit = mmHg | value = 3.5
 p_drop = PETSc.ScalarType(3.5)
-# blood viscosity | unit = cP | value = defined by Pries formula
-mu_v = float(BloodflowHelper.pries_viscosity(H_in, R))
+# blood viscosity | unit = cP | value = defined by Pries formula / Radius must be input in um 
+mu_v = float(BloodflowHelper.pries_viscosity(H_in, R*10**6))
+
 
 ################################################################################################################################################
 ##############################################################    1D Haemodynamics      ########################################################
 ################################################################################################################################################
-def pressure_velocity_1D_segment(node1, node2, inlet_pressure, outlet_pressure, R):
+def pressure_velocity_1D_segment(node1, node2, inlet_pressure, outlet_pressure, R, mu_v = mu_v, num_cells=3):
     # Establish Geometry
     length = segment_length(node1,node2)
-    mesh, p_element, v_element = BloodflowHelper.gen_segment_elements(node1, node2, num_cells=3)
+    mesh, p_element, v_element = BloodflowHelper.gen_segment_elements(node1, node2, num_cells)
 
     inlet_pressure = PETSc.ScalarType(inlet_pressure)
     outlet_pressure = PETSc.ScalarType(outlet_pressure)
@@ -112,14 +113,32 @@ def pressure_velocity_1D_segment(node1, node2, inlet_pressure, outlet_pressure, 
 
     # Assemble the matrix in memory
     A = fem.petsc.assemble_matrix_block(a_mat, bcs=bcp)
+    A = fem.petsc.assemble_matrix_block(a_mat)
     A.assemble()
 
     # Assemble the vector in memory 
     b = fem.petsc.assemble_vector_block(b_vec, a_mat, bcs=bcp)
+    b = fem.petsc.assemble_vector_block(b_vec, a_mat)
+
 
     # Build IndexSets for each field (global dof indices for each field)
     V_map = V.dofmap.index_map
     Q_map = P.dofmap.index_map
+
+    print("##########SVD Condition Number PRESSURE/VELOCITY##########")
+    solver = PETSc.KSP().create(mesh.comm)
+    solver.setOperators(A)
+    solver.setType(PETSc.KSP.Type.CG)
+    solver.getPC().setType(PETSc.PC.Type.SVD)
+
+    opts = PETSc.Options()
+    opts["ksp_monitor"] = None
+    #opts["ksp_view"] = None
+    opts["pc_svd_monitor"] = None
+    #opts["ksp_monitor_singular_value"] = None
+    solver.setFromOptions()
+    x = A.createVecLeft()
+    solver.solve(b,x)
 
     # Create LU solver
     ksp = PETSc.KSP().create(mesh.comm)
@@ -212,8 +231,26 @@ def haematocrit_1d_segment(mesh, u_results, H_in):
     #print(C)
 
     #print(b_h)
-    D = b_h.getArray()
-    print(D)
+    #D = b_h.getArray()
+    #print(D)
+    #print(A_h.getValues(range(A_h.getSize()[0]),range(A_h.getSize()[1])))
+
+    print("##########SVD Condition Number HAEMATOCRIT##########")
+    solver = PETSc.KSP().create(mesh.comm)
+    solver.setOperators(A_h)
+    solver.setType(PETSc.KSP.Type.CG)
+    solver.getPC().setType(PETSc.PC.Type.SVD)
+
+    opts = PETSc.Options()
+    opts["ksp_monitor"] = None
+    #opts["ksp_view"] = None
+    opts["pc_svd_monitor"] = None
+    #opts["ksp_monitor_singular_value"] = None
+    solver.setFromOptions()
+
+    # Solve for the solution vector for the haematocrit
+    solver.solve(b_h, h_output.vector)
+
     # Create Krylov Solver for the problem
     solver = PETSc.KSP().create(mesh.comm)
     solver.setOperators(A_h)
@@ -221,6 +258,7 @@ def haematocrit_1d_segment(mesh, u_results, H_in):
     solver.getPC().setType(PETSc.PC.Type.LU)
 
     # Solve for the solution vector for the haematocrit
+    h_output = Function(H)
     solver.solve(b_h, h_output.vector)
     norm_h = h_output.x.norm()
     if MPI.COMM_WORLD.rank == 0:

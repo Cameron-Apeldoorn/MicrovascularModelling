@@ -61,7 +61,7 @@ d = PETSc.ScalarType(0.0001)
 # characteristic length of the domain | unit = m | value = 1x10^-4
 D = PETSc.ScalarType(0.0001) 
 # average radius | unit = m | value = 4x10^-6
-R = PETSc.ScalarType(4*10**-0) 
+R = PETSc.ScalarType(4*10**-6) 
 # tissue hydraulic conductivity | unit = m^2 | value = 1x10^-18
 K = PETSc.ScalarType(1*10**-18)
 # interstitial fluid viscosity | unit = cP | value = 1.2
@@ -84,8 +84,8 @@ B_t = PETSc.ScalarType(5*10**-11)
 p_far = PETSc.ScalarType(-1)
 # hydrostatic pressure drop | unit = mmHg | value = 3.5
 p_drop = PETSc.ScalarType(3.5)
-# blood viscosity | unit = cP | value = defined by Pries formula
-mu_v = float(pries_viscosity(H_in, R))
+# blood viscosity | unit = cP | value = defined by Pries formula / Radius must be input in um 
+mu_v = float(pries_viscosity(H_in, R*10**6))
 
 ################################################################################################################################################
 ##############################################################    1D Haemodynamics      ########################################################
@@ -93,16 +93,34 @@ mu_v = float(pries_viscosity(H_in, R))
 
 # Establish Geometry
 length = segment_length(node1,node2)
-mesh, p_element, v_element = BloodflowHelper.gen_segment_elements(node1, node2, num_cells=3)
-#E stablish Function Spaces
-P = FunctionSpace(mesh, p_element)
-V = FunctionSpace(mesh, v_element)
+mesh1, p_element1, v_element1 = BloodflowHelper.gen_segment_elements(node1, node2, num_cells=3)
+mesh2, p_element2, v_element2 = BloodflowHelper.gen_segment_elements(node1, node2, num_cells=3)
+mesh3, p_element3, v_element3 = BloodflowHelper.gen_segment_elements(node1, node2, num_cells=3)
+# Establish Function Spaces
+P1 = FunctionSpace(mesh1, p_element1)
+V1 = FunctionSpace(mesh1, v_element1)
+
+P2 = FunctionSpace(mesh2, p_element2)
+V2 = FunctionSpace(mesh2, v_element2)
+
+P3 = FunctionSpace(mesh3, p_element3)
+V3 = FunctionSpace(mesh3, v_element3)
 
 # Establish Trial and Test functions
-u = TrialFunction(V)
-v = TestFunction(V)
-p = TrialFunction(P)
-q = TestFunction(P)
+u1 = TrialFunction(V1)
+v1 = TestFunction(V1)
+p1 = TrialFunction(P1)
+q1 = TestFunction(P1)
+
+u2 = TrialFunction(V2)
+v2 = TestFunction(V2)
+p2 = TrialFunction(P2)
+q2 = TestFunction(P2)
+
+u3 = TrialFunction(V3)
+v3 = TestFunction(V3)
+p3 = TrialFunction(P3)
+q3 = TestFunction(P3)
 
 # Define functions to find boundaries of the vessel segments
 # Function to find the inlet boundary
@@ -113,24 +131,23 @@ def outlet(x):
     return np.isclose(x[0], length)
 
 # Locate the mesh facets associated with the inlet and outlet boundaries
-fdim = mesh.topology.dim - 1
-inlet_facets = locate_entities_boundary(mesh, fdim, inlet)
-outlet_facets = locate_entities_boundary(mesh, fdim, outlet)
+fdim = mesh1.topology.dim - 1
+inlet_facets1 = locate_entities_boundary(mesh1, fdim, inlet)
+outlet_facets1 = locate_entities_boundary(mesh1, fdim, outlet)
 
-# Create boundary conditions associated with the inlet and outlet boundaries
-inlet_dofs = locate_dofs_topological(P, fdim, inlet_facets)
-bc_inlet = dirichletbc(inlet_pressure, inlet_dofs, P)
+fdim = mesh2.topology.dim - 1
+inlet_facets2 = locate_entities_boundary(mesh2, fdim, inlet)
+outlet_facets2 = locate_entities_boundary(mesh2, fdim, outlet)
 
-outlet_dofs = locate_dofs_topological(P, fdim, outlet_facets)
-bc_outlet = dirichletbc(outlet_pressure, outlet_dofs, P)
-
-bcp = [bc_inlet,bc_outlet]
+fdim = mesh3.topology.dim - 1
+inlet_facets3 = locate_entities_boundary(mesh3, fdim, inlet)
+outlet_facets3 = locate_entities_boundary(mesh3, fdim, outlet)
 
 # Mark and tag the inlet and outlet facets
-marked_facets = np.hstack([inlet_facets, outlet_facets])
-marked_values = np.hstack([np.full_like(inlet_facets, 1), np.full_like(outlet_facets, 2)])
+marked_facets = np.hstack([inlet_facets1, outlet_facets1])
+marked_values = np.hstack([np.full_like(inlet_facets1, 1), np.full_like(outlet_facets1, 2)])
 sorted_facets = np.argsort(marked_facets)
-facet_tag = meshtags(mesh, fdim, marked_facets[sorted_facets], marked_values[sorted_facets])
+facet_tag = meshtags(mesh1, fdim, marked_facets[sorted_facets], marked_values[sorted_facets])
 facet_tag.name = "Facet tag"
 
 # Create an integration measure associated with specific boundaries
@@ -213,7 +230,7 @@ with XDMFFile(MPI.COMM_WORLD, "out_stokes/pressure.xdmf", "w") as pfile_xdmf:
     pfile_xdmf.write_function(p_results)
     pfile_xdmf.write_meshtags(facet_tag)
 
-
+'''
 ################################################################################################################################################
 ######################################################     Haematocrit Distribution     ########################################################
 ################################################################################################################################################
@@ -244,18 +261,22 @@ A_h.assemble()
 b_h = fem.petsc.assemble_vector(form(L_h))
 
 #print(A_h.getValues(range(A_h.getSize()[0]),range(A_h.getSize()[1])))
-B = A_h.convert("dense")
+#B = A_h.convert("dense")
 #C = A_h.getDenseArray()
 #print(C)
 
 #print(b_h)
-D = b_h.getArray()
-print(D)
+#D = b_h.getArray()
+#print(D)
 # Create Krylov Solver for the problem
+# solver = PETSc.KSP().create(mesh.comm)
+# solver.setOperators(A_h)
+# solver.setType(PETSc.KSP.Type.PREONLY)
+# solver.getPC().setType(PETSc.PC.Type.ILU)
 solver = PETSc.KSP().create(mesh.comm)
 solver.setOperators(A_h)
-solver.setType(PETSc.KSP.Type.PREONLY)
-solver.getPC().setType(PETSc.PC.Type.LU)
+solver.setType(PETSc.KSP.Type.CG)
+solver.getPC().setType(PETSc.PC.Type.ILU)
 
 # Solve for the solution vector for the haematocrit
 solver.solve(b_h, h_output.vector)
@@ -290,7 +311,7 @@ o_output = Function(O)
 # Establish parameters specific to the oxygen system
 diffusivity_O2_v = float(2.18*10**-9)
 kappa1 = PETSc.ScalarType(0.5)
-solubility_O2 =3.1*10**-5
+solubility_O2 = 3.1*10**-5
 half_saturation = 38
 hill_exponent = 3
 kappa2 = PETSc.ScalarType((solubility_O2 * half_saturation)**hill_exponent)
@@ -380,7 +401,7 @@ with XDMFFile(MPI.COMM_WORLD, "out_stokes/oxygen.xdmf", "w") as ofile_xdmf:
     ofile_xdmf.write_mesh(mesh)
     ofile_xdmf.write_function(o_output)
     ofile_xdmf.write_meshtags(facet_tag)
-
+'''
 '''
 # define equation 3 - pressure in the vessel
 eq3 = inner(grad(vessel_area(R)* u), grad(q)) * dx #+ (vessel_circumference(radius) * fluid_exchange(p_t,p_v) * p_v_test_function) * dx

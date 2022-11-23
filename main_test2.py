@@ -56,16 +56,26 @@ mesh = create_box(MPI.COMM_WORLD,[[0,0,0],[1,1,1]],[6,6,6])
 pressure_element = FiniteElement("DG", mesh.ufl_cell(), 2)
 velocity_element = FiniteElement("RT", mesh.ufl_cell(), 1)
 
-mixed_element = pressure_element * velocity_element
+mixed_element =  velocity_element * pressure_element
 
+P = FunctionSpace(mesh, pressure_element)
 MIX = FunctionSpace(mesh, mixed_element)
+V, V2MIX = MIX.sub(0).collapse()
+P, P2MIX = MIX.sub(1).collapse()
 
-(p, u) = TrialFunctions(MIX)
-(q, v) = TestFunctions(MIX)
+(u,p) = TrialFunctions(MIX)
+(v,q) = TestFunctions(MIX)
 
 n = -FacetNormal(mesh) # Outward facing normal vector
 
-# Construct the block components of the Matrix in the linear system
+zero = Function(P)
+zero.x.set(0.0)
+dofs = locate_dofs_geometrical((MIX.sub(1), P), lambda x: np.isclose(x.T, [0, 0, 0]).all(axis=1))
+bc2 = dirichletbc(zero, dofs, MIX.sub(1))
+
+bcs = [bc2]
+
+""" # Construct the block components of the Matrix in the linear system
 a_uv = form(inner((float(mu_t/K)) * u, v) * dx)
 a_pv = form(- inner(p, div(v)) * dx)
 a_uq = form(inner(div(u), q) * dx)
@@ -75,14 +85,28 @@ b_u = inner(p_far, dot(v, n)) * ds
 b_p = inner(Constant(mesh, PETSc.ScalarType(0)), q) * dx
 
 a_mat = [[a_uv,a_pv],[a_uq,a_pq]]
-b_vec = form([b_u,b_p])
+b_vec = form([b_u,b_p]) """
+
+# Construct the block components of the Matrix in the linear system
+a_uv = (inner((float(mu_t/K)) * u, v) * dx)
+a_pv = (- inner(p, div(v)) * dx)
+a_uq = (inner(div(u), q) * dx)
+a_pq = (inner(Constant(mesh, PETSc.ScalarType(0)) * p, q) * dx)
+
+b_u = inner(p_far, dot(v, n)) * ds
+b_p = inner(Constant(mesh, PETSc.ScalarType(0)), q) * dx
+
+a_mat = form(a_uv + a_pv + a_uq + a_pq)
+b_vec = form(b_u+b_p)
 
 # Assemble the matrix in memory
-A = fem.petsc.assemble_matrix_block(a_mat)
+A = fem.petsc.assemble_matrix(a_mat, bcs=bcs)
 A.assemble()
 
 # Assemble the vector in memory 
-b = fem.petsc.assemble_vector_block(b_vec, a_mat)
+b = fem.petsc.assemble_vector(b_vec)
+fem.petsc.apply_lifting(b, [a_mat], bcs=[bcs])
+b.ghostUpdate(addv=PETSc.InsertMode.ADD, mode=PETSc.ScatterMode.REVERSE)
 
 # Create LU solver
 ksp = PETSc.KSP().create(mesh.comm)
@@ -91,13 +115,23 @@ ksp.setType("preonly")
 ksp.getPC().setType("lu")
 ksp.getPC().setFactorSolverType("superlu_dist")
 
-# Compute the solution
+# Compute solution
+x = A.createVecLeft()
 U = Function(MIX)
 ksp.solve(b, U.vector)
 
-# Split the mixed solution and collapse
 u = U.sub(0).collapse()
 p = U.sub(1).collapse()
+# V_map = V.dofmap.index_map
+# P_map = P.dofmap.index_map
+
+
+# # Create Functions and scatter x solution
+# u, p = Function(V), Function(P)
+# offset = V_map.size_local * V.dofmap.index_map_bs
+# u.x.array[:offset] = x.array_r[:offset]
+# p.x.array[:(len(x.array_r) - offset)] = x.array_r[offset:]
+
 
 # Compute norms
 norm_u_2 = u.x.norm()

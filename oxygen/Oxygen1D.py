@@ -79,14 +79,14 @@ def oxygen_1d_segment(mesh, u_results, h_output, R):
     L_o = Fov
 
 
-    A_o = fem.petsc.assemble_matrix(a_o, bcs = bcsO2)
+    A_o = fem.petsc.assemble_matrix(a_o, bcs = bcsO2, diagonal = 1.0*10**-12)
     A_o.assemble()
 
     b_o = fem.petsc.assemble_vector(form(L_o))
 
     fem.petsc.apply_lifting(b_o, [a_o], bcs=[bcsO2])
     b_o.ghostUpdate(addv=PETSc.InsertMode.ADD, mode=PETSc.ScatterMode.REVERSE)
-    fem.petsc.set_bc(b_o, bcsO2)
+    fem.petsc.set_bc(b_o, bcsO2, scale = 1.0*10**-12)
 
     #B = A_o.convert("dense")
     # print("u_results rank:", rank(u_results))
@@ -100,11 +100,28 @@ def oxygen_1d_segment(mesh, u_results, h_output, R):
     #B = A_h.convert("dense")
     #C = A_h.getDenseArray()
     #print(C)
+    print("##########SVD Condition Number OXYGEN##########")
+    svd = PETSc.KSP().create(mesh.comm)
+    svd.setOperators(A_o)
+    svd.setType(PETSc.KSP.Type.CG)
+    svd.getPC().setType(PETSc.PC.Type.SVD)
+
+    opts = PETSc.Options()
+    opts["ksp_monitor"] = None
+    #opts["ksp_view"] = None
+    opts["pc_svd_monitor"] = None
+    #opts["ksp_monitor_singular_value"] = None
+    svd.setFromOptions()
+
+    # Solve for the solution vector for the haematocrit
+    svd_output = Function(O)
+    
 
     solver = PETSc.KSP().create(mesh.comm)
     solver.setOperators(A_o)
     solver.setType(PETSc.KSP.Type.PREONLY)
     solver.getPC().setType(PETSc.PC.Type.LU)
+    solver.getPC().setFactorSolverType("superlu_dist")
 
     # Picard iterations
     eps = 1.0           # error measure ||u-u_k||
@@ -113,6 +130,7 @@ def oxygen_1d_segment(mesh, u_results, h_output, R):
     maxiter = 25        # max no of iterations allowed
     while eps > tol and iter < maxiter:
         iter += 1
+        svd.solve(b_o, svd_output.vector)
         solver.solve(b_o, o_output.vector)
         diff = o_output.vector - o_k.vector
         eps = np.linalg.norm(diff, ord=np.Inf)
@@ -120,11 +138,8 @@ def oxygen_1d_segment(mesh, u_results, h_output, R):
         o_k = o_output
 
 
-
     #h_output.x.scatter_forward()
     norm_o = o_output.x.norm()
-
-
 
     if MPI.COMM_WORLD.rank == 0:
         print("(C) Norm of Oxygen coefficient vector (blocked, direct): {}".format(norm_o))
