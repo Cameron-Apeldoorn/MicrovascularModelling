@@ -12,106 +12,86 @@ from dolfinx.mesh import (CellType, GhostMode, meshtags, locate_entities, locate
 from mpi4py import MPI
 from haemodynamics.Bloodflow1D import pressure_velocity_1D_segment, haematocrit_1d_segment
 
-node1 = np.array([0,0,0])
-node2 = np.array([1*10**-4,0,0])
+temp_m = PETSc.Mat().create(comm=PETSc.COMM_WORLD)
+temp_m.setSizes(((None, 2), (None, 2)))
+#print(temp_m.getSizes())
+temp_m.setType('mpidense')
+temp_m.setFromOptions()
+temp_m.setUp()
+temp_m[:, :] = np.random.random_sample((2, 2))
+temp_m.assemble()
 
-inlet_pressure = 32
-outlet_pressure = 28
+m_sub = []
+n_sub = []
 
-R = 4*10**-6
-H_in = 0.45
-
-pressure, velocity, mesh = pressure_velocity_1D_segment(node1, node2, inlet_pressure, outlet_pressure, R)
-u_results = velocity
-
-# Esablish the elements, function spaces, and functions for Haematocrit
-h_element = FiniteElement("CG", mesh.ufl_cell(), 2)
-H = FunctionSpace(mesh, h_element)
-h = TrialFunction(H)
-h_prime = TestFunction(H)
-h_output = Function(H)
-H_in = PETSc.ScalarType(H_in)
-
-# Locate the mesh facets associated with the inlet and outlet boundaries
-fdim = mesh.topology.dim - 1
-inlet_facets = locate_entities_boundary(mesh, fdim, inlet)
-outlet_facets = locate_entities_boundary(mesh, fdim, outlet)
-
-# Mark and tag the inlet and outlet facets
-marked_facets = np.hstack([inlet_facets, outlet_facets])
-marked_values = np.hstack([np.full_like(inlet_facets, 1), np.full_like(outlet_facets, 2)])
-sorted_facets = np.argsort(marked_facets)
-facet_tag = meshtags(mesh, fdim, marked_facets[sorted_facets], marked_values[sorted_facets])
-facet_tag.name = "Facet tag"
-
-# Create an integration measure associated with specific boundaries
-ds = Measure("ds", domain = mesh, subdomain_data = facet_tag)
-
-# Create the components of the Matrix haematocrit calculation
-Bh = inner(vessel_area(R) * u_results * h, grad(h_prime)) * dx
-Oh = inner(vessel_area(R) * u_results[0] * h, h_prime) * ds(2)
-
-# Create the components of the Vector haematocrit calculation
-Fh = inner(vessel_area(R) * u_results[0] * H_in, h_prime) * ds(1)
-
-# Build the matrix and vector
-a_h = form(Bh + Oh)
-L_h = Fh
-
-# Assemble the matrix in memory
-A_h = fem.petsc.assemble_matrix(a_h)
-A_h.assemble()
-
-# Assemble the vector in memory
-b_h = fem.petsc.assemble_vector(form(L_h))
-
-#print(A_h.getValues(range(A_h.getSize()[0]),range(A_h.getSize()[1])))
-
-print("##########SVD Condition Number HAEMATOCRIT##########")
-solver = PETSc.KSP().create(mesh.comm)
-solver.setOperators(A_h)
-solver.setType(PETSc.KSP.Type.CG)
-solver.getPC().setType(PETSc.PC.Type.SVD)
-
-opts = PETSc.Options()
-opts["ksp_monitor"] = None
-#opts["ksp_view"] = None
-opts["pc_svd_monitor"] = None
-#opts["ksp_monitor_singular_value"] = None
-solver.setFromOptions()
-
-# Solve for the solution vector for the haematocrit
-solver.solve(b_h, h_output.vector)
-
-print("##########GMRES Condition Number HAEMATOCRIT##########")
-h_output = Function(H)
-#-pc_type none -ksp_type gmres -ksp_monitor_singular_value -ksp_gmres_restart 1000
-# Create Krylov Solver for the problem
-solver = PETSc.KSP().create(mesh.comm)
-solver.setOperators(A_h)
-solver.setType(PETSc.KSP.Type.GMRES)
-solver.getPC().setType(PETSc.PC.Type.NONE)
-
-opts = PETSc.Options()
-opts["ksp_monitor"] = None
-#opts["ksp_view"] = None
-#opts["pc_svd_monitor"] = None
-opts["ksp_monitor_singular_value"] = None
-solver.setFromOptions()
-
-# Solve for the solution vector for the haematocrit
-solver.solve(b_h, h_output.vector)
-norm_h = h_output.x.norm()
-if MPI.COMM_WORLD.rank == 0:
-    print("(C) Norm of Haematocrit coefficient vector (blocked, direct): {}".format(norm_h))
-
-# Write the solution to file
-with XDMFFile(MPI.COMM_WORLD, "out_stokes/haematocrit.xdmf", "w") as hfile_xdmf:
-    h_output.x.scatter_forward()
-    hfile_xdmf.write_mesh(mesh)
-    hfile_xdmf.write_function(h_output)
+m_sub.append(temp_m.getSize()[0])
+m_sub.append(temp_m.getSize()[0])
+n_sub.append(temp_m.getSize()[1])
+n_sub.append(temp_m.getSize()[1])
 
 
-with XDMFFile(MPI.COMM_WORLD, "out_stokes/facets.xdmf", "w") as hfile_xdmf:
-    hfile_xdmf.write_mesh(mesh)
+# print(sum(m_sub))
+# print("m_sub is: ", m_sub[0])
+# print("n_sub is: ", n_sub[0])
+# print(range(m_sub[0]))
+# print(temp_m)
+# print(temp_m.getValues(range(temp_m.getSize()[0]),range(temp_m.getSize()[1])))
+# B = temp_m.convert("dense")
+# C = temp_m.getDenseArray()
+# print(C)
 
+nest_list = [[None,None],[None,None]]
+nest_list[0][0] = temp_m
+nest_list[1][1] = temp_m
+
+M = PETSc.Mat()
+M.createNest(nest_list, comm=PETSc.COMM_WORLD)
+M.assemble()
+
+M.view()
+# M.setSizes(((None, sum(m_sub)), (None, sum(n_sub))))
+# M.setFromOptions()
+# M.setUp()
+
+# M.setValues(0,0,temp_m)
+# M.setValues()
+
+
+""" V = PETSc.Mat().create(comm=PETSc.COMM_WORLD)
+V.setSizes(((None, 1), (None, 5)))
+V.setType('mpidense')
+V.setFromOptions()
+V.setUp()
+#V[0,0] = 0
+V[0,1] = 1
+#V[0,2] = 0
+#V[0,3] = 0
+V[0,4] = 1
+V.assemble()
+
+V.view() """
+
+equivalence_condition = PETSc.Vec().create(comm=MPI.COMM_WORLD)
+equivalence_condition.setSizes(1)
+#equivalence_condition.setType('seqaij')
+equivalence_condition.setFromOptions()
+equivalence_condition.setUp()
+equivalence_condition.set(0)
+equivalence_condition.assemble()
+equivalence_condition.view()
+
+other_vector = PETSc.Vec().create(comm=MPI.COMM_WORLD)
+other_vector.setSizes(7)
+#equivalence_condition.setType('seqaij')
+other_vector.setFromOptions()
+other_vector.setUp()
+other_vector.set(3)
+other_vector.assemble()
+other_vector.view()
+
+vec_list = [equivalence_condition, other_vector, other_vector, other_vector, equivalence_condition]
+
+V = PETSc.Vec()
+V.createNest(vec_list,comm=MPI.COMM_WORLD)
+V.assemble()
+V.view()

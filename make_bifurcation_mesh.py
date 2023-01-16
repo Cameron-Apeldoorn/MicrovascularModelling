@@ -9,7 +9,7 @@ model = gmsh.model()
 model.add("Bifurcation")
 model.set_current("Bifurcation")
 
-lc = 5e-1
+lc = 1
 point1 = gmsh.model.geo.add_point(0, 0, 0, lc)
 point2 = gmsh.model.geo.add_point(1, 0, 0, lc)
 
