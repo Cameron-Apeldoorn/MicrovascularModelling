@@ -20,7 +20,7 @@ H_in = 0.45
 viscosity = pries_viscosity(H_in, radius*10**6)
 print("Viscosity in Centipoise is: ", viscosity)
 viscosity = viscosity * 10**-3 #convert to Pa
-
+'''
 # Solve for the Pressure and Velocity in the segment
 A, b, mesh, u, p, x = pressure_velocity_1D_partial(node1, node2, inlet_pressure, outlet_pressure, radius, viscosity, 1, 'inlet', 'outlet')
 
@@ -51,6 +51,7 @@ ksp.solve(b, x)
 
 b.view()
 x.view()
+'''
 
 pressure, velocity, mesh = pressure_velocity_1D_segment(node1, node2, inlet_pressure, outlet_pressure, radius, viscosity, num_cells=1)
 # Solve for the Haematocrit in the segment

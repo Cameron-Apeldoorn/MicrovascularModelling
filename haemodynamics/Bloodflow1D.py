@@ -224,7 +224,7 @@ def haematocrit_1d_segment(mesh, u_results, H_in):
     # Assemble the matrix in memory
     A_h = fem.petsc.assemble_matrix(a_h)
     A_h.assemble()
-
+    #A_h.view()
     # Assemble the vector in memory
     b_h = fem.petsc.assemble_vector(form(L_h))
 
@@ -399,17 +399,17 @@ def haematocrit_1d_segment_partial(mesh, u_results, H_in, node1_type = 'junction
 
     # Create the components of the Matrix haematocrit calculation
     Bh = inner(vessel_area(R) * u_results * h, grad(h_prime)) * dx
-    Oh = inner(vessel_area(R) * u_results[0] * h, h_prime) * ds(2)
+    if node2_type == 'outlet':
+        Oh = inner(vessel_area(R) * u_results[0] * h, h_prime) * ds(2)
+        Bh = Bh + Oh
 
     # Create the components of the Vector haematocrit calculation
-    f_h = inner(Constant(mesh, [PETSc.ScalarType(0)]), h_prime) * dx
+    Fh = inner(Constant(mesh, PETSc.ScalarType(0)), h_prime) * dx
     if node1_type == 'inlet':
-        f_h += inner(vessel_area(R) * u_results[0] * H_in, h_prime) * ds(1)
-        #bcp.append(bc_inlet)
-    Fh = inner(vessel_area(R) * u_results[0] * H_in, h_prime) * ds(1)
+        Fh += inner(vessel_area(R) * u_results[0] * H_in, h_prime) * ds(1)
 
     # Build the matrix and vector
-    a_h = form(Bh + Oh)
+    a_h = form(Bh)
     L_h = Fh
 
     # Assemble the matrix in memory
@@ -419,53 +419,8 @@ def haematocrit_1d_segment_partial(mesh, u_results, H_in, node1_type = 'junction
     # Assemble the vector in memory
     b_h = fem.petsc.assemble_vector(form(L_h))
 
-    #print(A_h.getValues(range(A_h.getSize()[0]),range(A_h.getSize()[1])))
-    B = A_h.convert("dense")
-    #C = A_h.getDenseArray()
-    #print(C)
+    x = A_h.createVecLeft()
 
-    #print(b_h)
-    #D = b_h.getArray()
-    #print(D)
-    #print(A_h.getValues(range(A_h.getSize()[0]),range(A_h.getSize()[1])))
+    hx = Function(H)
 
-    print("##########SVD Condition Number HAEMATOCRIT##########")
-    solver = PETSc.KSP().create(mesh.comm)
-    solver.setOperators(A_h)
-    solver.setType(PETSc.KSP.Type.CG)
-    solver.getPC().setType(PETSc.PC.Type.SVD)
-
-    opts = PETSc.Options()
-    opts["ksp_monitor"] = None
-    #opts["ksp_view"] = None
-    opts["pc_svd_monitor"] = None
-    #opts["ksp_monitor_singular_value"] = None
-    solver.setFromOptions()
-
-    # Solve for the solution vector for the haematocrit
-    solver.solve(b_h, h_output.vector)
-
-    # Create Krylov Solver for the problem
-    solver = PETSc.KSP().create(mesh.comm)
-    solver.setOperators(A_h)
-    solver.setType(PETSc.KSP.Type.PREONLY)
-    solver.getPC().setType(PETSc.PC.Type.LU)
-
-    # Solve for the solution vector for the haematocrit
-    h_output = Function(H)
-    solver.solve(b_h, h_output.vector)
-    norm_h = h_output.x.norm()
-    if MPI.COMM_WORLD.rank == 0:
-        print("(C) Norm of Haematocrit coefficient vector (blocked, direct): {}".format(norm_h))
-
-    # Write the solution to file
-    with XDMFFile(MPI.COMM_WORLD, "out_stokes/haematocrit.xdmf", "w") as hfile_xdmf:
-        h_output.x.scatter_forward()
-        hfile_xdmf.write_mesh(mesh)
-        hfile_xdmf.write_function(h_output)
-
-
-    with XDMFFile(MPI.COMM_WORLD, "out_stokes/facets.xdmf", "w") as hfile_xdmf:
-        hfile_xdmf.write_mesh(mesh)
-
-    return h_output
+    return A_h, b_h, hx, x

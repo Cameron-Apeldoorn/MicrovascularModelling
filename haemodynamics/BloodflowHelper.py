@@ -2,7 +2,7 @@ from mpi4py import MPI
 from geometry_helper import geometry
 import numpy as np
 from dolfinx.mesh import create_interval
-
+from scipy.special import logit, expit
 from ufl import (FiniteElement, VectorElement)
 
 
@@ -48,4 +48,30 @@ def pries_viscosity(haematocrit_discharge, radius, temperature=37):
 
     return viscosity_vessel
 
+def haematocrit_distribution_function(u_parent, u_alpha, u_beta, r_parent, r_alpha, r_beta, H_parent):
+    r_parent *= 10**6
+    r_alpha *= 10**6
+    r_beta *= 10**6
 
+    scale_parent = (1-H_parent) / (2*r_parent)
+    A = -13.29*((((2*r_alpha)**2 / (2*r_beta)**2) - 1) / (((2*r_alpha)**2 / (2*r_beta)**2) + 1) ) * scale_parent
+    B = 1 + 6.98 * scale_parent
+    X0 = 0.964 * scale_parent
+
+    q_alpha = geometry.vessel_area(r_alpha) * u_alpha
+    q_beta = geometry.vessel_area(r_beta) * u_beta
+    q_parent = geometry.vessel_area(r_parent) * u_parent
+
+    # if q_alpha/q_parent <= X0:
+    #     return 1 * q_parent/q_alpha, 0 * q_parent/q_beta
+    # elif q_alpha/q_parent >= 1-X0:
+    #     return 0 * q_parent/q_alpha, 1 * q_parent/q_beta
+    # else:
+    step_1 = (q_alpha/q_parent - X0) / (1 - 2*X0)
+    step_2 = A + B * logit(step_1)
+    step_3 = expit(step_2)
+
+    frac_alpha = step_3 *q_parent/q_alpha
+    frac_beta = (1-step_3) * q_parent/q_beta
+    return frac_alpha, frac_beta
+ 
