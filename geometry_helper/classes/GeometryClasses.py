@@ -86,7 +86,10 @@ class Segment:
     ----------
     Instance Methods
     ----------  
-    legnth()
+    alter_radius(amount=0)
+        Alter the radius of the segment
+
+    length()
         Returns the distance between node 1 and node 2
 
     area()
@@ -184,6 +187,9 @@ class Tree(Node,Segment,Junction):
     
     add_junction()
         Adds a new junction to the vascular tree
+
+    break_segment()
+        Breaks a segment into two segments by adding a new node in the middle that is associated with two segments and serves as a junction.
 
     grow_older()
         Increment the tree age

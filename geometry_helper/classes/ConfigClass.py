@@ -1,3 +1,4 @@
+import yaml
 class Config:
     """
     A class used to handle the the configuration setup and conglomorate filepaths.
@@ -54,3 +55,13 @@ class Config:
     return_aged_filepath(string)
         Returns the aged filepath assocaited with the input string (used for saving and loading progress)
     """
+
+    def __init__(self, settings):
+        self.settings = settings
+        
+
+    @classmethod
+    def read_file(cls, filepath):
+        with open(filepath, "r") as f:
+            settings = yaml.safe_load(f)
+            return cls(settings)
