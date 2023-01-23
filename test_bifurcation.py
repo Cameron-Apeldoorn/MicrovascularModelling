@@ -339,7 +339,6 @@ bh.create()
 bh.setSizes(7)
 bh.setFromOptions()
 
-
 XH = PETSc.Vec()
 XH.create()
 XH.setSizes(9)
@@ -351,7 +350,6 @@ xh.setSizes(7)
 xh.setFromOptions()
 
 
-
 #print(segments_in_bifurcation[0][3])
 #print(x2[5*segments_in_bifurcation[0][0]+1])
 
@@ -360,6 +358,7 @@ if view:
     PH.view()
 
 PH.multTranspose(BH, bh)
+
 PtH = PH.transposeMatMult(HH)
 PtHP = PtH.matMult(PH)
 
