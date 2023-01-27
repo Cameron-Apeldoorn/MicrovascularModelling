@@ -1,39 +1,50 @@
-import numpy as np
-from haemodynamics.Bloodflow1D import pressure_velocity_1D_partial, pressure_velocity_1D_segment, haematocrit_1d_segment, pressure_velocity_1D_partial
-from oxygen.Oxygen1D import oxygen_1d_segment
-from haemodynamics.BloodflowHelper import pries_viscosity
-from dolfinx import cpp as _cpp
-from petsc4py import PETSc
-from mpi4py import MPI
-from dolfinx import fem
-from dolfinx.fem import form
-from dolfinx.io import XDMFFile
+from classes.GeometryClasses import Node, Segment, Junction, Tree
+from classes.ConfigClass import Config
+from classes.MatrixHandlerClasses import FenicsHandler1D
+import json
 
-# Estalish the Geometry (m)
-node1 = np.array([0,0,0])
-node2 = np.array([100,0,0])
-node3 = np.array([1*10**-4,0,0])
-node4 = np.array([1*10**-4,1*10**-4,0])
-node5 = np.array([1*10**-4,0,0])
-node6 = np.array([1*10**-4,0,1*10**-4])
+config = Config.load_config("./config/config.json")
 
-node_list = [[node1, node2],[node3, node4],[node5, node6]]
+my_tree = Tree()
+my_tree.add_inlet([0,0,0])
+my_tree.add_node([0,1,0])
+my_tree.add_outlet([0,1,1])
+my_tree.add_outlet([1,1,0])
 
-# Establish the Pressure Differential (Pascals)
-inlet_pressure = 10
-outlet_pressure = 0
+my_tree.add_segment(0,1)
+my_tree.add_segment(1,2)
+my_tree.add_segment(1,3)
 
-# Establish the Radius (m)
-radius = 1
-# Establish the Haematocrit an the inlet (H%)
-H_in = 0.45
-# Estimate the viscosity of the system (H%, um)
-viscosity = pries_viscosity(H_in, radius*10**6)
-print("Viscosity in Centipoise is: ", viscosity)
-viscosity = viscosity * 10**-3 #convert to Pa
-viscosity = 1
+my_tree.add_junction(1,0,1,2)
 
-A_mat, b_vec, mesh, u, p = pressure_velocity_1D_partial(node1, node2, inlet_pressure, outlet_pressure, radius, viscosity, 1, "junction", "junction")
+# print(my_tree.node_dict[2])
+# print(my_tree.segment_dict[1])
+# print(my_tree.junction_dict[0])
 
-A_mat.view()
-b_vec.view()
+my_tree.grow_older(verbose=True)
+
+# length2 = my_tree.length(2, True)
+# vol, len, area = my_tree.volume(0, True)
+
+my_tree.break_segment(2,[1,1,1])
+# print(my_tree.segment_dict[next(reversed(my_tree.segment_dict.keys()))])
+# print(my_tree.node_dict[4])
+
+# print(my_tree)
+
+node_path = config.return_filepath("node")
+segment_path = config.return_filepath("segment")
+junction_path = config.return_filepath("junction")
+
+my_tree.save_file(node_path, segment_path, junction_path)
+
+tree_2 = Tree.load_file(node_path, segment_path, junction_path, 1)
+print(my_tree)
+print(tree_2)
+
+print(tree_2.node_dict[4])
+tree_2.add_node([0,0.5,0.5])
+print(tree_2.node_dict[next(reversed(tree_2.node_dict.keys()))])
+
+fenics_handler = FenicsHandler1D(100, 0, 0.45, 1)
+fenics_handler.save_config(config.return_filepath("fenics"))

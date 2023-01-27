@@ -1,0 +1,14 @@
+{
+  "PATH": {
+      "NODE_LIST_PATH": "./tree_files/node_list",
+      "SEGMENT_LIST_PATH": "./tree_files/segment_list",
+      "JUNCTION_LIST_PATH": "./tree_files/junction_list",
+      "FENICS_CONFIG_PATH": "./config/fenics_config.json",
+      "MATRIX_A_PATH": "./config/matrix_a_file",
+      "VECTOR_B_PATH": "./config/vector_b_path",
+      "VECTOR_X_PATH": "./config/vector_x_path"
+  },
+  "AGE": {
+      "LAST_AGE": 0
+  }
+}
