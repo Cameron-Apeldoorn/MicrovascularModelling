@@ -58,3 +58,5 @@ pressure, velocity, mesh = pressure_velocity_1D_segment(node1, node2, inlet_pres
 haematocrit = haematocrit_1d_segment(mesh, velocity, H_in)
 # Solve for the Oxygen in the segment
 oxygen = oxygen_1d_segment(mesh, velocity, haematocrit, radius)
+
+oxygen.vector.view()

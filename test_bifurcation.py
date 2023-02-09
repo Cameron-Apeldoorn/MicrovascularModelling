@@ -176,7 +176,7 @@ for b_sub in V.getNestSubVecs():
 # V.view()
 v = PETSc.Vec()
 v.create()
-#v.setSizes(12)
+v.setSizes(12)
 v.setFromOptions()
 
 
@@ -231,6 +231,7 @@ ksp.solve(v,x)
 P.mult(x,x2)
 if view:
     x2.view()
+x2.view()
 
 for i in range(segment_count):
     functions[2*i].x.array[:] = x2.array_r[5*i:5*i+3]

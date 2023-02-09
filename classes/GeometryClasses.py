@@ -1,5 +1,6 @@
 import json
 import numpy as np
+import pyvista as pv
 from operator import length_hint
 
 
@@ -200,7 +201,7 @@ class Segment:
     """
 
     __SEGMENT_COUNT = 0
-    __DEFAULT_RADIUS = 8*10**-6
+    __DEFAULT_RADIUS = 4*10**-6
     __RADIUS_RANGE = [4*10**-6, 20*10**-6]
 
 
@@ -240,7 +241,7 @@ class Segment:
         return self._radius
 
     @radius.setter
-    def set_radius(self, radius):
+    def radius(self, radius):
         if radius < Segment.__RADIUS_RANGE[0]:
             raise ValueError("The provided radius was too small.")
         elif radius > Segment.__RADIUS_RANGE[1]:
@@ -401,7 +402,7 @@ class Tree(Node,Segment,Junction):
     count_segments()
         Returns the length of the segment list
 
-    count_juncitons()
+    count_junctions()
         Returns the length of the junction list
     """
 
@@ -480,6 +481,8 @@ class Tree(Node,Segment,Junction):
         temp_node = Node(node_id, spatial_location, 2, None)
         self.node_dict.update({temp_node.node_id: temp_node})
         Node.increment_count()
+
+        return temp_node.node_id
         
     
     def add_inlet(self, spatial_location, node_id = None):
@@ -488,11 +491,15 @@ class Tree(Node,Segment,Junction):
         Node.increment_count()
         Node.increment_inlet()
 
+        return temp_node.node_id
+
     def add_outlet(self, spatial_location, node_id = None):
         temp_node = Node(node_id, spatial_location, 1, None)
         self.node_dict.update({temp_node.node_id: temp_node})
         Node.increment_count()
         Node.increment_outlet()
+
+        return temp_node.node_id
 
     def add_segment(self, node_1_id, node_2_id, segment_id = None, radius = None):
         # NEED TO CHECK IF THE NODES THAT ARE BEING ADDED EXIST
@@ -507,6 +514,8 @@ class Tree(Node,Segment,Junction):
         temp_segment = Segment(segment_id, radius, node_1_id, node_2_id)
         self.segment_dict.update({temp_segment.segment_id: temp_segment})
         Segment.increment_count()
+
+        return temp_segment.segment_id
 
     def add_junction(self, node_id, segment_1_id, segment_2_id, segment_3_id = None, junction_id = None):
         # NEED TO CHECK IF THE NODES AND SEGMENTS THAT ARE BEING ADDED EXIST
@@ -545,6 +554,8 @@ class Tree(Node,Segment,Junction):
 
         # ADD JUNCTION INFORMATION TO THE NODE
         self.node_dict[node_id].junction_id = temp_junction.junction_id
+
+        return temp_junction.junction_id
 
     @property
     def tree_age(self):
@@ -633,6 +644,9 @@ class Tree(Node,Segment,Junction):
     def count_junctions(self):
         return int(length_hint(self.junction_dict))
 
+    def specify_radius(self, segment_id, radius):
+        self.segment_dict[segment_id].radius = radius
+
     def __str__(self):
         return f"""
         Tree Information:
@@ -642,7 +656,20 @@ class Tree(Node,Segment,Junction):
           Tree Age: {self.tree_age}
         """ 
 
-    #def visualize(self):
+    def visualize_geometry(self):
+        point_list = []
+        for keys in self.node_dict.keys():
+            point_list.append(self.node_dict[keys].spatial_location)
+
+        line_connectivity = []
+        for keys in self.segment_dict.keys():
+            line_connectivity.extend([2, self.segment_dict[keys].node_1_id, self.segment_dict[keys].node_2_id])
+
+        number_of_lines = self.count_segments()
+
+        mesh = pv.PolyData(point_list, lines=line_connectivity, n_lines=number_of_lines)
+        mesh.plot(line_width=5)
+
 
 
 
