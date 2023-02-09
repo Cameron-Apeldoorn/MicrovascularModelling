@@ -57,7 +57,6 @@ def oxygen_1d_segment(mesh, u_results, h_output, R):
     facet_tag = meshtags(mesh, fdim, marked_facets[sorted_facets], marked_values[sorted_facets])
     facet_tag.name = "Facet tag"
 
-
     bc_O2_inlet = dirichletbc(C_O2_in, inlet_dofs, O)
     bcsO2 = [bc_O2_inlet]
     # Create an integration measure associated with specific boundaries
@@ -65,7 +64,6 @@ def oxygen_1d_segment(mesh, u_results, h_output, R):
 
     def modify_velocity(Ck):
         return (kappa1 * h_output * ((Ck**(hill_exponent-1))/(Ck**hill_exponent + kappa2)))
-
 
     Dov = inner(vessel_area(R) * diffusivity_O2_v * grad(o)[0], grad(o_prime)[0]) * dx
     Aov1 = inner(vessel_area(R) * u_results[0] * (1 + modify_velocity(o_k)) * grad(o)[0], o_prime) * dx
