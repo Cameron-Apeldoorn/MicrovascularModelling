@@ -49,6 +49,9 @@ class Node:
     ----------  
     increment_count(amount=0)
         Adds or subtracts from the __NODE_COUNT Attribute
+
+    reset_count()
+        Resets the __NODE_COUNT Attribute
     
     set_limits([x_min,x_max], [y_min,y_max], [z_min,z_max])
         Sets the values of the limits on valid spatial location coordinates
@@ -186,6 +189,9 @@ class Segment:
     increment_count(amount=0)
         Adds or subtracts from the __SEGMENT_COUNT Attribute
 
+    reset_count()
+        Resets the __SEGMENT_COUNT Attribute
+
     set_default_radius(default_radius)
         Sets the default radius of a newly created segment
 
@@ -201,8 +207,8 @@ class Segment:
     """
 
     __SEGMENT_COUNT = 0
-    __DEFAULT_RADIUS = 4*10**-6
-    __RADIUS_RANGE = [4*10**-6, 20*10**-6]
+    __DEFAULT_RADIUS = 4e-6
+    __RADIUS_RANGE = [4e-6, 20e-6]
 
 
     def __init__(self, segment_id, radius, node_1_id, node_2_id):
@@ -297,6 +303,9 @@ class Junction:
     increment_count(amount=0)
         Adds or subtracts from the __JUNCTION_COUNT Attribute
 
+    reset_count()
+        Resets the __JUNCTION_COUNT Attribute
+
     ----------
     Instance Methods
     ----------
@@ -345,14 +354,14 @@ class Tree(Node,Segment,Junction):
     ----------
     Instance Attributes
     ----------
-    segment_dict : list of Segment instances
-        A list containing Segment class instances
+    segment_dict : Dictionary of Segment instances
+        A dictionary containing Segment class instances
 
-    node_dict : list of Node instances
-        A list containing Node class instances
+    node_dict : Dictionary of Node instances
+        A dictionary containing Node class instances
 
-    junction_dict : list of Junction instances
-        A list containing Junction class instances
+    junction_dict : Dictionary of Junction instances
+        A dictionary containing Junction class instances
 
     tree_age : int
         An integer recording the number of generations the tree has gone through
@@ -670,7 +679,276 @@ class Tree(Node,Segment,Junction):
         mesh = pv.PolyData(point_list, lines=line_connectivity, n_lines=number_of_lines)
         mesh.plot(line_width=5)
 
+class Tissue:
+    """
+    A class used to handle the information needed to define the tissue space.
 
+    ----------
+    Class Attributes
+    ----------
+    __X_LIM : [int, int]
+        Min and Max X coordinate values for the tissue
+
+    __Y_LIM : [int, int]
+        Min and Max X coordinate values for the tissue
+
+    __Z_LIM : [int, int]
+        Min and Max X coordinate values for the tissue
+
+    __TISSUE_COUNT : int
+        An integer stating the total number of tissues generated in the system
+    ----------
+    Instance Attributes
+    ----------
+    tissue_id: int
+        A unique id number representing the tissue
+
+    x_values: [int, int]
+        The x coordinates defining the opoposite sides of the tissue block
+
+    y_values: [int, int]
+        The y coordinates defining the opoposite sides of the tissue block
+
+    z_values: [int, int]
+        The z coordinates defining the opoposite sides of the tissue block
+
+    num_cells: [int, int, int]
+        A list of integers specifiying the number of cells in the tissue mesh in each of the cardinal directions
+
+    cell_type: int
+        An int specifying the type of cells making up the mesh of the tissue, 0 = Tetrahedron
+
+
+    ----------
+    Class Methods
+    ----------      
+    increment_count(amount=0)
+        Adds or subtracts from the __TISSUE_COUNT Attribute
+
+    reset_count()
+        Resets the __TISSUE_COUNT Attribute
+
+    set_limits([x_min,x_max], [y_min,y_max], [z_min,z_max])
+        Sets the values of the limits on valid spatial location coordinates
+
+    ----------
+    Instance Methods
+    ----------  
+    bottom_corner():
+        Returns the XYZ coordinates of the bottom corner of the tissue
+
+    top_corner():
+        Returns the XYZ coordinates of the top corner of the tissue
+
+    define_box([x_min,x_max], [y_min,y_max], [z_min,z_max])
+        Sets the values of the limits on valid spatial location coordinates
+
+    define_cells([x_cells,y_cells,z_cells], cell_type)
+        Sets the cell characterstics of the tissue mesh 
+    
+    """
+
+    __X_LIM = [0, 2]
+    __Y_LIM = [0, 2]
+    __Z_LIM = [0, 2]
+
+
+    def __init__(self, x_values, y_values, z_values, num_cells, cell_type, tissue_id = None):
+        if tissue_id == None:
+            self.tissue_id = self.__TISSUE_COUNT
+        else:
+            self.tissue_id = tissue_id
+        
+        self.define_box(x_values, y_values, z_values)
+        self.num_cells = num_cells
+
+        self._cell_type = cell_type
+
+    @classmethod
+    def increment_count(cls, amount=1):
+        cls.__TISSUE_COUNT += amount
+
+    @classmethod
+    def reset_count(cls):
+        cls.__TISSUE_COUNT = 0
+
+    @classmethod
+    def set_limits(cls, xlim, ylim, zlim):
+        cls.__X_LIM = xlim
+        cls.__Y_LIM = ylim
+        cls.__Z_LIM = zlim
+    
+    def define_box(self, x_values, y_values, z_values):
+        if x_values[0] < Tissue.__X_LIM[0] or x_values[0] > Tissue.__X_LIM[1] and x_values[1] < Tissue.__X_LIM[0] or x_values[1] > Tissue.__X_LIM[1]:
+            raise ValueError("The x coordinate of the tissue is not within the spatial limits")
+        elif y_values[0] < Tissue.__Y_LIM[0] or y_values[0] > Tissue.__Y_LIM[1] and y_values[1] < Tissue.__Y_LIM[0] or y_values[1] > Tissue.__Y_LIM[1]:
+            raise ValueError("The y coordinate of the tissue is not within the spatial limits")
+        elif z_values[0] < Tissue.__Z_LIM[0] or z_values[0] > Tissue.__Z_LIM[1] and z_values[1] < Tissue.__Z_LIM[0] or z_values[1] > Tissue.__Z_LIM[1]:
+            raise ValueError("The z coordinate of the tissue is not within the spatial limits")
+        else:
+            self.x_values = x_values
+            self.y_values = y_values
+            self.z_values = z_values
+
+    @property
+    def cell_type(self):
+        if self._cell_type == 0:
+            return "Tetrahedron"
+        else:
+            raise ValueError("The node_type is not correctly set, valid values are currently: 0")
+
+    def define_cells(self, num_cells, cell_type = 0):
+        self.num_cells = num_cells
+        self._cell_type = cell_type
+
+    def bottom_corner(self):
+        return [self.x_values[0],self.y_values[0],self.z_values[0]]
+
+    def top_corner(self):
+        return [self.x_values[1],self.y_values[1],self.z_values[1]]
+
+    def __str__(self):
+        return f"""
+        Tissue Information:
+          Tissue ID: {self.tissue_id}
+          Bottom coordinate: {self.bottom_corner()}
+          Top coordinate: {self.top_corner()}
+          Mesh elements: {self.num_cells}
+          Cell Type: {self.cell_type()}
+      """  
+
+class TissueHandler(Tissue):
+    """
+    A class used to handle the information needed to define the tissue space.
+
+    ----------
+    Class Attributes
+    ----------
+
+    ----------
+    Instance Attributes
+    ----------
+    tissue_dict: Dictionary of Tissue instances
+        A dictionary containing Tissue class instances
+
+    tissue_age: int
+        An integer recording the number of generations the Tissue has gone through
+
+    ----------
+    Class Methods
+    ----------      
+    load_file(filepath)
+        Returns class instance from file
+
+    ----------
+    Instance Methods
+    ----------  
+    save_file(filepath)
+        Saves class instance to file
+
+    add_tissue(x_values, y_values, z_values, num_cells, cell_type, tissue_id = None)
+        Adds a new Tissue instance to the handler
+
+    grow_older()
+        Increment the tissue age
+
+    volume(tissue_id, verbose = False)
+        Returns the volume of a tissue instance
+
+    count_tissue()
+        Returns the length of the tissue dictionary
+    
+    """
+
+    def __init__(self, tissues=None, age=None):
+        Tissue.reset_count()
+
+
+        self.tissue_dict = {}
+        if tissues != None:
+            for key, object in tissues.items():
+                self.tissue_dict.update({int(key): Tissue(object["x_values"],object["y_values"],object["z_values"],object["_num_cells"],object["_num_cells"],object["tissue_id"])})
+
+        if age != None:
+            self._tisue_age = age
+        else:
+            self._tisue_age = 0
+
+        Tissue.increment_count(self.count_tissue())
+
+    @staticmethod
+    def to_jsons(dict):
+        json_string = ''
+        for key, object in dict.items():
+            json_string += json.dumps({key:object.__dict__}) 
+            json_string += ";\;"
+        return json_string
+
+    @classmethod
+    def load_file(cls, tissue_path, age):
+        with open(tissue_path, "r") as f:
+            data = json.load(f)
+            tissues = {}
+            for partial in data.split(";\;")[:-1]:
+                tissues.update(json.loads(partial))
+        
+            return cls(tissues, age)
+
+    def save_file(self, tissue_path):
+        with open(tissue_path, "w") as f:
+            save_string = self.to_jsons(self.node_dict)
+            json.dump(save_string, f)
+        
+
+    def add_tissue(self, x_values, y_values, z_values, num_cells, cell_type=0, tissue_id = None):
+        temp_tissue = Node(x_values, y_values, z_values, num_cells, cell_type, tissue_id = None)
+        self.tissue_dict.update({temp_tissue.tissue_id: temp_tissue})
+        Tissue.increment_count()
+
+        return temp_tissue.tissue_id
+
+    def volume(self, tissue_id, verbose=False, units="um3"):
+        if tissue_id in self.tissue_dict:
+            bottom_corner = self.tissue_dict[tissue_id].bottom_corner()
+            top_corner = self.tissue_dict[tissue_id].top_corner()
+
+            volume = (top_corner[0]-bottom_corner[0])*(top_corner[1]-bottom_corner[1])*(top_corner[2]-bottom_corner[2])
+        else:
+            raise ValueError("The provided tissue_id does not correspond to an existing tissue")
+        
+        if units == "um3":
+            volume *= 1e18
+        elif units == "m3":
+            volume = volume
+        else: 
+            raise ValueError("The provided units string is not valid, use 'um3' or 'm3'")
+
+        if verbose:
+            print("The Volume of the tissue is: ", volume, units)
+        
+        return volume
+
+    @property
+    def tissue_age(self):
+        return self._tissue_age
+        
+    @tissue_age.setter
+    def tissue_age(self, new_age):
+        if new_age < 0:
+            raise ValueError("The age of the tissue must be >= 0")
+        else:
+            self._tissue_age = new_age
+
+    def count_tissues(self):
+        return int(length_hint(self.tissue_dict))
+
+
+    def __str__(self):
+        return f"""
+        Tissue Handler Information:
+          Number of Tissues: {self.count_tissues()}
+          Tissue Handler Age: {self.tissue_age}
+      """  
 
 
 

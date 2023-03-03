@@ -7,11 +7,11 @@ config = Config.load_config("./config/config.json")
 
 my_tree = Tree()
 my_tree.add_inlet([0,0,0])
-my_tree.add_node([1*10**-4,0,0])
-my_tree.add_node([1*10**-4,1*10**-4,0])
-my_tree.add_outlet([1*10**-4,0,1*10**-4])
-my_tree.add_outlet([1*10**-4,1*10**-4,1*10**-4])
-my_tree.add_outlet([0,1*10**-4,0])
+my_tree.add_node([0.0005,0,0])
+my_tree.add_node([0.0005,0.0005,0])
+my_tree.add_outlet([0.0005,0,0.0005])
+my_tree.add_outlet([0.0005,0.0004,0.00025])
+my_tree.add_outlet([0,0.0005,0])
 
 my_tree.add_segment(0,1)
 my_tree.add_segment(1,2)
@@ -54,13 +54,65 @@ print(tree_2)
 fenics_handler = FenicsHandler1D.load_config(config.return_filepath("fenics"))
 
 print(fenics_handler)
-
+fenics_handler.num_cells = 3
 
 my_tree.specify_radius(0,6*10**-6)
-my_tree.specify_radius(1,5*10**-6)
+my_tree.specify_radius(2,5*10**-6)
 
 
 mat_handler = MatrixHandler1D(my_tree,"Haemodynamic",fenics_handler)
+
+mat_handler.call_fenics_for_each_segment()
+A = mat_handler.build_matrix()
+b = mat_handler.build_forcing_vector()
+P = mat_handler.build_constraint_matrix()
+
+solver = MatrixSolver1D(A,b,P)
+x = solver.solve()
+#x.view()
+
+mat_handler.feedback_solution(x)
+
+print(type(mat_handler.function_spaces[0]["px"].x.array))
+
+mat_handler.set_matrix_type("Haematocrit")
+mat_handler.call_fenics_for_each_segment()
+A = mat_handler.build_matrix()
+b = mat_handler.build_forcing_vector()
+P = mat_handler.build_constraint_matrix()
+
+solver = MatrixSolver1D(A,b,P)
+x = solver.solve()
+#x.view()
+
+mat_handler.feedback_solution(x)
+mat_handler.set_matrix_type("Oxygen")
+mat_handler.call_fenics_for_each_segment()
+A = mat_handler.build_matrix()
+#print("Displaying the problem matrix A!!!")
+#A.view()
+b = mat_handler.build_forcing_vector()
+#print("Displaying the forcing vector b!!!")
+#b.view()
+P = mat_handler.build_constraint_matrix()
+
+solver = MatrixSolver1D(mat_handler=mat_handler)
+x = solver.picard_solve(True)
+#x = solver.picard_lagrange(True)
+
+mat_handler.feedback_solution(x)
+
+mat_handler.oxygen_summary()
+mat_handler.visualize_all()
+
+'''
+fenics_handler.num_cells = 14
+
+print(fenics_handler)
+
+
+
+mat_handler = MatrixHandler1D(tree_2,"Haemodynamic",fenics_handler)
 
 mat_handler.call_fenics_for_each_segment()
 A = mat_handler.build_matrix()
@@ -101,3 +153,5 @@ mat_handler.feedback_solution(x)
 # mat_handler.visualize_haematocrit()
 
 mat_handler.visualize_all()
+
+'''
