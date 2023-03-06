@@ -273,7 +273,6 @@ class FenicsHandler1D(Tree):
             # Establish the initial value of the previous iteration variable
             o_k = Function(O)
             o_k.interpolate(o_initial)
-            print("Initial O2 guess used")
         else:
             o_k = o_results
             
@@ -305,7 +304,7 @@ class FenicsHandler1D(Tree):
         def grad_modify (Ck):
             grad_1 = (grad(u_results[0]) * (1 + modify_velocity(Ck)))[0]
             #print(rank(grad_1))
-            grad_2 = u_results[0] * kappa1 * grad(h_results)[0] * ((Ck**(hill_exponent-1))/((Ck**hill_exponent) + kappa2))
+            #grad_2 = u_results[0] * kappa1 * grad(h_results)[0] * ((Ck**(hill_exponent-1))/((Ck**hill_exponent) + kappa2))
             #print(rank(grad_2))
             f = (Ck**(hill_exponent-1))
             g = ((Ck**hill_exponent) + kappa2)
@@ -316,7 +315,7 @@ class FenicsHandler1D(Tree):
             #print(rank(grad_3))
             #print(str(grad_1 + grad_2 + grad_3))
             #print((grad_1 + grad_2 + grad_3))
-            return grad_1 + grad_2 + grad_3
+            return grad_1 + grad_3
 
 
         """ 
@@ -332,8 +331,8 @@ class FenicsHandler1D(Tree):
 
         Aov = inner(area * u_results[0] * (1 + modify_velocity(o_k)) * grad(o)[0], o_prime) * dx
 
-        # Aov += inner(area * grad_modify(o_k) * o, o_prime) * dx
-        Aov += inner(area * grad(u_results[0] * (1 + modify_velocity(o_k)))[0] * o, o_prime) * dx
+        Aov += inner(area * grad_modify(o_k) * o, o_prime) * dx
+        #Aov += inner(area * grad(u_results[0] * (1 + modify_velocity(o_k)))[0] * o, o_prime) * dx
         
 
         # Aov_free = inner(area * u_results[0] * (1) * grad(o)[0], o_prime) * dx
@@ -1130,7 +1129,7 @@ class MatrixSolver1D(MatrixHandler1D):
     """    
 
     __TOL = 1.0E-6        # tolerance
-    __MAXITER = 2       # max no of iterations allowed
+    __MAXITER = 100       # max no of iterations allowed
 
     def __init__(self, A = None, b = None, P = None, x = None, mat_handler = None):
         if mat_handler != None:
@@ -1197,7 +1196,7 @@ class MatrixSolver1D(MatrixHandler1D):
         if self._mat_handler == None:
             raise ValueError("The Matrix solver needs access to an MatrixHandler object to do iterative solving processes")
         
-        eps = 1
+        eps = 100
         iter = 0
         while eps > self.__TOL and iter < self.__MAXITER:
             iter += 1
@@ -1210,8 +1209,11 @@ class MatrixSolver1D(MatrixHandler1D):
             self.x.copy(self.x_old)
             self.x = self.solve()
             self._mat_handler.feedback_solution(self.x)
-            diff = (self.x.array_r - self.x_old.array_r)/(np.linalg.norm(self.x_old.array_r))
-            eps = (np.linalg.norm(diff, ord=np.Inf))
+            if np.linalg.norm(self.x_old.array_r) == 0:
+                eps = 100
+            else:
+                diff = (self.x.array_r - self.x_old.array_r)/(np.linalg.norm(self.x_old.array_r))
+                eps = (np.linalg.norm(diff, ord=np.Inf))
             print('iter=%d: norm=%g' % (iter, eps))
             if verbose:
                 self.A.view()
@@ -1331,7 +1333,7 @@ class MatrixSolver1D(MatrixHandler1D):
 
         
 
-class MatrixHandler3D(Tree):
+class MatrixHandler3D(Tree, TissueHandler):
     """
     A class used to handle the PETSc Matrix assemble processes for the 3D geometry.
 
@@ -1380,10 +1382,11 @@ class MatrixHandler3D(Tree):
 
     """
     
-    def __init__(self, tree, matrix_type, fenics_handler):
+    def __init__(self, tree, tissue_handler, matrix_type, fenics_handler):
         
         self.set_matrix_type(matrix_type)
         self.tree = tree
+        self.tissue_handler = tissue_handler
         self.fenics_handler = fenics_handler
 
 
@@ -1446,9 +1449,7 @@ class FenicsHandler3D(Tissue,Tree):
 
     """
 
-    def __init__(self, tree, tissue, distant_pressure, boundary_conductivity, tissue_hydraulic_conductivity, interstitial_viscosity, wall_hydraulic_conductivity, oncotic_gradient):
-        self.tree = tree
-        self.mesh = self._make_mesh(tissue)
+    def __init__(self, distant_pressure, boundary_conductivity, tissue_hydraulic_conductivity, interstitial_viscosity, wall_hydraulic_conductivity, oncotic_gradient):
         self.distant_pressure = distant_pressure
         self.boundary_conductivity = boundary_conductivity
         self.tissue_hydraulic_conductivity = tissue_hydraulic_conductivity
@@ -1460,7 +1461,7 @@ class FenicsHandler3D(Tissue,Tree):
     def load_config(cls, filepath):
         with open(filepath, "r") as f:
             data = json.load(f)
-        return cls(data["pressure_inlet"],data["pressure_outlet"],data["haematocrit_inlet"],data["num_cells"])
+        return cls(data["distant_pressure"],data["boundary_conductivity"],data["tissue_hydraulic_conductivity"],data["interstitial_viscosity"],data["wall_hydraulic_conductivity"],data["oncotic_gradient"])
 
     def save_config(self, filepath):
         with open(filepath, 'w') as f:
@@ -1514,7 +1515,7 @@ class FenicsHandler3D(Tissue,Tree):
         return marking
 
     # function to find if an evaluation is outside of a cylinder radiating from a line defined by two points with a radius
-    # point is the evaluated locationaxisa=0,axisb=0
+    # point is the evaluated location
     # node 1 is the first point on the line
     # node 2 is the second point on the line
     # radius is the radius of the cylinder
@@ -1547,12 +1548,14 @@ class FenicsHandler3D(Tissue,Tree):
 
         return marking
 
-    def pressure_velocity_matrix(self, tree_function_spaces):
-        p_element = FiniteElement("CG", self.mesh.ufl_cell(), 1)
-        v_element = FiniteElement("RT", self.mesh.ufl_cell(), 1)
+    def pressure_velocity_matrix(self, tree, tissue, mat_1d):
+        mesh = self._make_mesh(tissue)
+        self.tree = tree
+        p_element = FiniteElement("CG", mesh.ufl_cell(), 1)
+        v_element = FiniteElement("RT", mesh.ufl_cell(), 1)
 
-        P = FunctionSpace(self.mesh, p_element)
-        V = FunctionSpace(self.mesh, v_element)
+        P = FunctionSpace(mesh, p_element)
+        V = FunctionSpace(mesh, v_element)
 
         K = {}
         kappa_p = {}
@@ -1561,29 +1564,29 @@ class FenicsHandler3D(Tissue,Tree):
         (p, u) = TrialFunctions(W)
         (q, v) = TestFunctions(W)
 
-        ds = Measure("ds", domain=self.mesh)
+        ds = Measure("ds", domain=mesh)
 
         Ap1 = inner(div(u),q) * dx
-        Ap2 = inner(Constant(self.mesh, PETSc.ScalarType(0)), q) * dx
-        bp1 = inner(Constant(self.mesh, PETSc.ScalarType(0)), q) * dx
+        Ap2 = inner(Constant(mesh, PETSc.ScalarType(0)), q) * dx
+        bp1 = inner(Constant(mesh, PETSc.ScalarType(0)), q) * dx
 
-        for keys in self.tree.segment_dict:
+        for keys in tree.segment_dict:
             self.current_seg_id = keys
-            K.update({keys:FunctionSpace(self.mesh, ("DG", 0))})
+            K.update({keys:FunctionSpace(mesh, ("DG", 0))})
 
             vessel_cells = locate_entities(self.mesh, self.mesh.topology.dim, self.in_segment)
             other_cells = locate_entities(self.mesh, self.mesh.topology.dim, self.out_segment)
 
             kappa_p.update({keys:Function(K[keys])})
-            segment_pressures.update({keys:np.average(tree_function_spaces[keys]["px"].x.array)})
+            segment_pressures.update({keys:np.average(mat_1d.function_spaces[keys]["px"].x.array)})
 
             kappa_p[keys].x.array[vessel_cells] = np.full_like(vessel_cells, 1, dtype=PETSc.ScalarType)
             kappa_p[keys].x.array[other_cells] = np.full_like(other_cells, 0, dtype=PETSc.ScalarType)
 
             Ap2 += inner(kappa_p[keys] * self.wall_hydraulic_conductivity * p,q) * dx
 
-            bp1 += inner(kappa_p * self.wall_hydraulic_conductivity * segment_pressures[keys],q) * dx
-            bp1 += - inner(kappa_p * self.wall_hydraulic_conductivity * self.oncotic_gradient,q) * dx
+            bp1 += inner(kappa_p[keys] * self.wall_hydraulic_conductivity * segment_pressures[keys],q) * dx
+            bp1 += - inner(kappa_p[keys] * self.wall_hydraulic_conductivity * self.oncotic_gradient,q) * dx
 
         wall_dofs = locate_dofs_geometrical(W, self._walls)
 
@@ -1607,10 +1610,6 @@ class FenicsHandler3D(Tissue,Tree):
         uxpx = Function(W)
 
         return A, b, uxpx, self.mesh, x
-
-        
-
-
 
     def oxygen_matrix(self):
 
@@ -1665,5 +1664,18 @@ class FenicsHandler3D(Tissue,Tree):
         problem = LinearProblem(function_o_lhs, function_o_rhs, bcs=bcs, petsc_options={"ksp_type": "preonly", "pc_type": "lu"})
 
         oh = problem.solve()
+
+        return 3
+
+    def __str__(self):
+      return f"""
+        Fenics Settings:
+          Distant Pressure (mmHg): {self.distant_pressure}
+          Boundary Conductivity: {self.boundary_conductivity}
+          Tissue Hydraulic Conductivity: {self.tissue_hydraulic_conductivity}
+          Interstitial Viscosity: {self.interstitial_viscosity}
+          Wall Hydraulic Conductivity: {self.wall_hydraulic_conductivity}
+          Oncotic Gradient: {self.oncotic_gradient}
+      """  
 
 

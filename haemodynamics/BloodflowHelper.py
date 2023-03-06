@@ -33,9 +33,9 @@ def pries_viscosity(haematocrit_discharge, radius, temperature=37):
     #viscosity_nominal = viscosity_ref*(6*np.exp(-0.085*diameter)+3.2-2.44*np.exp(-0.06*np.power(diameter, 0.645))) #value of a nominal viscosity with H=0.45
     viscosity_nominal_ref = (6*np.exp(-0.085*diameter)+3.2-2.44*np.exp(-0.06*np.power(diameter, 0.645)))
     C11 = (0.8+np.exp(-0.075*diameter)) #C is a diameter dependent parameter
-    C12 = (-1+1/(1+np.power(diameter, 12)*10**-11))
+    C12 = (-1+1/(1+np.power(diameter, 12)*1e-11))
     C1 = C11*C12
-    C2 = 1/(1+np.power(diameter, 12)*10**-11)
+    C2 = 1/(1+np.power(diameter, 12)*1e-11)
     C = C1 + C2
     
     #V1 = (viscosity_nominal/viscosity_ref)-1

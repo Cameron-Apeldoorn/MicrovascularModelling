@@ -1,6 +1,6 @@
-from classes.GeometryClasses import Node, Segment, Junction, Tree
+from classes.GeometryClasses import Node, Segment, Junction, Tree, TissueHandler
 from classes.ConfigClass import Config
-from classes.MatrixHandlerClasses import FenicsHandler1D, MatrixHandler1D, MatrixSolver1D
+from classes.MatrixHandlerClasses import FenicsHandler1D, MatrixHandler1D, MatrixSolver1D, FenicsHandler3D, MatrixHandler3D
 import json
 
 config = Config.load_config("./config/config.json")
@@ -54,13 +54,13 @@ print(tree_2)
 fenics_handler = FenicsHandler1D.load_config(config.return_filepath("fenics"))
 
 print(fenics_handler)
-fenics_handler.num_cells = 3
+fenics_handler.num_cells = 1
 
 my_tree.specify_radius(0,6*10**-6)
 my_tree.specify_radius(2,5*10**-6)
 
 
-mat_handler = MatrixHandler1D(my_tree,"Haemodynamic",fenics_handler)
+mat_handler = MatrixHandler1D(tree_2,"Haemodynamic",fenics_handler)
 
 mat_handler.call_fenics_for_each_segment()
 A = mat_handler.build_matrix()
@@ -69,11 +69,11 @@ P = mat_handler.build_constraint_matrix()
 
 solver = MatrixSolver1D(A,b,P)
 x = solver.solve()
-#x.view()
+x.view()
 
 mat_handler.feedback_solution(x)
 
-print(type(mat_handler.function_spaces[0]["px"].x.array))
+#print(type(mat_handler.function_spaces[0]["px"].x.array))
 
 mat_handler.set_matrix_type("Haematocrit")
 mat_handler.call_fenics_for_each_segment()
@@ -83,7 +83,7 @@ P = mat_handler.build_constraint_matrix()
 
 solver = MatrixSolver1D(A,b,P)
 x = solver.solve()
-#x.view()
+x.view()
 
 mat_handler.feedback_solution(x)
 mat_handler.set_matrix_type("Oxygen")
@@ -97,13 +97,25 @@ b = mat_handler.build_forcing_vector()
 P = mat_handler.build_constraint_matrix()
 
 solver = MatrixSolver1D(mat_handler=mat_handler)
-x = solver.picard_solve(True)
+x = solver.picard_solve()
 #x = solver.picard_lagrange(True)
 
 mat_handler.feedback_solution(x)
 
 mat_handler.oxygen_summary()
-mat_handler.visualize_all()
+#mat_handler.visualize_all()
+
+tissue_handler = TissueHandler()
+tissue_handler.add_tissue([0,1e-3],[0,1e-3],[0,1e-3],[10,10,10])
+
+# fenics_handler_3D = FenicsHandler3D(-1, 5e-11, 1e-18, 1.2, 1e-12, 25)
+# fenics_handler_3D.save_config(config.return_filepath("fenics3D"))
+fenics_handler_3D = FenicsHandler3D.load_config(config.return_filepath("fenics3D"))
+
+mat_handler_3D = MatrixHandler3D(tree_2, tissue_handler, "Haemodynamic", fenics_handler_3D)
+mat_handler_3D.call_fenics()
+
+
 
 '''
 fenics_handler.num_cells = 14

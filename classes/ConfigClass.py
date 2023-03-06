@@ -98,7 +98,10 @@ class Config:
             filepath = self.junction_list_path + iteration_string + ".json"
             return Path(filepath)
         elif type == "fenics":
-            filepath = self.fenics_config_path
+            filepath = self.fenics_config_path + ".json"
+            return Path(filepath)
+        elif type == "fenics3D":
+            filepath = self.fenics_config_path + "_3D" + ".json"
             return Path(filepath)
         elif type == "mat_A":
             filepath = self.matrix_A_path + iteration_string + ".dat"

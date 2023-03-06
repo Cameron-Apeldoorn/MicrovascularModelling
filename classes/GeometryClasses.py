@@ -704,13 +704,13 @@ class Tissue:
         A unique id number representing the tissue
 
     x_values: [int, int]
-        The x coordinates defining the opoposite sides of the tissue block
+        The x coordinates defining the opposite sides of the tissue block
 
     y_values: [int, int]
-        The y coordinates defining the opoposite sides of the tissue block
+        The y coordinates defining the opposite sides of the tissue block
 
     z_values: [int, int]
-        The z coordinates defining the opoposite sides of the tissue block
+        The z coordinates defining the opposite sides of the tissue block
 
     num_cells: [int, int, int]
         A list of integers specifiying the number of cells in the tissue mesh in each of the cardinal directions
@@ -874,7 +874,7 @@ class TissueHandler(Tissue):
         else:
             self._tisue_age = 0
 
-        Tissue.increment_count(self.count_tissue())
+        Tissue.increment_count(self.count_tissues())
 
     @staticmethod
     def to_jsons(dict):
@@ -901,7 +901,7 @@ class TissueHandler(Tissue):
         
 
     def add_tissue(self, x_values, y_values, z_values, num_cells, cell_type=0, tissue_id = None):
-        temp_tissue = Node(x_values, y_values, z_values, num_cells, cell_type, tissue_id = None)
+        temp_tissue = Tissue(x_values, y_values, z_values, num_cells, cell_type, tissue_id = None)
         self.tissue_dict.update({temp_tissue.tissue_id: temp_tissue})
         Tissue.increment_count()
 
