@@ -70,6 +70,9 @@ class Node:
 
     z_coord()
         Returns the z component of the spatial location
+
+    location()
+         Returns the [x,y,z] spatial location
     
     """
     __NODE_COUNT = 0
@@ -143,6 +146,9 @@ class Node:
     def z_coord(self):
         return self.spatial_location[2]
 
+    def location(self):
+        return [self.spatial_location[0],self.spatial_location[1],self.spatial_location[2]]
+
     def __str__(self):
         return f"""
         Node Information:
@@ -204,11 +210,14 @@ class Segment:
     area()
         Returns the area of the segment based on its radius
 
+    circumference()
+        Returns the circumference of the segment based on its radius
+
     """
 
     __SEGMENT_COUNT = 0
     __DEFAULT_RADIUS = 4e-6
-    __RADIUS_RANGE = [4e-6, 20e-6]
+    __RADIUS_RANGE = [4e-6, 20e-4]
 
 
     def __init__(self, segment_id, radius, node_1_id, node_2_id):
@@ -220,6 +229,7 @@ class Segment:
 
         if radius == None:
             radius = self.__DEFAULT_RADIUS
+
         if radius < Segment.__RADIUS_RANGE[0]:
             raise ValueError("The provided radius was too small.")
         elif radius > Segment.__RADIUS_RANGE[1]:
@@ -257,6 +267,10 @@ class Segment:
 
     def area(self):
         return np.pi * self.radius * self.radius
+
+    def circumference(self):
+        return 2 * np.pi * self.radius
+
 
     def __str__(self):
         return f"""
@@ -309,7 +323,12 @@ class Junction:
     ----------
     Instance Methods
     ----------
-    None
+    is_connection()
+        Returns true if the junction connects only two segments
+
+    is_bifurcation()
+        Returns true if the junction connects three segments
+
     """
 
     __JUNCTION_COUNT = 0
@@ -332,6 +351,18 @@ class Junction:
     @classmethod
     def reset_count(cls):
         cls.__JUNCTION_COUNT = 0
+
+    def is_connection(self):
+        if self.segment_3_id == None:
+            return True
+        else:
+            return False
+
+    def is_bifurcation(self):
+        if self.segment_3_id != None:
+            return True
+        else:
+            return False
 
     def __str__(self):
         return f"""
@@ -413,6 +444,12 @@ class Tree(Node,Segment,Junction):
 
     count_junctions()
         Returns the length of the junction list
+
+    get_tangent_versor(segment_id)
+        Returns the tangent versors in the x, y, and z direction for a specific segment
+
+    push_nodes(Tissue)
+        pushes node locations so that they are internal to the bounding box of the tissue
     """
 
     def __init__(self, nodes=None, segments=None, junctions=None, age=None):
@@ -630,6 +667,8 @@ class Tree(Node,Segment,Junction):
             node_2_id = self.segment_dict[segment_id].node_2_id
             new_node_id = next(reversed(self.node_dict.keys()))
             self.segment_dict[segment_id].node_2_id = new_node_id
+        else:
+            raise ValueError("Segment ID is not valid")
 
         self.add_segment(new_node_id,node_2_id)
         new_segment_id = next(reversed(self.segment_dict.keys()))
@@ -643,6 +682,48 @@ class Tree(Node,Segment,Junction):
                 self.junction_dict[self.node_dict[node_2_id].junction_id].segment_2_id = new_segment_id
             if self.junction_dict[self.node_dict[node_2_id].junction_id].segment_3_id == segment_id:
                 self.junction_dict[self.node_dict[node_2_id].junction_id].segment_3_id = new_segment_id
+
+    def subdivide_segment(self, segment_id, new_num_segments):
+
+        if segment_id in self.segment_dict:
+            node_first_id = self.segment_dict[segment_id].node_1_id
+            node_last_id = self.segment_dict[segment_id].node_2_id
+        else:
+            raise ValueError("Segment ID is not valid")
+        
+        node_first_pos = self.node_dict[node_first_id].location()
+        node_last_pos = self.node_dict[node_last_id].location()
+
+        pos_list = np.linspace(node_first_pos,node_last_pos, new_num_segments+1)
+        
+        node_id_list = [node_first_id]
+        segment_id_list = [segment_id]
+
+
+        for position in range(1,len(pos_list)-1):
+            self.add_node(pos_list[position])
+            node_id_list.append(next(reversed(self.node_dict.keys())))
+            if position == 1:
+                self.segment_dict[segment_id].node_2_id = node_id_list[-1]
+            else:
+                self.add_segment(node_id_list[-2],node_id_list[-1])
+                segment_id_list.append(next(reversed(self.segment_dict.keys())))
+
+                self.add_junction(node_id_list[-2],segment_id_list[-2],segment_id_list[-1])
+                
+        node_id_list.append(node_last_id)
+        self.add_segment(node_id_list[-2],node_id_list[-1])
+        segment_id_list.append(next(reversed(self.segment_dict.keys())))
+
+        self.add_junction(node_id_list[-2],segment_id_list[-2],segment_id_list[-1])
+
+        if self.node_dict[node_last_id].node_type == 2:
+            if self.junction_dict[self.node_dict[node_last_id].junction_id].segment_1_id == segment_id:
+                self.junction_dict[self.node_dict[node_last_id].junction_id].segment_1_id = segment_id_list[-1]
+            if self.junction_dict[self.node_dict[node_last_id].junction_id].segment_2_id == segment_id:
+                self.junction_dict[self.node_dict[node_last_id].junction_id].segment_2_id = segment_id_list[-1]
+            if self.junction_dict[self.node_dict[node_last_id].junction_id].segment_3_id == segment_id:
+                self.junction_dict[self.node_dict[node_last_id].junction_id].segment_3_id = segment_id_list[-1]
 
     def count_nodes(self):
         return int(length_hint(self.node_dict))
@@ -679,7 +760,50 @@ class Tree(Node,Segment,Junction):
         mesh = pv.PolyData(point_list, lines=line_connectivity, n_lines=number_of_lines)
         mesh.plot(line_width=5)
 
-class Tissue:
+    def get_tangent_versor(self, segment_id):
+        node_1_id = self.segment_dict[segment_id].node_1_id
+        node_2_id = self.segment_dict[segment_id].node_2_id
+
+        node_1_pos = self.node_dict[node_1_id].location()
+        node_2_pos = self.node_dict[node_2_id].location()
+
+        lx = node_2_pos[0]-node_1_pos[0]
+        ly = node_2_pos[1]-node_1_pos[1]
+        lz = node_2_pos[2]-node_1_pos[2]
+
+        l_norm = np.sqrt(lx*lx+ly*ly+lz*lz)
+
+        x = lx / l_norm
+        y = ly / l_norm
+        z = lz / l_norm
+
+        return x,y,z
+
+    def push_nodes(self, tissue):
+        x0,y0,z0 = tissue.bottom_corner()
+        x1,y1,z1 = tissue.top_corner()
+        for keys in self.node_dict.keys():
+            x,y,z = self.node_dict[keys].location()
+            if x <= x0:
+                self.node_dict[keys].spatial_location[0] = x0 + 1e-7
+            elif x >= x1:
+                self.node_dict[keys].spatial_location[0] = x1 - 1e-7
+
+            if y <= y0:
+                self.node_dict[keys].spatial_location[1] = y0 + 1e-7
+            elif y >= y1:
+                self.node_dict[keys].spatial_location[1] = y1 - 1e-7
+
+            if z <= z0:
+                self.node_dict[keys].spatial_location[2] = z0 + 1e-7
+            elif z >= z1:
+                self.node_dict[keys].spatial_location[2] = z1 - 1e-7
+            
+           
+
+
+
+class Tissue():
     """
     A class used to handle the information needed to define the tissue space.
 
@@ -748,9 +872,9 @@ class Tissue:
     
     """
 
-    __X_LIM = [0, 2]
-    __Y_LIM = [0, 2]
-    __Z_LIM = [0, 2]
+    __X_LIM = [0, 1e-4]
+    __Y_LIM = [0, 1e-4]
+    __Z_LIM = [0, 1e-4]
 
 
     def __init__(self, x_values, y_values, z_values, num_cells, cell_type, tissue_id = None):
@@ -857,6 +981,9 @@ class TissueHandler(Tissue):
 
     count_tissue()
         Returns the length of the tissue dictionary
+
+    current_tissue()
+        Returns the tissue which is currently most recent
     
     """
 
@@ -941,6 +1068,9 @@ class TissueHandler(Tissue):
 
     def count_tissues(self):
         return int(length_hint(self.tissue_dict))
+
+    def current_tissue(self):
+        return self.tissue_dict[self.count_tissues()-1]
 
 
     def __str__(self):

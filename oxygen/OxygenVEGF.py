@@ -69,6 +69,9 @@ def cylinder_characteristics(node1, node2, r):
 # cylinder characteristics should always be called before in_cylinder is called
 def in_cylinder(x):
     # the cross product of the vectors is used to find the infinite projection of the cylinder along the vector between the nodes 
+    print("line_node1 =", line_node1)
+    print("Shape x-line_node1 =", (x - line_node1).shape)
+    print("Shape line_node2 - line_node1 =", (line_node2 - line_node1).shape)
     distance = np.linalg.norm(np.cross(x - line_node1, line_node2 - line_node1, axisa = 0, axisb=0, axisc=0), axis=0) \
                 / np.linalg.norm(line_node2 - line_node1)
     inside = distance <= cylinder_radius
@@ -132,9 +135,9 @@ def vessel_segment_bc(node1, node2, radius, value):
     return bc_vessel
 
 bcs = []
-bcs.append(vessel_segment_bc(np.array([0.2,0.2,0.1]),np.array([0.5,0.4,0.6]),0.05,1))
-bcs.append(vessel_segment_bc(np.array([0.5,0.4,0.6]),np.array([0.9,0.8,0.85]),0.05,1.1))
-bcs.append(vessel_segment_bc(np.array([0.5,0.4,0.6]),np.array([0.9,0.1,0.5]),0.08,0.9))
+# bcs.append(vessel_segment_bc(np.array([0.2,0.2,0.1]),np.array([0.5,0.4,0.6]),0.05,1))
+# bcs.append(vessel_segment_bc(np.array([0.5,0.4,0.6]),np.array([0.9,0.8,0.85]),0.05,1.1))
+# bcs.append(vessel_segment_bc(np.array([0.5,0.4,0.6]),np.array([0.9,0.1,0.5]),0.08,0.9))
 
 cylinder_characteristics(node1,node2,radius)
 
@@ -145,10 +148,10 @@ other_cells = locate_entities(mesh, mesh.topology.dim, out_cylinder)
 kappa_o = Function(K)
 kappa_v = Function(K)
 
-kappa_o.x.array[vessel_cells] = np.full_like(vessel_cells, 0, dtype=ScalarType)
+kappa_o.x.array[vessel_cells] = np.full_like(vessel_cells, 5, dtype=ScalarType)
 kappa_o.x.array[other_cells] = np.full_like(other_cells, 0, dtype=ScalarType)
 
-kappa_v.x.array[vessel_cells] = np.full_like(vessel_cells, 0, dtype=ScalarType)
+kappa_v.x.array[vessel_cells] = np.full_like(vessel_cells, 5, dtype=ScalarType)
 kappa_v.x.array[other_cells] = np.full_like(other_cells, 0, dtype=ScalarType)
 
 diffusivity_o = Constant(mesh, PETSc.ScalarType(0))
@@ -175,6 +178,11 @@ function_o_rhs =  inner(2 * np.pi * kappa_o * permeability_o * vessel_source_o, 
 problem = LinearProblem(function_o_lhs, function_o_rhs, bcs=bcs, petsc_options={"ksp_type": "preonly", "pc_type": "lu"})
 
 oh = problem.solve()
+
+xdmf = XDMFFile(mesh.comm, "vessel_trace.xdmf", "w")
+xdmf.write_mesh(mesh)
+xdmf.write_function(kappa_o)
+xdmf.close()
 
 xdmf = XDMFFile(mesh.comm, "oxygen_tissue.xdmf", "w")
 xdmf.write_mesh(mesh)

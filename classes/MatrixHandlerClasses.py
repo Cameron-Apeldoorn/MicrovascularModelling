@@ -4,390 +4,27 @@ import json
 import numpy as np
 from petsc4py import PETSc
 from haemodynamics import BloodflowHelper
-from dolfinx.mesh import create_interval, create_box
+from dolfinx.mesh import create_interval, create_box, locate_entities_boundary, meshtags
 from dolfinx import fem
 from dolfinx.fem import Constant, Function, FunctionSpace, assemble_scalar, dirichletbc, form, locate_dofs_topological, locate_dofs_geometrical
 from dolfinx.fem.petsc import assemble_matrix, assemble_vector, apply_lifting, create_vector, set_bc
-from dolfinx.io import XDMFFile
+from dolfinx.io import XDMFFile, gmshio
 from ufl import (FacetNormal, FiniteElement, Identity,TestFunction, TrialFunction, VectorElement, Measure, TestFunctions, TrialFunctions,
                  div, dot, ds, dx, inner, lhs, nabla_grad, rhs, sym, grad, SpatialCoordinate, transpose, rank)
 from dolfinx.mesh import (CellType, GhostMode, meshtags, locate_entities, locate_entities_boundary)
+from dolfinx.geometry import BoundingBoxTree, compute_collisions, compute_colliding_cells
 from mpi4py import MPI
 from petsc4py import PETSc
-from mpi4py import MPI
 from haemodynamics.BloodflowHelper import haematocrit_distribution_function
 from scipy.special import logit, expit
 import pyvista as pv
-
-class FenicsHandler1D(Tree):
-    """
-    A class used to handle the Fenics implementation for the generation of segment specific submatricies.
-
-    ----------
-    Class Attributes
-    ----------
-    None
-
-    ----------
-    Instance Attributes
-    ----------
-    pressure_inlet : int
-        An integer stating the pressure boundary condition at the inlet
-
-    pressure_outlet : int
-        An integer stating the pressure boundary condition at the inlet
-
-    haematocrit_inlet: int
-        An integer stating the Haematocrit boundary condition at the inlet
-
-    __OXYGEN_BOUNDARIES: ---
-        --- stating the Oxygen boundary condition
-
-    num_cells : int
-        An integer defining the number of elements used to generate the submatrix for each segment    
-
-    ----------
-    Class Methods
-    ----------  
-    load_config(filename)
-        Returns a class instance from file
-
-    ----------
-    Instance Methods
-    ----------  
-    save_config(filename)
-        Saves a class instance to file
-
-    haemodynamic_submatrix(segment, node_list[segment.node_1_id], node_list[segment.node_2_id], h_solution_partial)
-        Returns a segment specific submatrix and subvector for the haemodynamics (Pressure and Velocity)
-
-    haematocrit_submatrix(segment, node_list[segment.node_1_id], node_list[segment.node_2_id], u_solution_partial)
-        Returns a segment specific submatrix and subvector for the Haematocrit dynamics
-
-    oxygen_submatrix(segment, node_list[segment.node_1_id], node_list[segment.node_2_id], h_solution_partial, u_solution_partial)
-        Returns a segment specific submatrix and subvector for the Oxygen dymanics
-    """
-
-    def __init__(self, p_inlet, p_outlet, h_inlet, num_cells = 1):
-        self.pressure_inlet = p_inlet
-        self.pressure_outlet = p_outlet
-        self.haematocrit_inlet = h_inlet
-        #self.o2_inlet = o2_inlet
-        #self.o2_outlet = o2_outlet
-        self.num_cells = num_cells
-
-    @staticmethod
-    def inlet(x):
-        return np.isclose(x[0],0)
-
-    @staticmethod
-    def outlet(x):
-        return np.isclose(x[0], np.amax(x[0]))
-
-    @classmethod
-    def load_config(cls, filepath):
-        with open(filepath, "r") as f:
-            data = json.load(f)
-        return cls(data["pressure_inlet"],data["pressure_outlet"],data["haematocrit_inlet"],data["num_cells"])
-
-    def save_config(self, filepath):
-        with open(filepath, 'w') as f:
-            json.dump(self.__dict__, f)
-
-    def haemodynamic_submatrix(self, segment_id, tree, h_solution=0.45, mesh = None):
-        if mesh == None:
-            length = tree.length(segment_id)
-            mesh = create_interval(MPI.COMM_WORLD,self.num_cells,[0, length])
-            
-
-        p_element = FiniteElement("CG", mesh.ufl_cell(), 1)
-        v_element = VectorElement("CG", mesh.ufl_cell(), 2)
-
-        inlet_pressure = PETSc.ScalarType(self.pressure_inlet)
-        outlet_pressure = PETSc.ScalarType(self.pressure_outlet)
-        R = tree.segment_dict[segment_id].radius
-        area = tree.segment_dict[segment_id].area()
-        mu_v = BloodflowHelper.pries_viscosity(h_solution, R*1e6) * 1e-3
-
-        # Establish Function Spaces
-        P = FunctionSpace(mesh, p_element)
-        V = FunctionSpace(mesh, v_element)
-
-        # Establish Trial and Test functions
-        u = TrialFunction(V)
-        v = TestFunction(V)
-        p = TrialFunction(P)
-        q = TestFunction(P)
-
-        # Locate the mesh facets associated with the inlet and outlet boundaries
-        fdim = mesh.topology.dim - 1
-        inlet_facets = locate_entities_boundary(mesh, fdim, self.inlet)
-        outlet_facets = locate_entities_boundary(mesh, fdim, self.outlet)
-
-        # Create boundary conditions associated with the inlet and outlet boundaries
-        inlet_dofs = locate_dofs_topological(P, fdim, inlet_facets)
-        #bc_inlet = dirichletbc(inlet_pressure, inlet_dofs, P)
-
-        outlet_dofs = locate_dofs_topological(P, fdim, outlet_facets)
-        #bc_outlet = dirichletbc(outlet_pressure, outlet_dofs, P)
-
-        #bcp = [bc_inlet,bc_outlet]
-
-        # Mark and tag the inlet and outlet facets
-        marked_facets = np.hstack([inlet_facets, outlet_facets])
-        marked_values = np.hstack([np.full_like(inlet_facets, 1), np.full_like(outlet_facets, 2)])
-        sorted_facets = np.argsort(marked_facets)
-        facet_tag = meshtags(mesh, fdim, marked_facets[sorted_facets], marked_values[sorted_facets])
-        facet_tag.name = "Facet tag"
-
-        # Create an integration measure associated with specific boundaries
-        ds = Measure("ds", domain = mesh, subdomain_data = facet_tag)
-
-        # Construct the block components of the Matrix in the linear system
-        a_uv = inner(float(-2 * (mu_v/(R*R)) * -4) * area * u, v) * dx
-        a_pv = - inner(p * (area), div(v)) * dx
-        a_uq = inner(area* div(u), q) * dx
-        a_pq = inner(Constant(mesh, PETSc.ScalarType(0)) * p, q) * dx
-
-        # Construct the block components of the Vector in the linear system
-        flux_in = Constant(mesh, [inlet_pressure * area])
-        flux_out = Constant(mesh, [outlet_pressure * area])
-
-        b_u = inner(Constant(mesh, [PETSc.ScalarType(0)]), v) * dx
-
-        if tree.node_dict[tree.segment_dict[segment_id].node_1_id].node_type() == 'Inlet':
-            b_u += inner(flux_in, v) * ds(1)
-            #bcp.append(bc_inlet)
-
-        if tree.node_dict[tree.segment_dict[segment_id].node_2_id].node_type() == 'Outlet':
-            b_u += -inner(flux_out, v) * ds(2)
-            #bcp.append(bc_inlet)
-
-        b_p = inner(Constant(mesh, PETSc.ScalarType(0)), q) * dx
-
-        # Build the matrix and vector
-        a_mat = form([[a_uv,a_pv],[a_uq,a_pq]])
-        b_vec = form([b_u,b_p])
-
-        # Assemble the matrix in memory
-        #A = fem.petsc.assemble_matrix_block(a_mat, bcs=bcp)
-        A = fem.petsc.assemble_matrix_block(a_mat)
-        A.assemble()
-
-        # Assemble the vector in memory 
-        #b = fem.petsc.assemble_vector_block(b_vec, a_mat, bcs=bcp)
-        b = fem.petsc.assemble_vector_block(b_vec, a_mat)
-
-        x = A.createVecLeft()
-
-        ux = Function(V)
-        px = Function(P)
-
-        return A, b, ux, px, mesh, x
-
-    def haematocrit_submatrix(self, segment_id, tree, u_results, mesh):
-        # Esablish the elements, function spaces, and functions for Haematocrit
-        h_element = FiniteElement("CG", mesh.ufl_cell(), 2)
-        H = FunctionSpace(mesh, h_element)
-        h = TrialFunction(H)
-        h_prime = TestFunction(H)
-        H_in = PETSc.ScalarType(self.haematocrit_inlet)
-        R = tree.segment_dict[segment_id].radius
-        area = tree.segment_dict[segment_id].area()
-
-        # Locate the mesh facets associated with the inlet and outlet boundaries
-        fdim = mesh.topology.dim - 1
-        inlet_facets = locate_entities_boundary(mesh, fdim, self.inlet)
-        outlet_facets = locate_entities_boundary(mesh, fdim, self.outlet)
-
-        # Mark and tag the inlet and outlet facets
-        marked_facets = np.hstack([inlet_facets, outlet_facets])
-        marked_values = np.hstack([np.full_like(inlet_facets, 1), np.full_like(outlet_facets, 2)])
-        sorted_facets = np.argsort(marked_facets)
-        facet_tag = meshtags(mesh, fdim, marked_facets[sorted_facets], marked_values[sorted_facets])
-        facet_tag.name = "Facet tag"
-
-        # Create an integration measure associated with specific boundaries
-        ds = Measure("ds", domain = mesh, subdomain_data = facet_tag)
-
-        # Create the components of the Matrix haematocrit calculation
-        Bh = inner(area * u_results * h, grad(h_prime)) * dx
-        if tree.node_dict[tree.segment_dict[segment_id].node_2_id].node_type() == 'Outlet':
-            Oh = inner(area * u_results[0] * h, h_prime) * ds(2)
-            Bh = Bh + Oh
-            
-
-        # Create the components of the Vector haematocrit calculation
-        Fh = inner(Constant(mesh, PETSc.ScalarType(0)), h_prime) * dx
-        if tree.node_dict[tree.segment_dict[segment_id].node_1_id].node_type() == 'Inlet':
-            Fh += inner(area * u_results[0] * H_in, h_prime) * ds(1)
-        
-
-        # Build the matrix and vector
-        a_h = form(Bh)
-        L_h = Fh
-
-        # Assemble the matrix in memory
-        A_h = fem.petsc.assemble_matrix(a_h)
-        A_h.assemble()
-
-        # Assemble the vector in memory
-        b_h = fem.petsc.assemble_vector(form(L_h))
-
-        x = A_h.createVecLeft()
-
-        hx = Function(H)
-
-        return A_h, b_h, hx, x
-
-    def oxygen_submatrix(self, segment_id, tree, u_results, h_results, mesh, o_results = None):
-        # Esablish the elements, function spaces, and functions for Oxygen
-        o_element = FiniteElement("CG", mesh.ufl_cell(), 1)
-        O = FunctionSpace(mesh, o_element)
-        o = TrialFunction(O)
-        o_prime = TestFunction(O)
-        #o_output = Function(O)
-
-        # Establish parameters specific to the oxygen system
-        diffusivity_O2_v = float(2.18e-9)
-        kappa1 = PETSc.ScalarType(0.5)
-        solubility_O2 =3.1e-5
-        half_saturation = 38
-        hill_exponent = 3
-        kappa2 = PETSc.ScalarType((solubility_O2 * half_saturation)**hill_exponent)
-        P_O2_in = 50
-        C_O2_in = solubility_O2 * P_O2_in
-        betav = PETSc.ScalarType(0)
-        P_O2_out = 35
-        o_outlet = PETSc.ScalarType(P_O2_out * solubility_O2)
-        h_results = h_results.x.array[0]
-        #u_results = u_results.x.array
-
-        R = tree.segment_dict[segment_id].radius
-        area = tree.segment_dict[segment_id].area()
-        o_k = Function(O)
-
-        if o_results == None:
-            def o_initial(x):
-                return 0 * x[0] #+ C_O2_in
-            # Establish the initial value of the previous iteration variable
-            o_k = Function(O)
-            o_k.interpolate(o_initial)
-        else:
-            o_k = o_results
-            
-        # print("velocity_input =", u_results.x.array)
-        # print("haematocrit_input =", h_results.x.array)
-        # print("oxygen_input =", o_k.x.array)
-
-
-        # Locate the mesh facets associated with the inlet and outlet boundaries
-        fdim = mesh.topology.dim - 1
-        inlet_facets = locate_entities_boundary(mesh, fdim, self.inlet)
-        outlet_facets = locate_entities_boundary(mesh, fdim, self.outlet)
-
-        inlet_dofs = locate_dofs_topological(O, fdim, inlet_facets)
-
-        # Mark and tag the inlet and outlet facets
-        marked_facets = np.hstack([inlet_facets, outlet_facets])
-        marked_values = np.hstack([np.full_like(inlet_facets, 1), np.full_like(outlet_facets, 2)])
-        sorted_facets = np.argsort(marked_facets)
-        facet_tag = meshtags(mesh, fdim, marked_facets[sorted_facets], marked_values[sorted_facets])
-        facet_tag.name = "Facet tag"
-
-        # Create an integration measure associated with specific boundaries
-        ds = Measure("ds", domain = mesh, subdomain_data = facet_tag)
-
-        def modify_velocity(Ck):
-            return (kappa1 * h_results * ((Ck**(hill_exponent-1))/((Ck**hill_exponent) + kappa2)))
-
-        def grad_modify (Ck):
-            grad_1 = (grad(u_results[0]) * (1 + modify_velocity(Ck)))[0]
-            #print(rank(grad_1))
-            #grad_2 = u_results[0] * kappa1 * grad(h_results)[0] * ((Ck**(hill_exponent-1))/((Ck**hill_exponent) + kappa2))
-            #print(rank(grad_2))
-            f = (Ck**(hill_exponent-1))
-            g = ((Ck**hill_exponent) + kappa2)
-            grad_f_over_g = (-f * grad(g)+ g * grad(f))/(g*g)
-
-            grad_3 = (u_results[0] * kappa1 * h_results * grad_f_over_g)[0] #((-Ck**4 + kappa2*Ck)/(Ck**3 + kappa2)**2)
-            #grad_3 = u_results[0] * kappa1 * h_results * ((-Ck**4 + 2*kappa2*Ck)/(Ck**3 + kappa2)**2)
-            #print(rank(grad_3))
-            #print(str(grad_1 + grad_2 + grad_3))
-            #print((grad_1 + grad_2 + grad_3))
-            return grad_1 + grad_3
-
-
-        """ 
-        print("kappa1 =", kappa1, "H =", h_results.x.array[0])
-        print("numerator =", o_k.x.array[0]**(hill_exponent-1))
-        print("denominator =", (o_k.x.array[0]**hill_exponent + kappa2))
-        print("denominator 1 =", o_k.x.array[0]**hill_exponent, "denominator 2 =", kappa2)
-
-        print("modify_velocity = ",kappa1 * h_results.x.array[0] * ((o_k.x.array[0]**(hill_exponent-1))/(o_k.x.array[0]**hill_exponent + kappa2)))
-        """
-        
-        Dov = inner(area * diffusivity_O2_v * grad(o)[0], grad(o_prime)[0]) * dx
-
-        Aov = inner(area * u_results[0] * (1 + modify_velocity(o_k)) * grad(o)[0], o_prime) * dx
-
-        Aov += inner(area * grad_modify(o_k) * o, o_prime) * dx
-        #Aov += inner(area * grad(u_results[0] * (1 + modify_velocity(o_k)))[0] * o, o_prime) * dx
-        
-
-        # Aov_free = inner(area * u_results[0] * (1) * grad(o)[0], o_prime) * dx
-        # Aov_bound = inner(area * u_results[0] * (modify_velocity(o_k)) * grad(o)[0], o_prime) * dx
-        # Aov_free += inner(area * grad(u_results[0] * (1))[0] * o, o_prime) * dx
-        # Aov_bound += inner(area * grad(u_results[0] * (modify_velocity(o_k)))[0] * o, o_prime) * dx
-
-        # Aov = Aov_free + Aov_bound
-        Fov = inner(Constant(mesh, PETSc.ScalarType(0)), o_prime) * dx 
-
-        if tree.node_dict[tree.segment_dict[segment_id].node_2_id].node_type() == 'Outlet':
-            Aov += inner(area * betav * o, o_prime) * ds(2) 
-            Fov += - inner(area * betav * o_outlet, o_prime) * ds(2) 
-
-        a_o = form(Dov + Aov)
-        L_o = Fov            
-        b_o = fem.petsc.assemble_vector(form(L_o))
-
-        if tree.node_dict[tree.segment_dict[segment_id].node_1_id].node_type() == 'Inlet':
-            # bc_O2_inlet = dirichletbc(C_O2_in, inlet_dofs, O)
-            # bcsO2 = [bc_O2_inlet]
-            # A_o = fem.petsc.assemble_matrix(a_o, bcs = bcsO2, diagonal = 1.0e-12)
-            # fem.petsc.apply_lifting(b_o, [a_o], bcs=[bcsO2])
-            # b_o.ghostUpdate(addv=PETSc.InsertMode.ADD, mode=PETSc.ScatterMode.REVERSE)
-            # fem.petsc.set_bc(b_o, bcsO2, scale = 1.0e-12)
-            # A_o.assemble()
-
-            A_o = fem.petsc.assemble_matrix(a_o)
-            A_o.assemble()
-            A_o.zeroRows([0], diag = 1.0e-12)
-            b_o[0] = C_O2_in*1.0e-12
-
-        else:
-            A_o = fem.petsc.assemble_matrix(a_o)
-            A_o.assemble()
-            
-
-        #A_o.assemble()
-        x = A_o.createVecLeft()
-
-        ox = Function(O)
-
-        return A_o, b_o, o_k, x
-
-
-    def __str__(self):
-        return f"""
-        Fenics Settings:
-          Inlet Pressure: {self.pressure_inlet}
-          Outlet Pressure: {self.pressure_outlet}
-          Inlet Haematocrit: {self.haematocrit_inlet}
-          Cells per segment: {self.num_cells}
-        """ 
-
-    
+import gmsh
+from dolfinx.cpp.graph import AdjacencyList_int32
+from dolfinx.io import distribute_entity_data
+from dolfinx.cpp.mesh import cell_entity_type
+from dolfinx.mesh import meshtags_from_entities, create_mesh
+from dolfinx.cpp.io import perm_gmsh
+from dolfinx.cpp.mesh import to_type
 
 class MatrixHandler1D(Tree):
     """
@@ -460,7 +97,7 @@ class MatrixHandler1D(Tree):
         Use information about the size of the full matrix A and the junctions 
         to construct a matrix which constrains the appropriate degrees of freedom
 
-    feedback_solution()
+    feedback_solution(x, relaxation)
         Updates the solution information based on the vector x produced by the solver
 
     set_matrix_type()
@@ -485,8 +122,11 @@ class MatrixHandler1D(Tree):
 
 
 
-    def __init__(self, tree, matrix_type, fenics_handler):
+    def __init__(self, tree, matrix_type, fenics_handler=None, getfem_handler=None):
+        if fenics_handler == None and getfem_handler == None:
+            raise ValueError("A finite element program must be specified when defining the matrix handler. Currently supported types are: Fencicsx, GetFEM")
         self.fenics_handler = fenics_handler
+        self.getfem_handler = getfem_handler
         self.set_matrix_type(matrix_type)
         
         self.tree = tree
@@ -519,18 +159,23 @@ class MatrixHandler1D(Tree):
 
         return nest_list
 
-    def call_fenics_for_each_segment(self):
+    def call_fenics_for_each_segment(self, mat_handler_3D=None):
         for keys in self.tree.segment_dict.keys():
             if self.matrix_type == "Haemodynamic":
-                if "hx" in self.function_spaces.values():
-                    A, b, ux, px, mesh, x = self.fenics_handler.haemodynamic_submatrix(keys, self.tree,\
-                         self.function_spaces[keys]["hx"], self.mesh_dict[keys])
+                if mat_handler_3D == None:
+                    if "hx" in self.function_spaces.values():
+                        A, b, ux, px, mesh, x = self.fenics_handler.haemodynamic_submatrix(keys, self.tree,\
+                            self.function_spaces[keys]["hx"], self.mesh_dict[keys])
+                    else:
+                        A, b, ux, px, mesh, x = self.fenics_handler.haemodynamic_submatrix(keys, self.tree)
+                        self.function_spaces.update({keys:{"ux":ux,"px":px}})
                 else:
-                    A, b, ux, px, mesh, x = self.fenics_handler.haemodynamic_submatrix(keys, self.tree)
+                    A, b, ux, px, mesh, x = self.fenics_handler.haemodynamic_submatrix(keys, self.tree,\
+                            self.function_spaces[keys]["hx"], self.mesh_dict[keys], mat_handler_3D)
 
                 self.submatrix_A_dict.update({keys:A})
                 self.subvector_b_dict.update({keys:b})
-                self.function_spaces.update({keys:{"ux":ux,"px":px}})
+                #self.function_spaces.update({keys:{"ux":ux,"px":px}})
                 self.mesh_dict.update({keys:mesh})
 
             if self.matrix_type == "Haematocrit":
@@ -545,12 +190,60 @@ class MatrixHandler1D(Tree):
                 self.function_spaces[keys].update({"hx":hx})
 
             if self.matrix_type == "Oxygen":
-                if "ox" in self.function_spaces[keys]:
-                    A, b, ox, x = self.fenics_handler.oxygen_submatrix(keys, self.tree, self.function_spaces[keys]["ux"],\
-                         self.function_spaces[keys]["hx"], self.mesh_dict[keys], self.function_spaces[keys]["ox"])
+                if "hx" in self.function_spaces[keys] and "ux" in self.function_spaces[keys]:
+                    if "ox" in self.function_spaces[keys]:
+                        A, b, ox, x = self.fenics_handler.oxygen_submatrix(keys, self.tree, self.function_spaces[keys]["ux"],\
+                            self.function_spaces[keys]["hx"], self.mesh_dict[keys], self.function_spaces[keys]["ox"])
+                    else:
+                        A, b, ox, x = self.fenics_handler.oxygen_submatrix(keys, self.tree, self.function_spaces[keys]["ux"],\
+                            self.function_spaces[keys]["hx"], self.mesh_dict[keys])
                 else:
-                    A, b, ox, x = self.fenics_handler.oxygen_submatrix(keys, self.tree, self.function_spaces[keys]["ux"],\
-                         self.function_spaces[keys]["hx"], self.mesh_dict[keys])
+                    raise ValueError("The oxygen submatricies require a velocity solution and a haematocrit solution")
+
+                self.submatrix_A_dict.update({keys:A})
+                self.subvector_b_dict.update({keys:b})
+                self.function_spaces[keys].update({"ox":ox})
+
+    def call_getfem_for_each_segment(self, mat_handler_3D=None):
+        for keys in self.tree.segment_dict.keys():
+            if self.matrix_type == "Haemodynamic":
+                if mat_handler_3D == None:
+                    if "hx" in self.function_spaces.values():
+                        A, b, ux, px, mesh, x = self.getfem_handler.haemodynamic_submatrix(keys, self.tree,\
+                            self.function_spaces[keys]["hx"], self.mesh_dict[keys])
+                    else:
+                        A, b, ux, px, mesh, x = self.getfem_handler.haemodynamic_submatrix(keys, self.tree)
+                        self.function_spaces.update({keys:{"ux":ux,"px":px}})
+                else:
+                    A, b, ux, px, mesh, x = self.getfem_handler.haemodynamic_submatrix(keys, self.tree,\
+                            self.function_spaces[keys]["hx"], self.mesh_dict[keys], mat_handler_3D)
+
+                self.submatrix_A_dict.update({keys:A})
+                self.subvector_b_dict.update({keys:b})
+                #self.function_spaces.update({keys:{"ux":ux,"px":px}})
+                self.mesh_dict.update({keys:mesh})
+
+            if self.matrix_type == "Haematocrit":
+                if "ux" in self.function_spaces[keys]:
+                    A, b, hx, x = self.getfem_handler.haematocrit_submatrix(keys, self.tree, self.function_spaces[keys]["ux"],\
+                         self.mesh_dict[keys])
+                else:
+                    raise ValueError("The haematocrit submatricies require a velocity solution")
+
+                self.submatrix_A_dict.update({keys:A})
+                self.subvector_b_dict.update({keys:b})
+                self.function_spaces[keys].update({"hx":hx})
+
+            if self.matrix_type == "Oxygen":
+                if "hx" in self.function_spaces[keys] and "ux" in self.function_spaces[keys]:
+                    if "ox" in self.function_spaces[keys]:
+                        A, b, ox, x = self.getfem_handler.oxygen_submatrix(keys, self.tree, self.function_spaces[keys]["ux"],\
+                            self.function_spaces[keys]["hx"], self.mesh_dict[keys], self.function_spaces[keys]["ox"])
+                    else:
+                        A, b, ox, x = self.getfem_handler.oxygen_submatrix(keys, self.tree, self.function_spaces[keys]["ux"],\
+                            self.function_spaces[keys]["hx"], self.mesh_dict[keys])
+                else:
+                    raise ValueError("The oxygen submatricies require a velocity solution and a haematocrit solution")
 
                 self.submatrix_A_dict.update({keys:A})
                 self.subvector_b_dict.update({keys:b})
@@ -657,23 +350,111 @@ class MatrixHandler1D(Tree):
         return frac_alpha, frac_beta
 
     @staticmethod
-    def collumn_correction(row_col_dict):
+    def _collumn_correction(row_col_dict):
+        restraints = 0
         key_list = row_col_dict.keys()
         for row, row_info in row_col_dict.items():
             num_cols_to_remove = []
             col_positions = []
+            restraints += 1
             for pos, col in enumerate(row_info["cols"]):
                 num_cols_to_remove.append(sum(1 for i in key_list if i < col))
                 col_positions.append(row_col_dict[row]["cols"][pos] - num_cols_to_remove[pos])
 
+
             row_col_dict[row]["cols"] = col_positions
 
                 
-        return row_col_dict
+        return row_col_dict, restraints
 
     def build_constraint_matrix(self):
+        if self.fenics_handler != None:
+            num_cells = self.fenics_handler.num_cells
+        elif self.getfem_handler != None:
+            num_cells = self.getfem_handler.num_cells
+ 
+        row_dict = {}
+
+        for key in self.tree.junction_dict:
+            if self.tree.junction_dict[key].is_bifurcation():
+                seg_1 = self.tree.junction_dict[key].segment_1_id
+                seg_2 = self.tree.junction_dict[key].segment_2_id
+                seg_3 = self.tree.junction_dict[key].segment_3_id
+
+                if self.matrix_type == "Haemodynamic":
+                    area_1 = self.tree.segment_dict[seg_1].area()
+                    area_2 = self.tree.segment_dict[seg_2].area()
+                    area_3 = self.tree.segment_dict[seg_3].area()
+                    flux_constraint_row = seg_1*self.block_size + 1*self.sub_block_size-2
+                    flux_constraint_cols = [seg_2*self.block_size, seg_3*self.block_size]
+                    flux_constraint_vals = [area_2/area_1, area_3/area_1]
+                    row_dict.update({flux_constraint_row:{"cols":flux_constraint_cols,"vals":flux_constraint_vals}})
+
+                    pressure_constraint_row_1 = seg_2*self.block_size + 2*num_cells + 1
+                    pressure_constraint_col_1 = [seg_1*self.block_size + 3*num_cells + 1]
+                    row_dict.update({pressure_constraint_row_1:{"cols":pressure_constraint_col_1,"vals":[1]}})
+
+                    pressure_constraint_row_2 = seg_3*self.block_size + 2*num_cells + 1
+                    pressure_constraint_col_2 = [seg_1*self.block_size + 3*num_cells + 1]
+                    row_dict.update({pressure_constraint_row_2:{"cols":pressure_constraint_col_2,"vals":[1]}})
+
+                if self.matrix_type == "Haematocrit":
+                    alpha, beta = self.haematocrit_distribution_function(self.tree, self.function_spaces, seg_1, seg_2, seg_3, self.block_size)
+
+                    haematocrit_constraint_row_a = seg_2*self.block_size
+                    haematocrit_constraint_col_a = [seg_1*self.block_size + 1*self.block_size-2]
+                    row_dict.update({haematocrit_constraint_row_a:{"cols":haematocrit_constraint_col_a,"vals":[alpha]}})
+
+                    haematocrit_constraint_row_b = seg_3*self.block_size
+                    haematocrit_constraint_col_b = [seg_1*self.block_size + 1*self.block_size-2]
+                    row_dict.update({haematocrit_constraint_row_b:{"cols":haematocrit_constraint_col_b,"vals":[beta]}})
+
+                if self.matrix_type == "Oxygen":
+                    oxygen_constraint_row_a = seg_2*self.block_size + 0
+                    oxygen_constraint_col_a = [seg_1*self.block_size + 1*self.block_size-1]
+                    row_dict.update({oxygen_constraint_row_a:{"cols":oxygen_constraint_col_a,"vals":[1]}})
+
+                    oxygen_constraint_row_b = seg_3*self.block_size + 0
+                    oxygen_constraint_col_b = [seg_1*self.block_size + 1*self.block_size-1]
+                    row_dict.update({oxygen_constraint_row_b:{"cols":oxygen_constraint_col_b,"vals":[1]}})
+
+                    # alpha, beta = self.oxygen_distribution_function(self.tree, self.function_spaces, seg_1, seg_2, seg_3, self.block_size)
+                    # oxygen_constraint_row = seg_1*self.block_size + 1*self.sub_block_size-2
+                    # oxygen_constraint_cols = [seg_2*self.block_size, seg_3*self.block_size]
+                    # oxygen_constraint_vals = [alpha, beta]
+            
+            if self.tree.junction_dict[key].is_connection():
+                seg_1 = self.tree.junction_dict[key].segment_1_id
+                seg_2 = self.tree.junction_dict[key].segment_2_id
+
+                if self.matrix_type == "Haemodynamic":
+                    area_1 = self.tree.segment_dict[seg_1].area()
+                    area_2 = self.tree.segment_dict[seg_2].area()
+
+                    flux_constraint_row = seg_1*self.block_size + 1*self.sub_block_size-2
+                    flux_constraint_cols = [seg_2*self.block_size]
+                    flux_constraint_vals = [area_2/area_1]
+                    row_dict.update({flux_constraint_row:{"cols":flux_constraint_cols,"vals":flux_constraint_vals}})
+
+                    pressure_constraint_row_1 = seg_2*self.block_size + 2*num_cells + 1
+                    pressure_constraint_col_1 = [seg_1*self.block_size + 3*num_cells + 1]
+                    row_dict.update({pressure_constraint_row_1:{"cols":pressure_constraint_col_1,"vals":[1]}})
+
+                if self.matrix_type == "Haematocrit":
+                    haematocrit_constraint_row_a = seg_2*self.block_size
+                    haematocrit_constraint_col_a = [seg_1*self.block_size + 1*self.block_size-2]
+                    row_dict.update({haematocrit_constraint_row_a:{"cols":haematocrit_constraint_col_a,"vals":[1]}})
+
+
+                if self.matrix_type == "Oxygen":
+                    oxygen_constraint_row_a = seg_2*self.block_size + 0
+                    oxygen_constraint_col_a = [seg_1*self.block_size + 1*self.block_size-1]
+                    row_dict.update({oxygen_constraint_row_a:{"cols":oxygen_constraint_col_a,"vals":[1]}})
+
+        row_dict, num_cols_removed = self._collumn_correction(row_dict)
+
         m = self.block_size * self.num_blocks
-        n = m - self.tree.count_junctions() * self.constraints_per_junction
+        n = m - num_cols_removed
 
         P = PETSc.Mat().create()
         P.setSizes(((None, m),(None, n)))
@@ -681,61 +462,6 @@ class MatrixHandler1D(Tree):
         P.setFromOptions()
         P.setUp()
 
-        row_dict = {}
-
-        for key in self.tree.junction_dict:
-            seg_1 = self.tree.junction_dict[key].segment_1_id
-            seg_2 = self.tree.junction_dict[key].segment_2_id
-            seg_3 = self.tree.junction_dict[key].segment_3_id
-
-            if self.matrix_type == "Haemodynamic":
-                area_1 = self.tree.segment_dict[seg_1].area()
-                area_2 = self.tree.segment_dict[seg_2].area()
-                area_3 = self.tree.segment_dict[seg_3].area()
-                flux_constraint_row = seg_1*self.block_size + 1*self.sub_block_size-2
-                flux_constraint_cols = [seg_2*self.block_size, seg_3*self.block_size]
-                flux_constraint_vals = [area_2/area_1, area_3/area_1]
-                row_dict.update({flux_constraint_row:{"cols":flux_constraint_cols,"vals":flux_constraint_vals}})
-
-                pressure_constraint_row_1 = seg_2*self.block_size + 2*self.fenics_handler.num_cells + 1
-                pressure_constraint_col_1 = [seg_1*self.block_size + 3*self.fenics_handler.num_cells + 1]
-                row_dict.update({pressure_constraint_row_1:{"cols":pressure_constraint_col_1,"vals":[1]}})
-
-                pressure_constraint_row_2 = seg_3*self.block_size + 2*self.fenics_handler.num_cells + 1
-                pressure_constraint_col_2 = [seg_1*self.block_size + 3*self.fenics_handler.num_cells + 1]
-                row_dict.update({pressure_constraint_row_2:{"cols":pressure_constraint_col_2,"vals":[1]}})
-
-            if self.matrix_type == "Haematocrit":
-                alpha, beta = self.haematocrit_distribution_function(self.tree, self.function_spaces, seg_1, seg_2, seg_3, self.block_size)
-
-                haematocrit_constraint_row_a = seg_2*self.block_size
-                haematocrit_constraint_col_a = [seg_1*self.block_size + 1*self.block_size-2]
-                row_dict.update({haematocrit_constraint_row_a:{"cols":haematocrit_constraint_col_a,"vals":[alpha]}})
-
-                haematocrit_constraint_row_b = seg_3*self.block_size
-                haematocrit_constraint_col_b = [seg_1*self.block_size + 1*self.block_size-2]
-                row_dict.update({haematocrit_constraint_row_b:{"cols":haematocrit_constraint_col_b,"vals":[beta]}})
-
-            if self.matrix_type == "Oxygen":
-                oxygen_constraint_row_a = seg_2*self.block_size + 0
-                oxygen_constraint_col_a = [seg_1*self.block_size + 1*self.block_size-1]
-                row_dict.update({oxygen_constraint_row_a:{"cols":oxygen_constraint_col_a,"vals":[1]}})
-
-                oxygen_constraint_row_b = seg_3*self.block_size + 0
-                oxygen_constraint_col_b = [seg_1*self.block_size + 1*self.block_size-1]
-                row_dict.update({oxygen_constraint_row_b:{"cols":oxygen_constraint_col_b,"vals":[1]}})
-
-                # alpha, beta = self.oxygen_distribution_function(self.tree, self.function_spaces, seg_1, seg_2, seg_3, self.block_size)
-                # oxygen_constraint_row = seg_1*self.block_size + 1*self.sub_block_size-2
-                # oxygen_constraint_cols = [seg_2*self.block_size, seg_3*self.block_size]
-                # oxygen_constraint_vals = [alpha, beta]
-                
-
-
-
-
-        row_dict = self.collumn_correction(row_dict)
-        
         col = 0
         for row in range(m):
             if row in row_dict:
@@ -860,42 +586,93 @@ class MatrixHandler1D(Tree):
 
         return L,bl
 
-    def feedback_solution(self, x):
+    def feedback_solution(self, x, relaxation = 1):
         self.x_dict.update({self.matrix_type:x})
+        if not (relaxation > 0 and relaxation <= 1):
+            raise ValueError("Relaxation should take a value in the range (0,1]")
+
+        self.old_function_spaces = self.function_spaces.copy()
+        self.new_function_spaces = self.function_spaces.copy()
+
         if self.matrix_type == "Haemodynamic":
+            step_diff_ux = 0
+            step_diff_px = 0
             for keys in self.function_spaces:
-                self.function_spaces[keys]["ux"].x.array[:] = x.array_r[self.block_size*keys:self.block_size*keys+self.sub_block_size]
-                self.function_spaces[keys]["ux"].x.scatter_forward()
-                self.function_spaces[keys]["px"].x.array[:] = x.array_r[self.block_size*keys+self.sub_block_size:self.block_size*keys+self.block_size]
-                self.function_spaces[keys]["px"].x.scatter_forward()
+                self.new_function_spaces[keys]["ux"].x.array[:] = x.array_r[self.block_size*keys:self.block_size*keys+self.sub_block_size]
+                self.new_function_spaces[keys]["ux"].x.scatter_forward()
+                self.new_function_spaces[keys]["px"].x.array[:] = x.array_r[self.block_size*keys+self.sub_block_size:self.block_size*keys+self.block_size]
+                self.new_function_spaces[keys]["px"].x.scatter_forward()
+
+                self.function_spaces[keys]["ux"].x.array[:] = \
+                    relaxation * self.new_function_spaces[keys]["ux"].x.array[:] + (1 - relaxation) * self.old_function_spaces[keys]["ux"].x.array[:] 
+                self.function_spaces[keys]["px"].x.array[:] = \
+                    relaxation * self.new_function_spaces[keys]["px"].x.array[:] + (1 - relaxation) * self.old_function_spaces[keys]["px"].x.array[:]
+
+                step_diff_ux += np.linalg.norm(self.function_spaces[keys]["ux"].x.array - self.old_function_spaces[keys]["ux"].x.array)\
+                    / np.linalg.norm(self.old_function_spaces[keys]["ux"].x.array)
+                
+                step_diff_px += np.linalg.norm(self.function_spaces[keys]["px"].x.array - self.old_function_spaces[keys]["px"].x.array)\
+                    / np.linalg.norm(self.old_function_spaces[keys]["px"].x.array)
+
+            return step_diff_ux, step_diff_px
+
         elif self.matrix_type == "Haematocrit":
+            step_diff_hx = 0
             for keys in self.function_spaces:
-                self.function_spaces[keys]["hx"].x.array[:] = x.array_r[self.block_size*keys:self.block_size*keys+self.block_size]
-                self.function_spaces[keys]["hx"].x.scatter_forward()
+                self.new_function_spaces[keys]["hx"].x.array[:] = x.array_r[self.block_size*keys:self.block_size*keys+self.block_size]
+                self.new_function_spaces[keys]["hx"].x.scatter_forward()
+
+                self.function_spaces[keys]["hx"].x.array[:] = \
+                    relaxation * self.new_function_spaces[keys]["hx"].x.array[:] + (1 - relaxation) * self.old_function_spaces[keys]["hx"].x.array[:]
+
+                step_diff_hx += np.linalg.norm(self.function_spaces[keys]["hx"].x.array - self.old_function_spaces[keys]["hx"].x.array)\
+                    / np.linalg.norm(self.old_function_spaces[keys]["hx"].x.array)
+ 
+            return step_diff_hx
+
         elif self.matrix_type == "Oxygen":
+            step_diff_ox = 0
             for keys in self.function_spaces:
-                self.function_spaces[keys]["ox"].x.array[:] = x.array_r[self.block_size*keys:self.block_size*keys+self.block_size]
-                self.function_spaces[keys]["ox"].x.scatter_forward()
+                self.new_function_spaces[keys]["ox"].x.array[:] = x.array_r[self.block_size*keys:self.block_size*keys+self.block_size]
+                self.new_function_spaces[keys]["ox"].x.scatter_forward()
+
+                self.function_spaces[keys]["ox"].x.array[:] = \
+                    relaxation * self.new_function_spaces[keys]["ox"].x.array[:] + (1 - relaxation) * self.old_function_spaces[keys]["ox"].x.array[:]
+
+                step_diff_ox += np.linalg.norm(self.function_spaces[keys]["ox"].x.array - self.old_function_spaces[keys]["ox"].x.array)\
+                    / np.linalg.norm(self.old_function_spaces[keys]["ox"].x.array)
+
+            
+            return step_diff_ox
                 
 
     def set_matrix_type(self, matrix_type):
+        if self.fenics_handler != None:
+            num_cells = self.fenics_handler.num_cells
+        elif self.getfem_handler != None:
+            num_cells = self.getfem_handler.num_cells
+
         if matrix_type == "Haemodynamic":
-            self.sub_block_size = 2 * self.fenics_handler.num_cells + 1
-            self.block_size = 3*self.fenics_handler.num_cells + 2
+            self.sub_block_size = 2*num_cells + 1
+            self.block_size = 3*num_cells + 2
             self.constraints_per_junction = 3
             self.matrix_type = matrix_type
         elif matrix_type == "Haematocrit":
-            self.block_size = 2*self.fenics_handler.num_cells + 1
+            self.block_size = 2*num_cells + 1
             self.constraints_per_junction = 2
             self.matrix_type = matrix_type
         elif matrix_type == "Oxygen":
-            self.block_size = self.fenics_handler.num_cells + 1
+            self.block_size = num_cells + 1
             self.constraints_per_junction = 2
             self.matrix_type = matrix_type
         else:
             raise ValueError("The 'matrix_type' input must be one of the following strings 'Haemodynamic', 'Haematocrit', 'Oxygen'")
 
     def visualize_pressure(self, display = True):
+        if self.fenics_handler != None:
+            num_cells = self.fenics_handler.num_cells
+        elif self.getfem_handler != None:
+            num_cells = self.getfem_handler.num_cells
         point_list = []
         for keys in self.tree.node_dict.keys():
             point_list.append(self.tree.node_dict[keys].spatial_location)
@@ -911,7 +688,7 @@ class MatrixHandler1D(Tree):
         pressure_point_list = [None] * len(point_list)
         for keys in self.tree.segment_dict.keys():
             pressure_point_list[self.tree.segment_dict[keys].node_1_id] = self.function_spaces[keys]["px"].x.array[0]
-            pressure_point_list[self.tree.segment_dict[keys].node_2_id] = self.function_spaces[keys]["px"].x.array[self.fenics_handler.num_cells]
+            pressure_point_list[self.tree.segment_dict[keys].node_2_id] = self.function_spaces[keys]["px"].x.array[num_cells]
 
 
         mesh.point_data["Pressure"] = pressure_point_list
@@ -927,6 +704,11 @@ class MatrixHandler1D(Tree):
         return mesh
 
     def visualize_oxygen(self, display = True):
+        if self.fenics_handler != None:
+            num_cells = self.fenics_handler.num_cells
+        elif self.getfem_handler != None:
+            num_cells = self.getfem_handler.num_cells
+
         point_list = []
         for keys in self.tree.node_dict.keys():
             point_list.append(self.tree.node_dict[keys].spatial_location)
@@ -942,7 +724,7 @@ class MatrixHandler1D(Tree):
         pressure_point_list = [None] * len(point_list)
         for keys in self.tree.segment_dict.keys():
             pressure_point_list[self.tree.segment_dict[keys].node_1_id] = self.function_spaces[keys]["ox"].x.array[0]
-            pressure_point_list[self.tree.segment_dict[keys].node_2_id] = self.function_spaces[keys]["ox"].x.array[self.fenics_handler.num_cells]
+            pressure_point_list[self.tree.segment_dict[keys].node_2_id] = self.function_spaces[keys]["ox"].x.array[num_cells]
 
 
         mesh.point_data["Oxygen"] = pressure_point_list
@@ -958,6 +740,11 @@ class MatrixHandler1D(Tree):
         return mesh
         
     def visualize_velocity(self, display = True):
+        if self.fenics_handler != None:
+            num_cells = self.fenics_handler.num_cells
+        elif self.getfem_handler != None:
+            num_cells = self.getfem_handler.num_cells
+
         point_list = []
         for keys in self.tree.node_dict.keys():
             point_list.append(self.tree.node_dict[keys].spatial_location)
@@ -968,7 +755,7 @@ class MatrixHandler1D(Tree):
             line_connectivity.extend([2, self.tree.segment_dict[keys].node_1_id, self.tree.segment_dict[keys].node_2_id])
 
             cell_point_1 = self.function_spaces[keys]["ux"].x.array[0]
-            cell_point_2 = self.function_spaces[keys]["ux"].x.array[self.fenics_handler.num_cells]
+            cell_point_2 = self.function_spaces[keys]["ux"].x.array[num_cells]
             point_cell_data.extend([cell_point_1,cell_point_2])
 
         number_of_lines = self.tree.count_segments()
@@ -1101,7 +888,7 @@ class MatrixSolver1D(MatrixHandler1D):
     Instance Attributes
     ----------
     P: Matrix
-        A degree of pfreedom constricting matrix
+        A degree of freedom constricting matrix
 
     A: Matrix
         A matrix containing the information on the equation determined relationships
@@ -1139,10 +926,13 @@ class MatrixSolver1D(MatrixHandler1D):
             self.P = self._mat_handler.build_constraint_matrix()
         else:
             self._mat_handler = None
-            if A == None or b == None or P == None:
-                raise ValueError("If a MatrixHandler Object is not passed as an argument, A, b, and P must be specified")
+            if A == None or b == None:
+                raise ValueError("If a MatrixHandler Object is not passed as an argument, A, and b must be specified")
             self.A = A
             self.b = b
+
+            if P == None:
+                print("If a MatrixHandler Object is not passed as an argument it may be necessary to specify P")
             self.P = P
 
         if x != None:
@@ -1163,6 +953,17 @@ class MatrixSolver1D(MatrixHandler1D):
         self.x_old.assemble()
 
     def solve(self):
+        ksp = PETSc.KSP().create(MPI.COMM_WORLD)
+        ksp.setOperators(self.A)
+        ksp.setType("preonly")
+        ksp.getPC().setType("lu")
+        ksp.getPC().setFactorSolverType("superlu_dist")
+
+        ksp.solve(self.b,self.x)
+        
+        return self.x
+
+    def solve_preconditioner(self):
         Ptb = PETSc.Vec()
         Ptb.create()
         Ptb.setSizes(self.P.getSize()[1])
@@ -1192,7 +993,7 @@ class MatrixSolver1D(MatrixHandler1D):
         #print(self.x)
         return self.x
 
-    def picard_solve(self, verbose = False):
+    def picard_solve(self, solver_type="FENICS", verbose = False):
         if self._mat_handler == None:
             raise ValueError("The Matrix solver needs access to an MatrixHandler object to do iterative solving processes")
         
@@ -1201,7 +1002,12 @@ class MatrixSolver1D(MatrixHandler1D):
         while eps > self.__TOL and iter < self.__MAXITER:
             iter += 1
 
-            self._mat_handler.call_fenics_for_each_segment()
+            if solver_type == "FENICS":
+                self._mat_handler.call_fenics_for_each_segment()
+            elif solver_type == "GETFEM":
+                self._mat_handler.call_getfem_for_each_segment()
+            else:
+                raise ValueError("solver_type must be a string indicating the type of solver. Supported types are 'FENICS' and 'GETFEM'")
             self.A = self._mat_handler.build_matrix()
             #self.b = self.mat_handler.build_forcing_vector()
             #self.P = self.mat_handler.build_constraint_matrix()
@@ -1333,7 +1139,7 @@ class MatrixSolver1D(MatrixHandler1D):
 
         
 
-class MatrixHandler3D(Tree, TissueHandler):
+class MatrixHandler3D(Tree):
     """
     A class used to handle the PETSc Matrix assemble processes for the 3D geometry.
 
@@ -1369,7 +1175,7 @@ class MatrixHandler3D(Tree, TissueHandler):
         Saves a class instance to file
 
     call_fenics_for_tissue()
-        Populates matrix A for the tissue
+        Populates matrix A and vector b for the tissue
 
     populate_forcing_from_tree(MatrixHandler1D)
         Populates the iteractions between the 1D tree and the 3D tissue
@@ -1388,6 +1194,12 @@ class MatrixHandler3D(Tree, TissueHandler):
         self.tree = tree
         self.tissue_handler = tissue_handler
         self.fenics_handler = fenics_handler
+        self.A_dict = {}
+        self.b_dict = {}
+        self.x_dict = {}
+        self.mesh_dict = {}
+        self.function_spaces = {}
+        self._iter = 0
 
 
     def set_matrix_type(self, matrix_type):
@@ -1400,7 +1212,1041 @@ class MatrixHandler3D(Tree, TissueHandler):
         else:
             raise ValueError("The 'matrix_type' input must be one of the following strings 'Haemodynamic', 'Oxygen', 'VEGF'")
 
+    def call_fenics_for_tissue(self, mat_handler_1D):
+        if self.matrix_type == "Haemodynamic":
+            if "px" in mat_handler_1D.function_spaces[0]:
+                A, b, ux, px, mesh, x, offset = self.fenics_handler.pressure_velocity_matrix(self.tree, self.tissue_handler.current_tissue(), mat_handler_1D)
+                self.A_dict.update({self._iter:A})
+                self.b_dict.update({self._iter:b})
+                self.function_spaces.update({self._iter:{"ux":ux,"px":px}})
+                self.mesh_dict.update({self._iter:mesh})
+                self.x_dict.update({self._iter:x})
+                self._iter += 1
+                self.offset = offset
+            else:
+                raise ValueError("There must be a 1D solution for pressure before the tissue can be processed.")
+
+    def _last_iter(self):
+        return self._iter - 1
+
+    def build_matrix(self):
+        return self.A_dict[self._last_iter()]
     
+    def build_forcing_vector(self):
+        return self.b_dict[self._last_iter()]
+
+    def build_solution_vector(self):
+        return self.x_dict[self._last_iter()]
+
+    def return_tissue_mesh(self):
+        return self.mesh_dict[self._last_iter()]
+
+    def feedback_solution(self, x, relaxation = 1):
+        self.x_dict.update({self.matrix_type:x})
+        if not (relaxation > 0 and relaxation <= 1):
+            raise ValueError("Relaxation should take a value in the range (0,1]")
+
+        
+
+        if self.matrix_type == "Haemodynamic":
+            keys = self._last_iter()
+            ux_temp = self.function_spaces[keys]["ux"]
+            px_temp = self.function_spaces[keys]["px"]
+
+            ux_temp.x.array[:self.offset] = x.array_r[:self.offset]
+            ux_temp.x.scatter_forward()
+            px_temp.x.array[:(len(x.array_r) - self.offset)] = x.array_r[self.offset:]
+            px_temp.x.scatter_forward()
+
+
+            if keys > 0:
+                self.function_spaces[keys]["ux"].x.array[:] = \
+                    relaxation * ux_temp.x.array[:] + (1 - relaxation) * self.function_spaces[keys-1]["ux"].x.array[:] 
+                self.function_spaces[keys]["px"].x.array[:] = \
+                    relaxation * px_temp.x.array[:] + (1 - relaxation) * self.function_spaces[keys-1]["px"].x.array[:]
+
+                step_diff_ux = np.linalg.norm(self.function_spaces[keys]["ux"].x.array - self.function_spaces[keys-1]["ux"].x.array)\
+                    / np.linalg.norm(self.function_spaces[keys-1]["ux"].x.array)
+                
+                step_diff_px = np.linalg.norm(self.function_spaces[keys]["px"].x.array - self.function_spaces[keys-1]["px"].x.array)\
+                    / np.linalg.norm(self.function_spaces[keys-1]["px"].x.array)
+
+                return step_diff_ux, step_diff_px
+                
+            else:
+                self.function_spaces[keys]["ux"] = ux_temp
+                self.function_spaces[keys]["px"] = px_temp
+
+                return 1337, 1337
+
+
+
+
+    def save_solution(self):
+        iteration = self._last_iter()
+        with XDMFFile(MPI.COMM_WORLD, "out_stokes/velocity_3D.xdmf", "w") as ufile_xdmf:
+            self.function_spaces[iteration]["ux"].x.scatter_forward()
+            ufile_xdmf.write_mesh(self.mesh_dict[iteration])
+            ufile_xdmf.write_function(self.function_spaces[iteration]["ux"])
+
+        with XDMFFile(MPI.COMM_WORLD, "out_stokes/pressure_3D.xdmf", "w") as pfile_xdmf:
+            self.function_spaces[iteration]["px"].x.scatter_forward()
+            pfile_xdmf.write_mesh(self.mesh_dict[iteration])
+            pfile_xdmf.write_function(self.function_spaces[iteration]["px"])
+
+
+class MatrixSolver3D(MatrixHandler3D):
+    """
+    A class used to solve the problem: A x = b. 
+    To obtain the solution vector: x.
+
+    ----------
+    Class Attributes
+    ----------
+    __TOL: int
+        A tolerance value indicating the cessation of an iterative solve
+
+    __MAXITER: int
+        A limit on the maximum number of iterations that will be performed when doing an iterative solve
+
+    ----------
+    Instance Attributes
+    ----------
+    A: Matrix
+        A matrix containing the information on the equation determined relationships
+
+    b: Vector
+        A forcing vector containing external forces acting on the system
+
+    x : Vector
+        A solution vector containing the output of the solve or an initial guess
+
+    ----------
+    Class Methods
+    ----------  
+    None
+    
+    ----------
+    Instance Methods
+    ----------  
+    solve()
+        Returns a solution vector x
+
+    picard_solve()
+        Returns a solution vector x for the problem after a series of picard iterations
+
+    """    
+
+    __TOL = 1.0E-6        # tolerance
+    __MAXITER = 100       # max no of iterations allowed
+
+    def __init__(self, A = None, b = None, x = None, mat_handler_3D = None):
+        
+        if mat_handler_3D != None:
+            self._mat_handler = mat_handler_3D
+            self.A = self._mat_handler.build_matrix()
+            self.b = self._mat_handler.build_forcing_vector()
+            self.x = self._mat_handler.build_solution_vector()
+        else:
+            self._mat_handler = None
+            if A == None or b == None:
+                raise ValueError("If a MatrixHandler Object is not passed as an argument, A, and b must be specified")
+            self.A = A
+            self.b = b
+            if x != None:
+                self.x = x
+            else:
+                self.x = PETSc.Vec()
+                self.x.create()
+                self.x.setSizes(self.b.getSize())
+                self.x.setFromOptions()
+                self.x.set(0)
+                self.x.assemble()
+            
+
+
+    def solve(self):
+        ksp = PETSc.KSP().create(MPI.COMM_WORLD)
+        ksp.setOperators(self.A)
+        ksp.setType("preonly")
+        ksp.getPC().setType("lu")
+        ksp.getPC().setFactorSolverType("superlu_dist")
+        # ksp.setTolerances(rtol=1e-9)
+        # ksp.setType("minres")
+
+        ksp.solve(self.b,self.x)
+
+        print("3D solved")
+
+        return self.x
+
+
+
+class Iterator1D3D():
+    """
+    A class used to iterate between the 1D and the 3D solutions in order to obtain the full system solution
+    ----------
+    Class Attributes
+    ----------
+    __TOL: int
+        A tolerance value indicating the cessation of an iterative solve
+
+    __MAXITER: int
+        A limit on the maximum number of iterations that will be performed when doing an iterative solve
+
+    ----------
+    Instance Attributes
+    ----------
+    fenics_handler: Object
+        An object of the FenicsHandler1D class
+
+    mat_handler: Object
+        An object of the MatrixHandler1D class
+
+    solver: Object
+        An object of the MatrixSolver1D class
+
+    fenics_handler_3D: Object
+        An object of the FenicsHandler3D class
+
+    mat_handler_3D: Object
+        An object of the MatrixHandler3D class
+
+    solver_3D: Object
+        An object of the MatrixSolver3D class
+
+    ----------
+    Class Methods
+    ----------  
+    None
+    
+    ----------
+    Instance Methods
+    ----------  
+    iterative_solve(relaxation_rate)
+        Iterates betwen the 1D and 3D systems until a solution is convereged to.
+
+
+    """    
+
+    __TOL = 1.0E-6        # tolerance
+    __MAXITER = 100       # max no of iterations allowed
+
+
+
+    def __init__(self, fenics_handler, mat_handler, fenics_handler_3D, mat_handler_3D):
+        self.fenics_handler = fenics_handler
+        self.mat_handler = mat_handler
+        self.fenics_handler_3D = fenics_handler_3D
+        self.mat_handler_3D = mat_handler_3D
+
+    def iterative_solve(self, relaxtion_rate):
+
+        eps = 1000
+        i = 0
+        while eps > self.__TOL and i < self.__MAXITER:
+            if i == 0:
+                self.mat_handler.set_matrix_type("Haemodynamic")
+                self.mat_handler.call_fenics_for_each_segment()
+                solver = MatrixSolver1D(mat_handler=self.mat_handler)
+
+                x = solver.solve()
+                diff_ux, diff_px = self.mat_handler.feedback_solution(x)
+
+                self.mat_handler.set_matrix_type("Haematocrit")
+                self.mat_handler.call_fenics_for_each_segment()
+                solver = MatrixSolver1D(mat_handler=self.mat_handler)
+
+                x = solver.solve()
+                diff_hx = self.mat_handler.feedback_solution(x)
+
+                self.mat_handler_3D.call_fenics_for_tissue(self.mat_handler)
+                solver_3D = MatrixSolver3D(mat_handler_3D = self.mat_handler_3D)
+                x = solver_3D.solve()
+                diff_ux3, diff_px3 = self.mat_handler_3D.feedback_solution(x)
+            else:
+                self.mat_handler.set_matrix_type("Haemodynamic")
+                self.mat_handler.call_fenics_for_each_segment(mat_handler_3D=self.mat_handler_3D)
+                solver = MatrixSolver1D(mat_handler=self.mat_handler)
+
+                x = solver.solve()
+                diff_ux, diff_px = self.mat_handler.feedback_solution(x, relaxtion_rate)
+
+                self.mat_handler.set_matrix_type("Haematocrit")
+                self.mat_handler.call_fenics_for_each_segment()
+                solver = MatrixSolver1D(mat_handler=self.mat_handler)
+
+                x = solver.solve()
+                diff_hx = self.mat_handler.feedback_solution(x, relaxtion_rate)
+
+                self.mat_handler_3D.call_fenics_for_tissue(self.mat_handler)
+                solver_3D = MatrixSolver3D(mat_handler_3D = self.mat_handler_3D)
+                x = solver_3D.solve()
+                diff_ux3, diff_px3 = self.mat_handler_3D.feedback_solution(x, relaxtion_rate)
+
+            print("Differences for step:", i)
+            print("U in vessels:", diff_ux)
+            print("P in vessels:", diff_px)
+            print("H in vessels:", diff_hx)
+            print("U in tissue:", diff_ux3)
+            print("P in tissue:", diff_px3)
+
+            
+            eps = diff_ux + diff_px + diff_hx + diff_ux3 + diff_px3
+            i += 1
+
+            
+
+
+
+class GmshHandler():
+    """
+    A class used to generate meshes, using the gmsh package, that are derived from the 1D and 3D geometry.
+    WARNING: The methods used with this class will fail if the 1D geometry exists outside the bounding box of the 3D geometry
+    ----------
+    Class Attributes
+    ----------
+    None
+
+    ----------
+    Instance Attributes
+    ----------
+    num_elements: float
+        A float defining the size of the mesh partions relative to the 3D geometry
+
+    tree: object
+        A Tree object containing information about the 1D geometry
+
+    tissue: object
+        A Tissue object containing information about the 3D geometry
+
+    ----------
+    Class Methods
+    ----------  
+    None
+    
+    ----------
+    Instance Methods
+    ----------  
+    set_tree(Tree):
+        A method to set the tree associated with this class object
+
+    set_tissue(Tissue):
+        A method to set the tissue associated with this class object
+
+    generate_mesh(save:Boolean)
+        A method to generate a gmsh msh object derived from the tree and tissue information
+        Returns the mesh, cell_markers, and facet markers in fenics format
+
+    """    
+
+    def __init__(self, num_elements=10, tree=None, tissue=None):
+        self.num_elements = num_elements
+        self._tree = tree
+        self._tissue = tissue
+
+    @property
+    def tree(self):
+        return self._tree
+
+    @tree.setter
+    def tree(self, tree: Tree):
+        if tree.count_segments() == 0 and tree.count_nodes() == 0:
+            raise ValueError("The input tree has no nodes and no segments")
+        if tree.count_nodes() == 0:
+            raise ValueError("The input tree has no nodes")
+        if tree.count_segments() == 0:
+            raise ValueError("The input tree has no segments")
+        self._tree = tree
+
+    @property
+    def tissue(self):
+        return self._tissue
+
+    @tissue.setter
+    def tissue(self, tissue: Tissue):
+        self._tissue = tissue
+
+    @staticmethod
+    def push_if_equal(a, b, c):
+        if a == b:
+            a += 1e-7
+        elif a == c:
+            a -= 1e-7
+        return a
+
+    def make_cube(self):
+        # Initialize gmsh:
+        gmsh.initialize()
+
+        model = gmsh.model()
+        model.add("Cube")
+        model.set_current("Cube")
+
+        bottom_corner = self.tissue.bottom_corner()
+        top_corner = self.tissue.top_corner()
+
+        x0,y0,z0 = bottom_corner
+        x1,y1,z1 = top_corner
+
+        p1 = model.occ.add_point(x0, y0, z0, tag=1)
+        p2 = model.occ.add_point(x1, y0, z0, tag=2)
+        p3 = model.occ.add_point(x1, y1, z0, tag=3)
+        p4 = model.occ.add_point(x0, y1, z0, tag=4)
+        p5 = model.occ.add_point(x0, y0, z1, tag=5)
+        p6 = model.occ.add_point(x1, y0, z1, tag=6)
+        p7 = model.occ.add_point(x1, y1, z1, tag=7)
+        p8 = model.occ.add_point(x0, y1, z1, tag=8)
+
+        model.occ.synchronize()
+
+        l1 = model.occ.addLine(p1, p2, tag=101)
+        l2 = model.occ.addLine(p2, p3, tag=102)
+        l3 = model.occ.addLine(p3, p4, tag=103)
+        l4 = model.occ.addLine(p4, p1, tag=104)
+        l5 = model.occ.addLine(p5, p6, tag=105)
+        l6 = model.occ.addLine(p6, p7, tag=106)
+        l7 = model.occ.addLine(p7, p8, tag=107)
+        l8 = model.occ.addLine(p8, p5, tag=108)
+        l9 = model.occ.addLine(p1, p5, tag=109)
+        l10 = model.occ.addLine(p2, p6, tag=110)
+        l11 = model.occ.addLine(p3, p7, tag=111)
+        l12 = model.occ.addLine(p4, p8, tag=112)
+
+        model.occ.synchronize()
+
+        cl1 = model.occ.addCurveLoop([l1, l2, l3, l4], tag=201)
+        s1 = model.occ.addPlaneSurface([cl1], tag=211)
+        cl2 = model.occ.addCurveLoop([l5, l6, l7, l8], tag=202)
+        s2 = model.occ.addPlaneSurface([cl2], tag=212)
+        cl3 = model.occ.addCurveLoop([l1, l10, -l5, -l9], tag=203)
+        s3 = model.occ.addPlaneSurface([cl3], tag=213)
+        cl4 = model.occ.addCurveLoop([l2, l11, -l6, -l10], tag=204)
+        s4 = model.occ.addPlaneSurface([cl4], tag=214)
+        cl5 = model.occ.addCurveLoop([l3, l12, -l7, -l11], tag=205)
+        s5 = model.occ.addPlaneSurface([cl5], tag=215)
+        cl6 = model.occ.addCurveLoop([l4, l9, -l8, -l12], tag=206)
+        s6 = model.occ.addPlaneSurface([cl6], tag=216)
+
+        model.occ.synchronize()
+
+        s_loop = model.occ.addSurfaceLoop([s1, s2, s3, s4, s5, s6], tag=301)
+        v1 = model.occ.addVolume([s_loop], tag=311)
+
+        model.occ.synchronize()
+
+        model.mesh.setSize(gmsh.model.getEntities(0), (x1-x0)/self.num_elements)
+
+        # generate the mesh
+        gmsh.model.mesh.generate(3)
+
+        gmsh.write('tissue.msh')
+
+        gmsh.finalize()
+
+        return
+
+    def generate_mesh(self, save=False, direct_fenics=False):
+        bottom_corner = self.tissue.bottom_corner()
+        top_corner = self.tissue.top_corner()
+
+        x0,y0,z0 = bottom_corner
+        x1,y1,z1 = top_corner
+
+        # Initialize Gmsh
+        gmsh.initialize()
+
+        # Create a new model
+        model = gmsh.model
+        model.add("cube")
+
+        # Add the cube geometry
+        p1 = model.occ.add_point(x0, y0, z0)
+        p2 = model.occ.add_point(x1, y0, z0)
+        p3 = model.occ.add_point(x1, y1, z0)
+        p4 = model.occ.add_point(x0, y1, z0)
+        p5 = model.occ.add_point(x0, y0, z1)
+        p6 = model.occ.add_point(x1, y0, z1)
+        p7 = model.occ.add_point(x1, y1, z1)
+        p8 = model.occ.add_point(x0, y1, z1)
+
+        model.occ.synchronize()
+
+        l1 = model.occ.addLine(p1, p2)
+        l2 = model.occ.addLine(p2, p3)
+        l3 = model.occ.addLine(p3, p4)
+        l4 = model.occ.addLine(p4, p1)
+        l5 = model.occ.addLine(p5, p6)
+        l6 = model.occ.addLine(p6, p7)
+        l7 = model.occ.addLine(p7, p8)
+        l8 = model.occ.addLine(p8, p5)
+        l9 = model.occ.addLine(p1, p5)
+        l10 = model.occ.addLine(p2, p6)
+        l11 = model.occ.addLine(p3, p7)
+        l12 = model.occ.addLine(p4, p8)
+
+        model.occ.synchronize()
+
+        cl1 = model.occ.addCurveLoop([l1, l2, l3, l4])
+        s1 = model.occ.addPlaneSurface([cl1])
+        cl2 = model.occ.addCurveLoop([l5, l6, l7, l8])
+        s2 = model.occ.addPlaneSurface([cl2])
+        cl3 = model.occ.addCurveLoop([l1, l10, -l5, -l9])
+        s3 = model.occ.addPlaneSurface([cl3])
+        cl4 = model.occ.addCurveLoop([l2, l11, -l6, -l10])
+        s4 = model.occ.addPlaneSurface([cl4])
+        cl5 = model.occ.addCurveLoop([l3, l12, -l7, -l11])
+        s5 = model.occ.addPlaneSurface([cl5])
+        cl6 = model.occ.addCurveLoop([l4, l9, -l8, -l12])
+        s6 = model.occ.addPlaneSurface([cl6])
+
+        model.occ.synchronize()
+
+        s_loop = model.occ.addSurfaceLoop([s1, s2, s3, s4, s5, s6])
+        v1 = model.occ.addVolume([s_loop])
+
+        model.occ.synchronize()
+
+        # Add the internal points
+        internal_points_dict = {}
+
+        for keys in self.tree.node_dict.keys():
+
+            node_id = self.tree.node_dict[keys].node_id
+            node_pos = self.tree.node_dict[keys].location()
+
+            x,y,z = node_pos
+            x = self.push_if_equal(x, x0, x1)
+            y = self.push_if_equal(y, y0, y1)
+            z = self.push_if_equal(z, z0, z1)
+
+            point = model.occ.add_point(x, y, z)
+            model.occ.synchronize()  
+            model.mesh.embed(0,[point],3,v1)
+            internal_points_dict.update({node_id:point})
+
+        model.occ.synchronize()
+
+        # Add the internal Lines
+        internal_lines_dict = {}
+
+        for keys in self.tree.segment_dict.keys():
+            seg_id = self.tree.segment_dict[keys].segment_id
+            node_1_id = self.tree.segment_dict[keys].node_1_id
+            node_2_id = self.tree.segment_dict[keys].node_2_id
+
+            line = model.occ.add_line(internal_points_dict[node_1_id], internal_points_dict[node_2_id])
+            model.occ.synchronize()  
+            model.mesh.embed(1,[line],3,v1)
+            internal_lines_dict.update({seg_id:line})
+            
+        model.occ.synchronize()  
+
+        # Add the physical groups
+        model.add_physical_group(2,[s1])
+        model.add_physical_group(2,[s2])
+        model.add_physical_group(2,[s3])
+        model.add_physical_group(2,[s4])
+        model.add_physical_group(2,[s5])
+        model.add_physical_group(2,[s6])
+        model.add_physical_group(3,[v1])
+
+        for keys in internal_lines_dict.keys():
+            model.add_physical_group(1, [internal_lines_dict[keys]])
+
+        # Set the mesh element size
+        model.mesh.setSize(gmsh.model.getEntities(0), (x1-x0)/self.num_elements)
+
+        # Generate the mesh
+        model.mesh.generate(3)
+
+        if direct_fenics == True:
+        
+            mesh, cell_markers, facet_markers = gmshio.model_to_mesh(model, MPI.COMM_SELF, 0, gdim=3)
+            mesh.name = "Cube"
+            cell_markers.name = f"{mesh.name}_cells"
+            facet_markers.name = f"{mesh.name}_facets"
+
+            x = gmshio.extract_geometry(model)
+            topologies = gmshio.extract_topology_and_markers(model)
+
+            # Get information about each cell type from the msh files
+            num_cell_types = len(topologies.keys())
+            cell_information = {}
+            cell_dimensions = np.zeros(num_cell_types, dtype=np.int32)
+            for i, element in enumerate(topologies.keys()):
+                properties = gmsh.model.mesh.getElementProperties(element)
+                name, dim, order, num_nodes, local_coords, _ = properties
+                cell_information[i] = {"id": element, "dim": dim,
+                                    "num_nodes": num_nodes}
+                cell_dimensions[i] = dim
+
+
+            # Sort elements by ascending dimension
+            perm_sort = np.argsort(cell_dimensions)
+
+            cell_id = cell_information[perm_sort[-1]]["id"]
+            cells = np.asarray(topologies[cell_id]["topology"], dtype=np.int64)
+            ufl_domain = gmshio.ufl_mesh(cell_id, 3)
+
+            # Create MeshTags for facets
+            # Permute facets from MSH to DOLFINx ordering
+            # FIXME: This does not work for prism meshes
+            edge_type = cell_entity_type(to_type(str(ufl_domain.ufl_cell())), mesh.topology.dim - 2, 0)
+            gmsh_edge_id = cell_information[perm_sort[-3]]["id"]
+            num_edge_nodes = cell_information[perm_sort[-3]]["num_nodes"]
+            gmsh_edge_perm = perm_gmsh(edge_type, num_edge_nodes)
+            marked_edge = np.asarray(topologies[gmsh_edge_id]["topology"], dtype=np.int64)
+            edge_values = np.asarray(topologies[gmsh_edge_id]["cell_data"], dtype=np.int32)
+            marked_edge = marked_edge[:, gmsh_edge_perm]
+            local_entities, local_values = distribute_entity_data(mesh, mesh.topology.dim - 2, marked_edge, edge_values)
+            mesh.topology.create_connectivity(mesh.topology.dim - 2, mesh.topology.dim)
+            adj = AdjacencyList_int32(local_entities)
+            edge_markers = meshtags_from_entities(mesh, mesh.topology.dim - 2, adj, local_values)
+            edge_markers.name = f"{mesh.name}_edges"
+
+
+            # Save the mesh to file
+            if save == True:
+                gmsh.write('cube.msh')
+                with XDMFFile(mesh.comm, f"out_gmsh/mesh_rank_{MPI.COMM_WORLD.rank}.xdmf", "w") as file:
+                    file.write_mesh(mesh)
+                    file.write_meshtags(cell_markers)
+                    mesh.topology.create_connectivity(mesh.topology.dim - 1, mesh.topology.dim)
+                    file.write_meshtags(facet_markers)
+                    file.write_meshtags(edge_markers)
+
+            gmsh.finalize
+
+            return mesh, cell_markers, facet_markers, edge_markers
+        
+        else:
+            if save == True:
+                gmsh.write('cube.msh')
+
+            return
+
+ 
+class FenicsHandler1D(Tree):
+    """
+    A class used to handle the Fenics implementation for the generation of segment specific submatricies.
+
+    ----------
+    Class Attributes
+    ----------
+    None
+
+    ----------
+    Instance Attributes
+    ----------
+    pressure_inlet : int
+        An integer stating the pressure boundary condition at the inlet
+
+    pressure_outlet : int
+        An integer stating the pressure boundary condition at the inlet
+
+    haematocrit_inlet: int
+        An integer stating the Haematocrit boundary condition at the inlet
+
+    __OXYGEN_BOUNDARIES: ---
+        --- stating the Oxygen boundary condition
+
+    num_cells : int
+        An integer defining the number of elements used to generate the submatrix for each segment    
+
+    ----------
+    Class Methods
+    ----------  
+    load_config(filename)
+        Returns a class instance from file
+
+    ----------
+    Instance Methods
+    ----------  
+    save_config(filename)
+        Saves a class instance to file
+
+    haemodynamic_submatrix(segment, node_list[segment.node_1_id], node_list[segment.node_2_id], h_solution_partial)
+        Returns a segment specific submatrix and subvector for the haemodynamics (Pressure and Velocity)
+
+    haematocrit_submatrix(segment, node_list[segment.node_1_id], node_list[segment.node_2_id], u_solution_partial)
+        Returns a segment specific submatrix and subvector for the Haematocrit dynamics
+
+    oxygen_submatrix(segment, node_list[segment.node_1_id], node_list[segment.node_2_id], h_solution_partial, u_solution_partial)
+        Returns a segment specific submatrix and subvector for the Oxygen dymanics
+    """
+
+    def __init__(self, p_inlet, p_outlet, h_inlet, wall_hydraulic_conductivity, oncotic_gradient, num_cells = 1):
+        self.pressure_inlet = p_inlet
+        self.pressure_outlet = p_outlet
+        self.haematocrit_inlet = h_inlet
+        self.wall_hydraulic_conductivity = wall_hydraulic_conductivity
+        self.oncotic_gradient = oncotic_gradient
+        #self.o2_inlet = o2_inlet
+        #self.o2_outlet = o2_outlet
+        self.num_cells = num_cells
+
+    @staticmethod
+    def inlet(x):
+        return np.isclose(x[0],0)
+
+    @staticmethod
+    def outlet(x):
+        return np.isclose(x[0], np.amax(x[0]))
+
+    @classmethod
+    def load_config(cls, filepath):
+        with open(filepath, "r") as f:
+            data = json.load(f)
+        return cls(data["pressure_inlet"],data["pressure_outlet"],data["haematocrit_inlet"],\
+            data["wall_hydraulic_conductivity"],data["oncotic_gradient"],data["num_cells"])
+
+    def save_config(self, filepath):
+        with open(filepath, 'w') as f:
+            json.dump(self.__dict__, f)
+            
+    def _read_3D_pressure(self, function_p, mat_handler_3D, segment_id):
+
+        steps = self.num_cells + 1
+
+        domain = mat_handler_3D.return_tissue_mesh()
+        points_on_proc, cells, _ = mat_handler_3D.fenics_handler._segment_cell_collision(domain, segment_id, steps)
+
+        points_on_proc = np.array(points_on_proc, dtype=np.float64)
+        iteration = mat_handler_3D._last_iter()
+        p_values_3D = mat_handler_3D.function_spaces[iteration]["px"].eval(points_on_proc, cells)
+
+        function_p.x.array[:] = p_values_3D[0]
+
+        return function_p
+
+    def haemodynamic_submatrix(self, segment_id, tree, h_solution=None, mesh=None, mat_handler_3D=None):
+        if mesh == None:
+            length = tree.length(segment_id)
+            mesh = create_interval(MPI.COMM_WORLD,self.num_cells,[0, length])
+            
+
+        p_element = FiniteElement("CG", mesh.ufl_cell(), 1)
+        v_element = VectorElement("CG", mesh.ufl_cell(), 2)
+
+        inlet_pressure = PETSc.ScalarType(self.pressure_inlet)
+        outlet_pressure = PETSc.ScalarType(self.pressure_outlet)
+        oncotic_gradient = self.oncotic_gradient * 133.32
+        R = tree.segment_dict[segment_id].radius
+        area = tree.segment_dict[segment_id].area()
+        #mu_v = BloodflowHelper.pries_viscosity(h_solution, R*1e6) * 1e-3
+
+        if h_solution == None:
+            h_solution = 0.45
+            mu_v = BloodflowHelper.pries_viscosity(h_solution, R*1e6) * 1e-3
+        else:
+            total = 0
+            for cells in range(self.num_cells):
+                if cells == 0:
+                    total += (1/6) * (h_solution.x.array[0])
+                    total += (1/6) * (h_solution.x.array[1])
+                    total += (4/6) * (h_solution.x.array[2])
+                else:
+                    total += (1/6) * (h_solution.x.array[2*cells-1])
+                    total += (1/6) * (h_solution.x.array[2*cells+1])
+                    total += (4/6) * (h_solution.x.array[2*cells+2])
+
+            average_H = total / self.num_cells
+            mu_v = BloodflowHelper.pries_viscosity(average_H, R*1e6) * 1e-3
+
+        # print("Viscosity in section is:", mu_v)
+        # Establish Function Spaces
+        P = FunctionSpace(mesh, p_element)
+        V = FunctionSpace(mesh, v_element)
+
+        # Establish Trial and Test functions
+        u = TrialFunction(V)
+        v = TestFunction(V)
+        p = TrialFunction(P)
+        q = TestFunction(P)
+
+        # Locate the mesh facets associated with the inlet and outlet boundaries
+        fdim = mesh.topology.dim - 1
+        inlet_facets = locate_entities_boundary(mesh, fdim, self.inlet)
+        outlet_facets = locate_entities_boundary(mesh, fdim, self.outlet)
+
+        # Create boundary conditions associated with the inlet and outlet boundaries
+        inlet_dofs = locate_dofs_topological(P, fdim, inlet_facets)
+        #bc_inlet = dirichletbc(inlet_pressure, inlet_dofs, P)
+
+        outlet_dofs = locate_dofs_topological(P, fdim, outlet_facets)
+        #bc_outlet = dirichletbc(outlet_pressure, outlet_dofs, P)
+
+        #bcp = [bc_inlet,bc_outlet]
+
+        # Mark and tag the inlet and outlet facets
+        marked_facets = np.hstack([inlet_facets, outlet_facets])
+        marked_values = np.hstack([np.full_like(inlet_facets, 1), np.full_like(outlet_facets, 2)])
+        sorted_facets = np.argsort(marked_facets)
+        facet_tag = meshtags(mesh, fdim, marked_facets[sorted_facets], marked_values[sorted_facets])
+        facet_tag.name = "Facet tag"
+
+        # Create an integration measure associated with specific boundaries
+        ds = Measure("ds", domain = mesh, subdomain_data = facet_tag)
+        
+
+        # Construct the block components of the Matrix in the linear system
+        a_uv = inner(float(-2 * (mu_v/(R*R)) * -4) * area * u, v) * dx
+        a_pv = - inner(p * (area), div(v)) * dx
+        a_uq = inner(area* div(u), q) * dx
+        a_pq = inner(Constant(mesh, PETSc.ScalarType(0)) * p, q) * dx
+
+        # Construct the block components of the Vector in the linear system
+        flux_in = Constant(mesh, [inlet_pressure * area])
+        flux_out = Constant(mesh, [outlet_pressure * area])
+
+        b_u = inner(Constant(mesh, [PETSc.ScalarType(0)]), v) * dx
+
+        # Add Boundary Node effects
+        if tree.node_dict[tree.segment_dict[segment_id].node_1_id].node_type() == 'Inlet':
+            b_u += inner(flux_in, v) * ds(1)
+            #bcp.append(bc_inlet)
+
+        if tree.node_dict[tree.segment_dict[segment_id].node_2_id].node_type() == 'Outlet':
+            b_u += -inner(flux_out, v) * ds(2)
+            #bcp.append(bc_inlet)
+
+        b_p = inner(Constant(mesh, PETSc.ScalarType(0)), q) * dx
+
+        # Add 3D tissue iteractions, if applicable
+        if mat_handler_3D != None:
+            circumference = tree.segment_dict[segment_id].circumference()
+            a_pq += inner(circumference * self.wall_hydraulic_conductivity * p, q) * dx
+
+            p_3D = Function(P)
+            p_3D = self._read_3D_pressure(p_3D, mat_handler_3D, segment_id)
+            b_p += inner(circumference * self.wall_hydraulic_conductivity * p_3D, q) * dx
+            b_p += inner(circumference * self.wall_hydraulic_conductivity * oncotic_gradient, q) * dx
+
+        
+        # Build the matrix and vector
+        a_mat = form([[a_uv,a_pv],[a_uq,a_pq]])
+        b_vec = form([b_u,b_p])
+
+        # Assemble the matrix in memory
+        #A = fem.petsc.assemble_matrix_block(a_mat, bcs=bcp)
+        A = fem.petsc.assemble_matrix_block(a_mat)
+        A.assemble()
+
+        # Assemble the vector in memory 
+        #b = fem.petsc.assemble_vector_block(b_vec, a_mat, bcs=bcp)
+        b = fem.petsc.assemble_vector_block(b_vec, a_mat)
+
+        x = A.createVecLeft()
+
+        ux = Function(V)
+        px = Function(P)
+
+        return A, b, ux, px, mesh, x
+
+    def haematocrit_submatrix(self, segment_id, tree, u_results, mesh):
+        # Esablish the elements, function spaces, and functions for Haematocrit
+        h_element = FiniteElement("CG", mesh.ufl_cell(), 2)
+        H = FunctionSpace(mesh, h_element)
+        h = TrialFunction(H)
+        h_prime = TestFunction(H)
+        H_in = PETSc.ScalarType(self.haematocrit_inlet)
+        R = tree.segment_dict[segment_id].radius
+        area = tree.segment_dict[segment_id].area()
+
+        # Locate the mesh facets associated with the inlet and outlet boundaries
+        fdim = mesh.topology.dim - 1
+        inlet_facets = locate_entities_boundary(mesh, fdim, self.inlet)
+        outlet_facets = locate_entities_boundary(mesh, fdim, self.outlet)
+
+        # Mark and tag the inlet and outlet facets
+        marked_facets = np.hstack([inlet_facets, outlet_facets])
+        marked_values = np.hstack([np.full_like(inlet_facets, 1), np.full_like(outlet_facets, 2)])
+        sorted_facets = np.argsort(marked_facets)
+        facet_tag = meshtags(mesh, fdim, marked_facets[sorted_facets], marked_values[sorted_facets])
+        facet_tag.name = "Facet tag"
+
+        # Create an integration measure associated with specific boundaries
+        ds = Measure("ds", domain = mesh, subdomain_data = facet_tag)
+        
+
+        # Create the components of the Matrix haematocrit calculation
+        Bh = -inner(area * u_results * h, grad(h_prime)) * dx
+        if tree.node_dict[tree.segment_dict[segment_id].node_2_id].node_type() == 'Outlet':
+            Oh = inner(area * u_results[0] * h, h_prime) * ds(2)
+            Bh = Bh + Oh
+            
+
+        # Create the components of the Vector haematocrit calculation
+        Fh = inner(Constant(mesh, PETSc.ScalarType(0)), h_prime) * dx
+        if tree.node_dict[tree.segment_dict[segment_id].node_1_id].node_type() == 'Inlet':
+            Fh += inner(area * u_results[0] * H_in, h_prime) * ds(1)
+        
+
+        # Build the matrix and vector
+        a_h = form(Bh)
+        L_h = Fh
+
+        # Assemble the matrix in memory
+        A_h = fem.petsc.assemble_matrix(a_h)
+        A_h.assemble()
+
+        # Assemble the vector in memory
+        b_h = fem.petsc.assemble_vector(form(L_h))
+
+        x = A_h.createVecLeft()
+
+        hx = Function(H)
+
+        return A_h, b_h, hx, x
+
+    def oxygen_submatrix(self, segment_id, tree, u_results, h_results, mesh, o_results = None):
+        # Esablish the elements, function spaces, and functions for Oxygen
+        o_element = FiniteElement("CG", mesh.ufl_cell(), 1)
+        O = FunctionSpace(mesh, o_element)
+        o = TrialFunction(O)
+        o_prime = TestFunction(O)
+        #o_output = Function(O)
+
+        # Establish parameters specific to the oxygen system
+        diffusivity_O2_v = float(2.18e-9)
+        kappa1 = PETSc.ScalarType(0.5)
+        solubility_O2 =3.1e-5
+        half_saturation = 38
+        hill_exponent = 3
+        kappa2 = PETSc.ScalarType((solubility_O2 * half_saturation)**hill_exponent)
+        P_O2_in = 50
+        C_O2_in = solubility_O2 * P_O2_in
+        betav = PETSc.ScalarType(0)
+        P_O2_out = 35
+        o_outlet = PETSc.ScalarType(P_O2_out * solubility_O2)
+        h_results = h_results.x.array[0]
+        #u_results = u_results.x.array
+
+        R = tree.segment_dict[segment_id].radius
+        area = tree.segment_dict[segment_id].area()
+        o_k = Function(O)
+
+        if o_results == None:
+            def o_initial(x):
+                return 0 * x[0] #+ C_O2_in
+            # Establish the initial value of the previous iteration variable
+            o_k = Function(O)
+            o_k.interpolate(o_initial)
+        else:
+            o_k = o_results
+            
+        # print("velocity_input =", u_results.x.array)
+        # print("haematocrit_input =", h_results.x.array)
+        # print("oxygen_input =", o_k.x.array)
+
+
+        # Locate the mesh facets associated with the inlet and outlet boundaries
+        fdim = mesh.topology.dim - 1
+        inlet_facets = locate_entities_boundary(mesh, fdim, self.inlet)
+        outlet_facets = locate_entities_boundary(mesh, fdim, self.outlet)
+
+        inlet_dofs = locate_dofs_topological(O, fdim, inlet_facets)
+
+        # Mark and tag the inlet and outlet facets
+        marked_facets = np.hstack([inlet_facets, outlet_facets])
+        marked_values = np.hstack([np.full_like(inlet_facets, 1), np.full_like(outlet_facets, 2)])
+        sorted_facets = np.argsort(marked_facets)
+        facet_tag = meshtags(mesh, fdim, marked_facets[sorted_facets], marked_values[sorted_facets])
+        facet_tag.name = "Facet tag"
+
+        # Create an integration measure associated with specific boundaries
+        ds = Measure("ds", domain = mesh, subdomain_data = facet_tag)
+
+        def modify_velocity(Ck):
+            return (kappa1 * h_results * ((Ck**(hill_exponent-1))/((Ck**hill_exponent) + kappa2)))
+
+        def grad_modify (Ck):
+            grad_1 = (grad(u_results[0]) * (1 + modify_velocity(Ck)))[0]
+            #print(rank(grad_1))
+            #grad_2 = u_results[0] * kappa1 * grad(h_results)[0] * ((Ck**(hill_exponent-1))/((Ck**hill_exponent) + kappa2))
+            #print(rank(grad_2))
+            f = (Ck**(hill_exponent-1))
+            g = ((Ck**hill_exponent) + kappa2)
+            grad_f_over_g = (-f * grad(g)+ g * grad(f))/(g*g)
+
+            grad_3 = (u_results[0] * kappa1 * h_results * grad_f_over_g)[0] #((-Ck**4 + kappa2*Ck)/(Ck**3 + kappa2)**2)
+            #grad_3 = u_results[0] * kappa1 * h_results * ((-Ck**4 + 2*kappa2*Ck)/(Ck**3 + kappa2)**2)
+            #print(rank(grad_3))
+            #print(str(grad_1 + grad_2 + grad_3))
+            #print((grad_1 + grad_2 + grad_3))
+            return grad_1 + grad_3
+
+
+        """ 
+        print("kappa1 =", kappa1, "H =", h_results.x.array[0])
+        print("numerator =", o_k.x.array[0]**(hill_exponent-1))
+        print("denominator =", (o_k.x.array[0]**hill_exponent + kappa2))
+        print("denominator 1 =", o_k.x.array[0]**hill_exponent, "denominator 2 =", kappa2)
+
+        print("modify_velocity = ",kappa1 * h_results.x.array[0] * ((o_k.x.array[0]**(hill_exponent-1))/(o_k.x.array[0]**hill_exponent + kappa2)))
+        """
+        
+        Dov = inner(area * diffusivity_O2_v * grad(o)[0], grad(o_prime)[0]) * dx
+
+        Aov = inner(area * u_results[0] * (1 + modify_velocity(o_k)) * grad(o)[0], o_prime) * dx
+
+        #Aov += inner(area * grad_modify(o_k) * o, o_prime) * dx
+        Aov += inner(area * grad(u_results[0] * (1 + modify_velocity(o_k)))[0] * o, o_prime) * dx
+        
+
+        # Aov_free = inner(area * u_results[0] * (1) * grad(o)[0], o_prime) * dx
+        # Aov_bound = inner(area * u_results[0] * (modify_velocity(o_k)) * grad(o)[0], o_prime) * dx
+        # Aov_free += inner(area * grad(u_results[0] * (1))[0] * o, o_prime) * dx
+        # Aov_bound += inner(area * grad(u_results[0] * (modify_velocity(o_k)))[0] * o, o_prime) * dx
+
+        # Aov = Aov_free + Aov_bound
+        Fov = inner(Constant(mesh, PETSc.ScalarType(0)), o_prime) * dx 
+
+        if tree.node_dict[tree.segment_dict[segment_id].node_2_id].node_type() == 'Outlet':
+            Aov += inner(area * betav * o, o_prime) * ds(2) 
+            Fov += - inner(area * betav * o_outlet, o_prime) * ds(2) 
+
+        a_o = form(Dov + Aov)
+        L_o = Fov            
+        b_o = fem.petsc.assemble_vector(form(L_o))
+
+        if tree.node_dict[tree.segment_dict[segment_id].node_1_id].node_type() == 'Inlet':
+            # bc_O2_inlet = dirichletbc(C_O2_in, inlet_dofs, O)
+            # bcsO2 = [bc_O2_inlet]
+            # A_o = fem.petsc.assemble_matrix(a_o, bcs = bcsO2, diagonal = 1.0e-12)
+            # fem.petsc.apply_lifting(b_o, [a_o], bcs=[bcsO2])
+            # b_o.ghostUpdate(addv=PETSc.InsertMode.ADD, mode=PETSc.ScatterMode.REVERSE)
+            # fem.petsc.set_bc(b_o, bcsO2, scale = 1.0e-12)
+            # A_o.assemble()
+
+            A_o = fem.petsc.assemble_matrix(a_o)
+            A_o.assemble()
+            A_o.zeroRows([0], diag = 1.0e-12)
+            b_o[0] = C_O2_in*1.0e-12
+
+        else:
+            A_o = fem.petsc.assemble_matrix(a_o)
+            A_o.assemble()
+            
+
+        #A_o.assemble()
+        x = A_o.createVecLeft()
+
+        #ox = Function(O)
+
+        return A_o, b_o, o_k, x
+
+    def __str__(self):
+        return f"""
+        Fenics Settings:
+          Inlet Pressure: {self.pressure_inlet}
+          Outlet Pressure: {self.pressure_outlet}
+          Inlet Haematocrit: {self.haematocrit_inlet}
+          Inlet Haematocrit: {self.wall_hydraulic_conductivity}
+          Cells per segment: {self.num_cells}
+        """ 
+
 
 class FenicsHandler3D(Tissue,Tree):
     """
@@ -1467,8 +2313,11 @@ class FenicsHandler3D(Tissue,Tree):
         with open(filepath, 'w') as f:
             json.dump(self.__dict__, f)
 
-    def _make_mesh(self, tissue):
-        return create_box(MPI.COMM_WORLD,[tissue.bottom_corner(), tissue.top_corner()], tissue.num_cells)
+    def _make_mesh(self, tree, tissue):
+        mesh_handler = GmshHandler(tree=tree, tissue=tissue)
+        self.corner_1 = tissue.bottom_corner()
+        self.corner_2 = tissue.top_corner()
+        return mesh_handler.generate_mesh(True)
 
     def _walls(self,x):
         x_min = np.isclose(x[0],self.corner_1[0])
@@ -1477,8 +2326,38 @@ class FenicsHandler3D(Tissue,Tree):
         y_max = np.isclose(x[1],self.corner_2[1])
         z_min = np.isclose(x[2],self.corner_1[2])
         z_max = np.isclose(x[2],self.corner_2[2])
-        condition = [x_min, x_max, y_min, y_max, z_min, z_max]
-        return any(condition) 
+
+        on_x = np.logical_or(x_min, x_max)
+        on_y = np.logical_or(y_min, y_max)
+        on_z = np.logical_or(z_min, z_max)
+        on_xy = np.logical_or(on_x, on_y)
+        on_xyz = np.logical_or(on_xy, on_z)
+        # print(x_min)
+        return on_xyz
+
+    def _x_min(self,x):
+        return np.isclose(x[0],self.corner_1[0])
+    
+    def _x_max(self,x):
+        return np.isclose(x[0],self.corner_2[0])
+
+    def _y_min(self,x):
+        return np.isclose(x[1],self.corner_1[1])
+    
+    def _y_max(self,x):
+        return np.isclose(x[1],self.corner_2[1])
+    
+    def _z_min(self,x):
+        return np.isclose(x[2],self.corner_1[2])
+    
+    def _z_max(self,x):
+        return np.isclose(x[2],self.corner_2[2])
+
+    def set_1d_state(self, mat_handler_1d):
+        if type(mat_handler_1d) == MatrixHandler1D:
+            self.mat_handler_1d = mat_handler_1d
+        else:
+            raise ValueError("The type of the 1d state to be set must be MatrixHandler1D")
 
     # function to find if an evaluation is within a cylinder radiating from a line defined by two points with a radius
     # point is the evaluated location
@@ -1489,10 +2368,11 @@ class FenicsHandler3D(Tissue,Tree):
     # cylinder characteristics should always be called before in_cylinder is called
     def in_segment(self, x):
         # the cross product of the vectors is used to find the infinite projection of the cylinder along the vector between the nodes
-
         seg_id = self.current_seg_id
-        node_1_pos = self.tree.node_dict[self.tree.segment_dict[seg_id].node_1_id].spatial_position
-        node_2_pos = self.tree.node_dict[self.tree.segment_dict[seg_id].node_2_id].spatial_position
+        node_1_pos = np.array(self.tree.node_dict[self.tree.segment_dict[seg_id].node_1_id].spatial_location)
+        node_1_pos = node_1_pos[:, np.newaxis]
+        node_2_pos = np.array(self.tree.node_dict[self.tree.segment_dict[seg_id].node_2_id].spatial_location)
+        node_2_pos = node_2_pos[:, np.newaxis]
         radius = self.tree.segment_dict[seg_id].radius
 
         distance = np.linalg.norm(np.cross(x - node_1_pos, node_2_pos - node_1_pos, axisa = 0, axisb=0, axisc=0), axis=0) \
@@ -1523,10 +2403,11 @@ class FenicsHandler3D(Tissue,Tree):
     # cylinder characteristics should always be called before out_cylinder is called
     def out_segment(self, x):
         # the cross product of the vectors is used to find the infinite projection of the cylinder along the vector between the nodes 
-
         seg_id = self.current_seg_id
-        node_1_pos = self.tree.node_dict[self.tree.segment_dict[seg_id].node_1_id].spatial_position
-        node_2_pos = self.tree.node_dict[self.tree.segment_dict[seg_id].node_2_id].spatial_position
+        node_1_pos = np.array(self.tree.node_dict[self.tree.segment_dict[seg_id].node_1_id].spatial_location)
+        node_1_pos = node_1_pos[:, np.newaxis]
+        node_2_pos = np.array(self.tree.node_dict[self.tree.segment_dict[seg_id].node_2_id].spatial_location)
+        node_2_pos = node_2_pos[:, np.newaxis]
         radius = self.tree.segment_dict[seg_id].radius
 
         distance = np.linalg.norm(np.cross(x - node_1_pos, node_2_pos - node_1_pos, axisa = 0, axisb=0, axisc=0), axis=0) \
@@ -1548,68 +2429,343 @@ class FenicsHandler3D(Tissue,Tree):
 
         return marking
 
-    def pressure_velocity_matrix(self, tree, tissue, mat_1d):
-        mesh = self._make_mesh(tissue)
+    def _segment_cell_collision(self, domain, segment_id, steps=1000):
+        if segment_id in self.tree.segment_dict:
+            node_1_id = self.tree.segment_dict[segment_id].node_1_id
+            node_2_id = self.tree.segment_dict[segment_id].node_2_id
+        else:
+            raise ValueError("Segment ID is not valid")
+        
+        node_1_pos = np.array(self.tree.node_dict[node_1_id].location())
+        # node_1_pos = node_1_pos[:, np.newaxis]
+        node_2_pos = np.array(self.tree.node_dict[node_2_id].location())
+        # node_2_pos = node_2_pos[:, np.newaxis]
+
+        # print(node_1_pos)
+        # print(node_2_pos)
+
+        pos_list = np.linspace(node_1_pos, node_2_pos, steps)
+
+        # print(pos_list)
+
+        bb_tree = BoundingBoxTree(domain, domain.topology.dim)
+
+        cells = []
+        cells_dense = []
+        points_on_proc = []
+        # Find cells whose bounding-box collide with the the points
+        cell_candidates = compute_collisions(bb_tree, pos_list)
+        # Choose one of the cells that contains the point
+        colliding_cells = compute_colliding_cells(domain, cell_candidates, pos_list)
+        for i, point in enumerate(pos_list):
+            if len(colliding_cells.links(i))>0:
+                points_on_proc.append(point)
+                cells.append(colliding_cells.links(i)[0])
+                cells_dense.extend(colliding_cells.links(i))
+
+        return points_on_proc, cells, cells_dense
+
+        
+
+        
+
+    def _pressure_field(self, x):
+        if self.current_seg_id in self.tree.segment_dict:
+            node_1_id = self.tree.segment_dict[self.current_seg_id].node_1_id
+            node_2_id = self.tree.segment_dict[self.current_seg_id].node_2_id
+        else:
+            raise ValueError("Segment ID is not valid")
+
+        node_1_pos = np.array(self.tree.node_dict[node_1_id].spatial_location)
+        node_1_pos = node_1_pos[:, np.newaxis]
+        node_2_pos = np.array(self.tree.node_dict[node_2_id].spatial_location)
+        node_2_pos = node_2_pos[:, np.newaxis]
+
+        numerator = np.linalg.norm(x - node_1_pos, axis=0)
+        denominator = np.linalg.norm(node_2_pos - node_1_pos)
+        alpha = numerator / denominator
+
+        print(node_1_pos.shape)
+        print(x.shape)
+        print(alpha.shape)
+        print(alpha)
+
+        p_1_val = self.mat_handler_1d.function_spaces[self.current_seg_id]["px"].x.array[0]
+        p_2_val = self.mat_handler_1d.function_spaces[self.current_seg_id]["px"].x.array[-1]
+
+        # print(p_1_val)
+        # print(p_2_val)
+
+        p_x = p_1_val + alpha * (p_2_val - p_1_val)
+
+        # print(p_x)
+
+        return p_x
+
+    def _is_point_on_line_segment_3d(self, point):
+        """Returns True if the given point lies on the line segment between the two given points in 3D space."""
+        if self.current_seg_id in self.tree.segment_dict:
+            node_1_id = self.tree.segment_dict[self.current_seg_id].node_1_id
+            node_2_id = self.tree.segment_dict[self.current_seg_id].node_2_id
+        else:
+            raise ValueError("Segment ID is not valid")
+
+        p1 = self.tree.node_dict[node_1_id].spatial_location
+        p2 = self.tree.node_dict[node_2_id].spatial_location
+
+        x1, y1, z1 = p1
+        x2, y2, z2 = p2
+
+        # Check if the point is outside the bounding box of the line segment
+        if min(x1, x2) <= x <= max(x1, x2) and \
+        min(y1, y2) <= y <= max(y1, y2) and \
+        min(z1, z2) <= z <= max(z1, z2):
+
+            # Calculate the direction vector of the line segment
+            dx = x2 - x1
+            dy = y2 - y1
+            dz = z2 - z1
+
+            # Calculate the parameter values for the line segment equation
+            if dx != 0:
+                t_x = (x - x1) / dx
+            else:
+                t_x = float('inf')
+            if dy != 0:
+                t_y = (y - y1) / dy
+            else:
+                t_y = float('inf')
+            if dz != 0:
+                t_z = (z - z1) / dz
+            else:
+                t_z = float('inf')
+
+            # Check if the point lies on the line segment
+            return t_x == t_y == t_z and 0 <= t_x <= 1
+
+        return False
+
+
+    def _point_pressure_on_line(self, x):
+        """
+        Determines the position of a point p on a line between two points p1 and p2.
+
+        Arguments:
+        p1 -- A 3D coordinate representing the first known point.
+        p2 -- A 3D coordinate representing the second known point.
+        x -- A 3D coordinate representing the point to test.
+
+        Returns:
+        A value between 0 and 1 representing the relative position of the point p on the line between p1 and p2.
+        Returns 0 if the point p is not on the line between p1 and p2.
+        """
+        if self.current_seg_id in self.tree.segment_dict:
+            node_1_id = self.tree.segment_dict[self.current_seg_id].node_1_id
+            node_2_id = self.tree.segment_dict[self.current_seg_id].node_2_id
+        else:
+            raise ValueError("Segment ID is not valid")
+
+        p1 = self.tree.node_dict[node_1_id].spatial_location
+        p2 = self.tree.node_dict[node_2_id].spatial_location
+        p_1_val = self.mat_handler_1d.function_spaces[self.current_seg_id]["px"].x.array[0]
+        p_2_val = self.mat_handler_1d.function_spaces[self.current_seg_id]["px"].x.array[-1]
+
+        # Calculate the direction vector of the line.
+        line_direction = tuple(p2[i] - p1[i] for i in range(3))
+
+        line_length_squared = sum(line_direction[i] ** 2 for i in range(3))
+
+        # Initialize an empty list to hold the position values.
+        position_list = []
+        
+
+        # Transpose the list of points so that each element is a list of coordinates along a specific axis.
+        x_transposed = list(zip(*x))
+
+        # Iterate over each point in the list.
+        for p in x_transposed:
+            # Convert the transposed point back to a tuple.
+            p_tuple = tuple(p)     
+
+            # Calculate the vector from the first known point to the test point.
+            test_vector = tuple(p_tuple[i] - p1[i] for i in range(3))
+
+            # Calculate the projection of the test point onto the line.
+            projection = tuple(p1[i] + sum(test_vector[j] * line_direction[j] / sum(line_direction[k] ** 2 for k in range(3)) * line_direction[i] for j in range(3)) for i in range(3))
+
+            # Check if the projection is between p1 and p2.
+            if not all(min(p1[i], p2[i]) <= projection[i] <= max(p1[i], p2[i]) for i in range(3)):
+                position_list.append(0)
+            else:
+                # Calculate the vector from the first known point to the projection.
+                projection_vector = tuple(projection[i] - p1[i] for i in range(3))
+
+                # Calculate the dot product of the line direction vector and the projection vector.
+                dot_product = sum(line_direction[i] * projection_vector[i] for i in range(3))
+
+                # Calculate the relative position of the projection on the line.
+                if line_length_squared == 0:
+                    # The line has no length, so the test point is at the first known point.
+                    position_list.append(0)
+                else:
+                    # The test point is somewhere on the line.
+                    t = dot_product / line_length_squared
+                    t = max(0, min(t, 1))  # Clamp t to the range [0, 1] to handle numerical errors.
+                    p_x = p_1_val + t * (p_2_val - p_1_val)
+                    position_list.append(p_x)
+
+        #print(x.shape)
+        #print(position_list)
+
+        return position_list
+
+
+    def pressure_velocity_matrix(self, tree, tissue, mat_handler_1d):
+        domain, cell_marker, facet_marker, edge_marker = self._make_mesh(tree, tissue)
         self.tree = tree
-        p_element = FiniteElement("CG", mesh.ufl_cell(), 1)
-        v_element = FiniteElement("RT", mesh.ufl_cell(), 1)
+        self.mat_handler_1d = mat_handler_1d
+        p_element = FiniteElement("CG", domain.ufl_cell(), 1)
+        v_element = FiniteElement("RT", domain.ufl_cell(), 1)
+        interstitial_viscosity = self.interstitial_viscosity * 1e-3
+        oncontic_gradient = self.oncotic_gradient * 133.322
+        distant_pressure = self.distant_pressure * 133.322
+        tissue_hydraulic_conductivity = self.tissue_hydraulic_conductivity
+        
+        P = FunctionSpace(domain, p_element)
+        V = FunctionSpace(domain, v_element)
 
-        P = FunctionSpace(mesh, p_element)
-        V = FunctionSpace(mesh, v_element)
+        p = TrialFunction(P)
+        u = TrialFunction(V)
+        q = TestFunction(P)
+        v = TestFunction(V)
 
-        K = {}
-        kappa_p = {}
+        K = FunctionSpace(domain, ("DG", 0))
+        k_trace = Function(K)
+        k_trace.x.array[:] = 0
         segment_pressures = {}
-        W = P * V
-        (p, u) = TrialFunctions(W)
-        (q, v) = TestFunctions(W)
+        kappa_p = {}
 
-        ds = Measure("ds", domain=mesh)
+        ds = Measure("ds", domain=domain)
 
-        Ap1 = inner(div(u),q) * dx
-        Ap2 = inner(Constant(mesh, PETSc.ScalarType(0)), q) * dx
-        bp1 = inner(Constant(mesh, PETSc.ScalarType(0)), q) * dx
+        Mtt = inner(interstitial_viscosity/tissue_hydraulic_conductivity * u, v) * dx # Effects of Velocity on Velocity
+        DttT = - inner(p, div(v)) * dx # Effects of Pressure on Velocity
+        Dtt = inner(div(u),q) * dx # Effects of Velocity on Pressure
+        Btt = inner(Constant(domain, PETSc.ScalarType(0)) * p, q) * dx
+        Btv = inner(Constant(domain, PETSc.ScalarType(0)), q) * dx
+
+        dI = Measure("dI", domain=domain, subdomain_data=edge_marker)
 
         for keys in tree.segment_dict:
             self.current_seg_id = keys
-            K.update({keys:FunctionSpace(mesh, ("DG", 0))})
+            circumference = tree.segment_dict[keys].circumference()
 
-            vessel_cells = locate_entities(self.mesh, self.mesh.topology.dim, self.in_segment)
-            other_cells = locate_entities(self.mesh, self.mesh.topology.dim, self.out_segment)
+            p_func = Function(P)
+            p_func.interpolate(self._point_pressure_on_line)
+            segment_pressures.update({keys:p_func})
 
-            kappa_p.update({keys:Function(K[keys])})
-            segment_pressures.update({keys:np.average(mat_1d.function_spaces[keys]["px"].x.array)})
+            _, _, cells = self._segment_cell_collision(domain, keys)
 
-            kappa_p[keys].x.array[vessel_cells] = np.full_like(vessel_cells, 1, dtype=PETSc.ScalarType)
-            kappa_p[keys].x.array[other_cells] = np.full_like(other_cells, 0, dtype=PETSc.ScalarType)
+            # kappa_p.update({keys:Function(K)})
+            # kappa_p[keys].x.array[:] = 0 #np.full_like(kappa_p[keys].x.array[:], 0, dtype=PETSc.ScalarType)
+            # kappa_p[keys].x.array[cells] = np.full_like(cells, 1, dtype=PETSc.ScalarType)
+            # k_trace.x.array[cells] = np.full_like(cells, 1, dtype=PETSc.ScalarType)
 
-            Ap2 += inner(kappa_p[keys] * self.wall_hydraulic_conductivity * p,q) * dx
+            # Btt += inner(kappa_p[keys] * circumference * self.wall_hydraulic_conductivity * p, q) * dx # Effects on Pressure from Pressure in tissue
 
-            bp1 += inner(kappa_p[keys] * self.wall_hydraulic_conductivity * segment_pressures[keys],q) * dx
-            bp1 += - inner(kappa_p[keys] * self.wall_hydraulic_conductivity * self.oncotic_gradient,q) * dx
+            # Btv += inner(kappa_p[keys] * circumference * self.wall_hydraulic_conductivity * segment_pressures[keys], q) * dx # Pressure from segments
+            # Btv += - inner(kappa_p[keys] * circumference * self.wall_hydraulic_conductivity * oncontic_gradient, q) * dx # Pressure from oncotic
 
-        wall_dofs = locate_dofs_geometrical(W, self._walls)
+            Btt += inner(circumference * self.wall_hydraulic_conductivity * p, q) * dI(keys+100) # Effects on Pressure from Pressure in tissue
 
-        Au1 = inner(self.interstitial_viscosity/self.tissue_hydraulic_conductivity * u, v) * dx
-        Au2 = inner(p, div(v)) * dx
-
-        bu1 = - inner(self.distant_pressure ,v) * ds
+            Btv += inner(circumference * self.wall_hydraulic_conductivity * segment_pressures[keys], q) * dI(keys+100) # Pressure from segments
+            Btv += - inner(circumference * self.wall_hydraulic_conductivity * oncontic_gradient, q) * dI(keys+100) # Pressure from oncotic
         
-        a_pv = form(Ap1 + Ap2 + Au1 + Au2)
-        L_pv = form(bp1 + bu1)
+
+
+        # with XDMFFile(MPI.COMM_WORLD, "out_stokes/vessel_trace.xdmf", "w") as kappafile_xdmf:
+        #     kappafile_xdmf.write_mesh(domain)
+        #     kappafile_xdmf.write_function(k_trace)
+        #     # print("Vessels traced!")
+
+        with XDMFFile(MPI.COMM_WORLD, "out_stokes/p_func.xdmf", "w") as kappafile_xdmf:
+            kappafile_xdmf.write_mesh(domain)
+            kappafile_xdmf.write_function(segment_pressures[0])
+            # print("P_func!")
+
+        dboundaries = Measure("ds", domain=domain, subdomain_data=facet_marker)
+
+        baseline = Constant(domain, [PETSc.ScalarType(0), PETSc.ScalarType(0), PETSc.ScalarType(0)])
+        Ft = inner(baseline, v)* ds
+
+        n = FacetNormal(domain)
+
+        for tag in range(1,7):
+            DttT += inner(self.boundary_conductivity * p, inner(v,n)) * dboundaries(tag)
+            Ft += -inner(self.boundary_conductivity * distant_pressure, inner(v,n)) * dboundaries(tag)
+
+        '''
+        
+
+        x_min_dofs = fem.locate_dofs_topological(V, facet_tag.dim, facet_tag.find(1))
+        x_max_dofs = fem.locate_dofs_topological(V, facet_tag.dim, facet_tag.find(2))
+        y_min_dofs = fem.locate_dofs_topological(V, facet_tag.dim, facet_tag.find(3))
+        y_max_dofs = fem.locate_dofs_topological(V, facet_tag.dim, facet_tag.find(4))
+        z_min_dofs = fem.locate_dofs_topological(V, facet_tag.dim, facet_tag.find(5))
+        z_max_dofs = fem.locate_dofs_topological(V, facet_tag.dim, facet_tag.find(6))
+        '''
+
+
+        # def distant_flux(x):
+        #     return 1 + 0 * x[0]
+
+        # gv = Function(V)
+        # gv.interpolate(distant_flux)
+        #wall_dofs = locate_dofs_geometrical(V, self._walls)
+
+        # distant_p_flux = Constant(mesh, [PETSc.ScalarType(self.distant_pressure)])
+        # print(distant_p_flux.ufl_shape)
+        # print(Constant(domain, [PETSc.ScalarType(self.distant_pressure)]).ufl_shape)
+        #print(v.ufl_shape)
+        #print(Constant(domain, [PETSc.ScalarType(self.distant_pressure), PETSc.ScalarType(self.distant_pressure), PETSc.ScalarType(self.distant_pressure)]).ufl_shape)
+        
+        
+        # dist_flux = Constant(domain, [PETSc.ScalarType(0), PETSc.ScalarType(0), PETSc.ScalarType(0)])
+        # Ft = - self.boundary_conductivity * inner(dist_flux, v)* ds
+
+
+
+        # Ft = - inner(distant_p_flux, v) * ds # Forcing on Velocity
+        # a_00 = form(Mtt)
+        # a_01 = form(DttT)
+        # a_10 = form(Dtt)
+        # a_11 = form(Btt)
+        a_pv = form([[Mtt, DttT],
+                    [Dtt, Btt]])
+        L_pv = form([Ft, Btv])
+
+        # F = Dtt + Btt + Btv + Mtt + DttT + Ft
+        # a_pv = lhs(F)
+        # L_pv = rhs(F)
 
         # Assemble the matrix in memory
-        A = fem.petsc.assemble_matrix(a_pv)
+        A = fem.petsc.assemble_matrix_block(a_pv)
         A.assemble()
 
         # Assemble the vector in memory 
-        b = fem.petsc.assemble_vector(L_pv)
+        b = fem.petsc.assemble_vector_block(L_pv, a_pv)
+        myviewer = PETSc.Viewer().createASCII(
+            "tissue_vector_b.txt",
+            comm= PETSc.COMM_WORLD)
+        b.view(myviewer)
 
-        x = A.createVecLeft()
+        x = A.createVecRight()
 
-        uxpx = Function(W)
+        ux, px = Function(V), Function(P)
+        #uxpx = Function(W)
+        V_map = V.dofmap.index_map
+        offset = V_map.size_local * V.dofmap.index_map_bs
 
-        return A, b, uxpx, self.mesh, x
+        return A, b, ux, px, domain, x, offset
 
     def oxygen_matrix(self):
 
@@ -1678,4 +2834,65 @@ class FenicsHandler3D(Tissue,Tree):
           Oncotic Gradient: {self.oncotic_gradient}
       """  
 
+class PsuedoFunction():
+    """
+    A class used to handle the compatability issues between how fenicsx solutions and getfem solutions are stored.
 
+    ----------
+    Class Attributes
+    ----------
+    None
+
+    ----------
+    Instance Attributes
+    ----------
+    x : PsuedoVector
+        A class object containing an array of points
+
+    ----------
+    Class Methods
+    ----------  
+    None
+
+    ----------
+    Instance Methods
+    ----------  
+    None
+    """
+
+    def __init__(self,numpy_vector):
+        self.x = PsuedoVector(numpy_vector)
+
+class PsuedoVector():
+    """
+    A class used to handle the compatability issues between how fenicsx solutions and getfem solutions are stored.
+
+    ----------
+    Class Attributes
+    ----------
+    None
+
+    ----------
+    Instance Attributes
+    ----------
+    array : numpy array
+        A numpy array
+
+    ----------
+    Class Methods
+    ----------  
+    None
+
+    ----------
+    Instance Methods
+    ----------  
+    scatter_forward()
+        For the fenicsx vectors this function populates to ghost ranks and helpds with MPI population
+        But here it is just an empty function so I don't have to change the code initially written for fenicsx I am using
+    """
+
+    def __init__(self, numpy_vector):
+        self.array = numpy_vector
+
+    def scatter_forward(self):
+        return 1

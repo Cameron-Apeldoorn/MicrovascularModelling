@@ -2,30 +2,39 @@
 <!DOCTYPE Xdmf SYSTEM "Xdmf.dtd" []>
 <Xdmf Version="3.0" xmlns:xi="http://www.w3.org/2001/XInclude">
   <Domain>
-    <Grid Name="Bifurcation" GridType="Uniform">
-      <Topology TopologyType="PolyLine" NumberOfElements="1" NodesPerElement="2">
-        <DataItem Dimensions="1 2" NumberType="Int" Format="HDF">mesh_rank_0.h5:/Mesh/Bifurcation/topology</DataItem>
+    <Grid Name="Cube" GridType="Uniform">
+      <Topology TopologyType="Tetrahedron" NumberOfElements="5057" NodesPerElement="4">
+        <DataItem Dimensions="5057 4" NumberType="Int" Format="HDF">mesh_rank_0.h5:/Mesh/Cube/topology</DataItem>
       </Topology>
       <Geometry GeometryType="XYZ">
-        <DataItem Dimensions="2 3" Format="HDF">mesh_rank_0.h5:/Mesh/Bifurcation/geometry</DataItem>
+        <DataItem Dimensions="1217 3" Format="HDF">mesh_rank_0.h5:/Mesh/Cube/geometry</DataItem>
       </Geometry>
     </Grid>
-    <Grid Name="Bifurcation_cells" GridType="Uniform">
+    <Grid Name="Cube_cells" GridType="Uniform">
       <xi:include xpointer="xpointer(/Xdmf/Domain/Grid/Geometry)" />
-      <Topology TopologyType="PolyLine" NumberOfElements="1" NodesPerElement="2">
-        <DataItem Dimensions="1 2" NumberType="Int" Format="HDF">mesh_rank_0.h5:/MeshTags/Bifurcation_cells/topology</DataItem>
+      <Topology TopologyType="Tetrahedron" NumberOfElements="5057" NodesPerElement="4">
+        <DataItem Dimensions="5057 4" NumberType="Int" Format="HDF">mesh_rank_0.h5:/MeshTags/Cube_cells/topology</DataItem>
       </Topology>
-      <Attribute Name="Bifurcation_cells" AttributeType="Scalar" Center="Cell">
-        <DataItem Dimensions="1 1" Format="HDF">mesh_rank_0.h5:/MeshTags/Bifurcation_cells/Values</DataItem>
+      <Attribute Name="Cube_cells" AttributeType="Scalar" Center="Cell">
+        <DataItem Dimensions="5057 1" Format="HDF">mesh_rank_0.h5:/MeshTags/Cube_cells/Values</DataItem>
       </Attribute>
     </Grid>
-    <Grid Name="Bifurcation_facets" GridType="Uniform">
+    <Grid Name="Cube_facets" GridType="Uniform">
       <xi:include xpointer="xpointer(/Xdmf/Domain/Grid/Geometry)" />
-      <Topology TopologyType="PolyVertex" NumberOfElements="0" NodesPerElement="1">
-        <DataItem Dimensions="0 1" NumberType="Int" Format="HDF">mesh_rank_0.h5:/MeshTags/Bifurcation_facets/topology</DataItem>
+      <Topology TopologyType="Triangle" NumberOfElements="1464" NodesPerElement="3">
+        <DataItem Dimensions="1464 3" NumberType="Int" Format="HDF">mesh_rank_0.h5:/MeshTags/Cube_facets/topology</DataItem>
       </Topology>
-      <Attribute Name="Bifurcation_facets" AttributeType="Scalar" Center="Cell">
-        <DataItem Dimensions="0 1" Format="HDF">mesh_rank_0.h5:/MeshTags/Bifurcation_facets/Values</DataItem>
+      <Attribute Name="Cube_facets" AttributeType="Scalar" Center="Cell">
+        <DataItem Dimensions="1464 1" Format="HDF">mesh_rank_0.h5:/MeshTags/Cube_facets/Values</DataItem>
+      </Attribute>
+    </Grid>
+    <Grid Name="Cube_edges" GridType="Uniform">
+      <xi:include xpointer="xpointer(/Xdmf/Domain/Grid/Geometry)" />
+      <Topology TopologyType="PolyLine" NumberOfElements="21" NodesPerElement="2">
+        <DataItem Dimensions="21 2" NumberType="Int" Format="HDF">mesh_rank_0.h5:/MeshTags/Cube_edges/topology</DataItem>
+      </Topology>
+      <Attribute Name="Cube_edges" AttributeType="Scalar" Center="Cell">
+        <DataItem Dimensions="21 1" Format="HDF">mesh_rank_0.h5:/MeshTags/Cube_edges/Values</DataItem>
       </Attribute>
     </Grid>
   </Domain>

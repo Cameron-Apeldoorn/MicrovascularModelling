@@ -1,6 +1,6 @@
 from classes.GeometryClasses import Node, Segment, Junction, Tree, TissueHandler
 from classes.ConfigClass import Config
-from classes.MatrixHandlerClasses import FenicsHandler1D, MatrixHandler1D, MatrixSolver1D, FenicsHandler3D, MatrixHandler3D
+from classes.MatrixHandlerClasses import FenicsHandler1D, MatrixHandler1D, MatrixSolver1D, FenicsHandler3D, MatrixHandler3D, MatrixSolver3D
 import json
 
 config = Config.load_config("./config/config.json")
@@ -89,11 +89,7 @@ mat_handler.feedback_solution(x)
 mat_handler.set_matrix_type("Oxygen")
 mat_handler.call_fenics_for_each_segment()
 A = mat_handler.build_matrix()
-#print("Displaying the problem matrix A!!!")
-#A.view()
 b = mat_handler.build_forcing_vector()
-#print("Displaying the forcing vector b!!!")
-#b.view()
 P = mat_handler.build_constraint_matrix()
 
 solver = MatrixSolver1D(mat_handler=mat_handler)
@@ -103,17 +99,24 @@ x = solver.picard_solve()
 mat_handler.feedback_solution(x)
 
 mat_handler.oxygen_summary()
-#mat_handler.visualize_all()
+mat_handler.visualize_all()
 
-tissue_handler = TissueHandler()
-tissue_handler.add_tissue([0,1e-3],[0,1e-3],[0,1e-3],[10,10,10])
+# tissue_handler = TissueHandler()
+# tissue_handler.add_tissue([0,1e-3],[0,1e-3],[0,1e-3],[10,10,10])
 
-# fenics_handler_3D = FenicsHandler3D(-1, 5e-11, 1e-18, 1.2, 1e-12, 25)
-# fenics_handler_3D.save_config(config.return_filepath("fenics3D"))
-fenics_handler_3D = FenicsHandler3D.load_config(config.return_filepath("fenics3D"))
+# # fenics_handler_3D = FenicsHandler3D(-1, 5e-11, 1e-18, 1.2, 1e-12, 25)
+# # fenics_handler_3D.save_config(config.return_filepath("fenics3D"))
+# fenics_handler_3D = FenicsHandler3D.load_config(config.return_filepath("fenics3D"))
 
-mat_handler_3D = MatrixHandler3D(tree_2, tissue_handler, "Haemodynamic", fenics_handler_3D)
-mat_handler_3D.call_fenics()
+# mat_handler_3D = MatrixHandler3D(tree_2, tissue_handler, "Haemodynamic", fenics_handler_3D)
+
+# mat_handler_3D.call_fenics_for_tissue(mat_handler)
+
+# solver_3D = MatrixSolver3D(mat_handler_3D = mat_handler_3D)
+# x = solver_3D.solve()
+
+# mat_handler_3D.feedback_solution(x)
+# mat_handler_3D.save_solution()
 
 
 
