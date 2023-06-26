@@ -1,7 +1,6 @@
 from cmath import nan
 from classes.GeometryClasses import TissueHandler, Tree, Segment, Node, Junction, Tissue
-from classes.MatrixHandlerClasses import MatrixHandler1D, MatrixHandler3D, GmshHandler, PsuedoFunction
-import json
+from classes.MatrixHandlerClasses import MatrixHandler1D, MatrixHandler3D, PsuedoFunction
 import numpy as np
 from scipy.special import logit, expit
 from petsc4py import PETSc
@@ -47,8 +46,20 @@ class GetFEMHandler1D(Tree):
     ----------
     Instance Methods
     ----------  
-    save_config(filename)
-        Saves a class instance to file
+    build_1D_mesh(tree)
+        Returns a 1D GetFEM Mesh object where each segment is represented by a region with ID matching the segment
+        
+    apply_im_and_fem_pv(self,mesh):
+        Returns the mesh, integration measure and the pressure and velocity elements
+
+    build_monolithic_vessel(my_tree, h_solution=None, output='Spmat', noisy=False)
+        Returns the Matrix, forcing vector, finite elements, and mesh for the 1D haemodynamic problem (Pressure and Velocity)
+
+    build_monolithic_haematocrit(my_tree,mesh1D,u_solution,h_solution=None, output="Spmat",noisy=False)
+        Returns the Matrix, forcing vector, and finite elements for the 1D haematocrit problem (Haematocrit)
+        
+    build_monolithic_oxygen(my_tree,mesh1D,uv_solution,h_solution,o_solution=Nonde, output="Spmat,noisy=False)
+        Returns the Matrix, forcing vector, and finite elements for the 1D oxygen problem (Oxygen)
 
     GetFEM_to_PETSc(SpMat)
         Returns the PETSc matrix equivalent to the input GetFEM format
@@ -62,30 +73,34 @@ class GetFEMHandler1D(Tree):
     oxygen_submatrix(segment, node_list[segment.node_1_id], node_list[segment.node_2_id], h_solution_partial, u_solution_partial)
         Returns a segment specific submatrix and subvector for the Oxygen dymanics
 
-    build_1D_mesh(tree)
-        Returns a 1D GetFEM Mesh object where each segment is represented by a region with ID matching the segment
+    
     """
 
-    def __init__(self, p_inlet, p_outlet, h_inlet, wall_hydraulic_conductivity, num_cells = 1):
+    def __init__(self, p_inlet, p_outlet, h_inlet, wall_hydraulic_conductivity, num_cells,\
+        kappa1, solubility_O2, diffusivity_O2, half_saturation, hill_exponent, P_O2_in,\
+            P_O2_out, beta_ov):
         self.pressure_inlet = p_inlet * 133.32
         self.pressure_outlet = p_outlet * 133.32
         self.haematocrit_inlet = h_inlet
         self.wall_hydraulic_conductivity = wall_hydraulic_conductivity
-        #self.oncotic_gradient = oncotic_gradient
-        #self.o2_inlet = o2_inlet
-        #self.o2_outlet = o2_outlet
         self.num_cells = num_cells
+        self.kappa1 = kappa1
+        self.solubility_O2 = solubility_O2
+        self.diffusivity_O2 = diffusivity_O2
+        self.half_saturation = half_saturation
+        self.hill_exponent = hill_exponent
+        self.P_O2_in = P_O2_in
+        self.P_O2_out = P_O2_out
+        self.beta_ov = beta_ov
+        self.kappa2 = (solubility_O2 * half_saturation)**hill_exponent
 
     @classmethod
-    def load_config(cls, filepath):
-        with open(filepath, "r") as f:
-            data = json.load(f)
+    def load_config(cls, config):
+        data = config.config_access["1D_CONDITIONS"]
         return cls(data["pressure_inlet"],data["pressure_outlet"],data["haematocrit_inlet"],\
-            data["wall_hydraulic_conductivity"],data["num_cells"])
-
-    def save_config(self, filepath):
-        with open(filepath, 'w') as f:
-            json.dump(self.__dict__, f)
+            data["wall_hydraulic_conductivity"],data["num_cells"],data["kappa1"],data["solubility_O2"],\
+                data["diffusivity_O2"],data["half_saturation"],data["hill_exponent"],data["P_O2_in"],data["P_O2_out"],\
+                    data["beta_ov"])
 
     def make_interval_with_gmsh(self, segment_id, tree):
 
@@ -298,7 +313,6 @@ class GetFEMHandler1D(Tree):
         Jvv = self._build_Jvv_contributions(tree,Jvv_empty,noisy)
 
         Full_MAT.add(range(u_tot,u_tot+p_dofs),range(0,u_tot), Jvv)
-
         Jvv.transpose()
         Full_MAT.add(range(0,u_tot),range(u_tot,u_tot+p_dofs), -Jvv)
 
@@ -325,368 +339,7 @@ class GetFEMHandler1D(Tree):
         elif output == 'Spmat':
             return Full_MAT, Full_VEC, self.p_element, self.v_element_dict, mesh1D, x
 
-
-    def build_monolithic_haematocrit(self, tree, mesh1D, u_solution=None, h_solution=None, output="PETSc", noisy = False):
-        if not (output == "PETSc" or output == "Spmat"):
-            raise ValueError("Supported output strings are only 'PETSc' and 'Spmat'")
-
-        # Check if a u_solution was supplied
-        if u_solution == None:
-            raise ValueError("You must pass a velocity solution to this function")
-
-        # Check if v_elements exist
-        if type(self.v_element_dict) != dict:
-            raise ValueError("This function can only be called after build_monolithic_vessel as it requires some internal components")
-        
-        # Create the h_elements if necessary
-        if not hasattr(self, 'h_element_dict'):
-            self.h_element_dict = {}
-            for keys in tree.segment_dict.keys():
-                temp_element = gf.MeshFem(mesh1D)
-                convex_IDs = mesh1D.region(keys+1)
-                temp_element.set_fem(gf.Fem('FEM_PK(1,2)'), convex_IDs[0])
-                self.h_element_dict.update({keys+1:temp_element})
-
-        # check if h_solution was supplied and set it to initial is not
-        if h_solution == None:
-            h_solution = {}
-            for keys in self.h_element_dict.keys():
-                temp_h_sol_vec = np.full(self.h_element_dict[keys].nbdof(),self.haematocrit_inlet)
-                h_solution.update({keys:temp_h_sol_vec})
-        
-        # Construct the monolithic matrix system
-        h_tot_dofs = self.u_tot
-        H_MAT = gf.Spmat("empty", h_tot_dofs, h_tot_dofs)
-        H_VEC = np.zeros(h_tot_dofs)
-        x = np.zeros(h_tot_dofs)
-
-        # Iterate through each segment to obtain its local self contribution
-        shift = 0
-        for keys in tree.segment_dict.keys():
-            uv_i_sol = u_solution[keys+1]
-            Bhi = self._build_Bhi(keys, tree, u_solution=uv_i_sol)
-            h_dofs = self.h_element_dict[keys+1].nbdof()
-
-            # Add the Bhi component to the monolithic matrix
-            H_MAT.add(range(shift,shift+h_dofs),range(shift,shift+h_dofs),Bhi)
-            
-            shift += h_dofs
-        
-        Jh_empty = gf.Spmat("empty", h_tot_dofs, h_tot_dofs)
-        Jh = self._build_Jh_contributions(tree,Jh_empty,u_solution,h_solution,noisy)
-
-        H_MAT.add(range(0,h_tot_dofs),range(0,h_tot_dofs), Jh)
-
-        Fh_vector = np.zeros(h_tot_dofs)
-        Oh_empty = gf.Spmat("empty", h_tot_dofs, h_tot_dofs)
-        Oh, Fh_vector = self._build_h_boundary(tree,Oh_empty,Fh_vector,u_solution)
-
-        H_MAT.add(range(0,h_tot_dofs),range(0,h_tot_dofs), Oh)
-        H_VEC += Fh_vector
-
-        h_array = np.empty(h_tot_dofs)
-
-        hx = PsuedoFunction(h_array)
-
-        if output == 'PETSc':
-            b = self._Numpy_to_Petsc(H_VEC)
-            A = self._Spmat_to_Petsc(H_MAT)
-            return A, b, hx, x
-        elif output == 'Spmat':
-            return H_MAT, H_VEC, self.h_element_dict, x
-
-    def _build_Bhi(self, segment_id, tree, u_solution):
-        R = tree.segment_dict[segment_id].radius
-        area = tree.segment_dict[segment_id].area()
-        lx, ly, lz = tree.get_tangent_versor(segment_id)
-
-        # Establish the model and assign variables and data to the model
-        model=gf.Model('real') # real or complex space.
-        model.add_fem_variable("h", self.h_element_dict[segment_id+1])
-        model.add_fem_variable("u", self.v_element_dict[segment_id+1])
-
-        model.add_initialized_data("radius", [R])
-        model.add_initialized_data("area", [area])
-        model.add_initialized_data("lx", [lx])
-        model.add_initialized_data("ly", [ly])
-        model.add_initialized_data("lz", [lz])
-
-        # Set the value of the u_element data to the calculated values 
-        model.set_variable("u", u_solution)
-
-        # Create the weak form representation of the problem
-        # assem("l1=data$1(#3); l2=data$2(#3); l3=data$3(#3);"
-		#   "t=comp(Base(#2).Grad(#1).Base(#3));"
-		#   "M$1(#2,#1)+=t(:,:,1,i).l1(i)+t(:,:,2,i).l2(i)+t(:,:,3,i).l3(i);");
-        # pv_expression = "area*u.(Grad_Test_u(1).[lx,ly,lz](1)+Grad_Test_u(2).[lx,ly,lz](2)+Grad_Test_u(3).[lx,ly,lz](3))"
-        # Dvvi = gf.asm_generic(self.mim, 2, pv_expression, segment_id+1, model, 'select_output', 'u','p')
-        # pv = model.add_nonlinear_term(self.mim, "-area*p.Div_Test_u")
-
-        # assem("l1=data$1(#2); l2=data$2(#2); l3=data$3(#2); u=data$4(#3);"
-		#   "t=comp(Grad(#1).Base(#1).Base(#2).Base(#3));"
-		#   "M$1(#1,#1)+=t(:,1,:,i,p).l1(i).u(p) +t(:,2,:,i,p).l2(i).u(p)+t(:,3,:,i,p).l3(i).u(p);"); //.u(p)
-        uh_expression = "-area*u*[lx,ly,lz]*h.Grad_Test_h"
-        Bhi = gf.asm_generic(self.mim, 2, uh_expression, segment_id+1, model, 'select_output', 'h','h')
-        #Bh_block = model.add_nonlinear_term(self.mim, "-area*u*h.Grad_Test_h")
-
-        # Extract the matrix representations
-        #model.disable_variable("u")
-        #model.assembly()
-        # model.display()
-        #Bh = model.tangent_matrix()
-
-        return Bhi
-
-    def _build_Jh_contributions(self, tree, Mat, u_solution, h_solution, noisy=False):
-        # loop through all branches
-        frac_dict = {}
-        for keys in tree.segment_dict.keys():
-            area_i = tree.segment_dict[keys].area()
-            # loop through all junctions
-            for junc_ids in self.junc.keys():
-                model=gf.Model('real') # real or complex space.
-                model.add_fem_variable("p", self.p_element)
-                p_basis = gf.asm("generic", self.mim, 1, 'p', self.junc[junc_ids]["region"], model)
-                #print(p_basis)
-                row = 0
-                found = False
-
-                while (not found) and (row < self.p_element.nbdof()):
-                    found = (1.0 - p_basis[row] < 1e-6)
-                    if not found:
-                        row += 1
-
-                # iterate through the branches associated with the junction
-                inflow_branches = 0
-                outflow_branches = 0
-                inflow_keys = []
-                outflow_keys = []
-                for branch in self.junc[junc_ids]['branches']:
-                    # Count inflow and outflow branches
-                    # Presumed outflow
-                    if branch < 0:
-                        # if u_solution is negative then presumption is wrong
-                        if np.mean(u_solution[np.abs(branch)]) > 0:
-                            outflow_branches += 1
-                            outflow_keys.append(np.abs(branch))
-                        if np.mean(u_solution[np.abs(branch)]) < 0:
-                            inflow_branches += 1
-                            inflow_keys.append(np.abs(branch))
-                    # Presumed inflow
-                    if branch > 0:
-                        # if u_solution is negative then presumption is wrong
-                        if np.mean(u_solution[np.abs(branch)]) < 0:
-                            outflow_branches += 1
-                            outflow_keys.append(np.abs(branch))
-                        if np.mean(u_solution[np.abs(branch)]) > 0:
-                            inflow_branches += 1
-                            inflow_keys.append(np.abs(branch))
-                
-                # determine the type of branch
-                if inflow_branches == outflow_branches:
-                    presumed_type = "trivial"
-                elif outflow_branches > inflow_branches:
-                    presumed_type = "bifurcation"
-                    frac_a, frac_b = self._haematocrit_distribution_function(tree,u_solution,h_solution,inflow_keys[0],outflow_keys[0],outflow_keys[1])
-                    frac_dict.update({outflow_keys[0]:frac_a})
-                    frac_dict.update({outflow_keys[1]:frac_b})
-                elif inflow_branches > outflow_branches:
-                    presumed_type = "anastomosis"
-
-
-                if presumed_type == "trivial" or "anastomosis":
-                    # limit the junction effects to the current branch
-                    if abs(branch) == keys+1:
-                        # branches which are -ve are outflow, branches which are +ve are inflow
-                        # outflow is from the junction out
-                        # inflow is into the junction
-                        if branch < 0:
-                            # outflow contributions
-                            Mat.add(row, (keys)*self.h_element_dict[keys+1].nbdof(), area_i*np.mean(u_solution[np.abs(branch)]))
-                            if noisy:
-                                print("Row is:", row)
-                                print("Col is:",(keys)*self.h_element_dict[keys+1].nbdof())
-                                print("Applying outflow associated with junction:", junc_ids, "Flux is:", area_i*np.mean(u_solution[np.abs(branch)]))
-                        if branch > 0:
-                            # inflow contributions
-                            Mat.add(row, (keys+1)*self.h_element_dict[keys+1].nbdof()-1, -area_i*np.mean(u_solution[np.abs(branch)]))
-                            if noisy:
-                                print("Row is:", row)
-                                print("Col is:",(keys+1)*self.h_element_dict[keys+1].nbdof()-1)
-                                print("Applying inflow associated with junction:", junc_ids, "Flux is:", area_i*np.mean(u_solution[np.abs(branch)]))
-
-                if presumed_type == "bifurcation":
-                    # limit the junction effects to the current branch
-                    if abs(branch) == keys+1:
-                        # branches which are -ve are outflow, branches which are +ve are inflow
-                        # outflow is from the junction out
-                        # inflow is into the junction
-                        if branch < 0:
-                            # outflow contributions
-                            Mat.add(row, (keys)*self.h_element_dict[keys+1].nbdof(), area_i*np.mean(u_solution[np.abs(branch)])*frac_dict[np.abs(branch)])
-                            if noisy:
-                                print("Row is:", row)
-                                print("Col is:",(keys)*self.h_element_dict[keys+1].nbdof())
-                                print("Applying outflow associated with junction:", junc_ids, "Flux is:", area_i*np.mean(u_solution[np.abs(branch)]))
-                        if branch > 0:
-                            # inflow contributions
-                            Mat.add(row, (keys+1)*self.h_element_dict[keys+1].nbdof()-1, -area_i*np.mean(u_solution[np.abs(branch)]))
-                            if noisy:
-                                print("Row is:", row)
-                                print("Col is:",(keys+1)*self.h_element_dict[keys+1].nbdof()-1)
-                                print("Applying inflow associated with junction:", junc_ids, "Flux is:", area_i*np.mean(u_solution[np.abs(branch)]))
-
-
-            if noisy:
-                print("")
-        if noisy:
-            print(Mat)
-        #print(Mat)
-        return Mat
-    
-    @staticmethod
-    def _haematocrit_distribution_function(tree, u_solution, h_solution, seg_1, seg_2, seg_3):
-        r_parent  = tree.segment_dict[seg_1-1].radius * 10**6
-        r_alpha = tree.segment_dict[seg_2-1].radius * 10**6
-        r_beta = tree.segment_dict[seg_3-1].radius * 10**6
-
-        u_parent = u_solution[seg_1][-2]
-        u_alpha = u_solution[seg_2][0]
-        u_beta = u_solution[seg_3][0]
-        
-        H_parent = h_solution[seg_1][-2]
-
-        scale_parent = (1-H_parent) / (2*r_parent)
-        A = -13.29*((((2*r_alpha)**2 / (2*r_beta)**2) - 1) / (((2*r_alpha)**2 / (2*r_beta)**2) + 1) ) * scale_parent
-        B = 1 + 6.98 * scale_parent
-        X0 = 0.964 * scale_parent
-
-        q_parent = tree.segment_dict[seg_1-1].area() * u_parent
-        q_alpha = tree.segment_dict[seg_2-1].area() * u_alpha
-        q_beta = tree.segment_dict[seg_3-1].area() * u_beta
-
-        step_1 = (q_alpha/q_parent - X0) / (1 - 2*X0)
-        step_2 = A + B * logit(step_1)
-        step_3 = expit(step_2)
-
-        frac_alpha = step_3 * q_parent / q_alpha
-        frac_beta = (1-step_3) * q_parent / q_beta
-        return frac_alpha, frac_beta
-
-    def _build_h_boundary(self, tree, Mat, Vec, u_solution, noisy=False):
-        # loop through all inlet boundaries
-        for inlet_pid in self.inlet.keys():
-            region = self.inlet[inlet_pid][0]
-            if noisy:
-                print(f"inlet boundary reigon = {region}")
-
-            branch = self.inlet[inlet_pid][1]
-            area_i = tree.segment_dict[branch-1].area()
-
-            model=gf.Model('real') # real or complex space.
-            model.add_fem_variable("u", self.v_element_dict[branch])
-            model.add_fem_variable("h", self.h_element_dict[branch])
-            model.set_variable("u", u_solution[branch])
-            model.add_initialized_data("area", [area_i])
-            model.add_initialized_data("h_in", [self.haematocrit_inlet])
-
-            cvfid = self.v_element_dict[branch].mesh().region(region)
-            pid_in_face = self.v_element_dict[branch].mesh().pid_in_faces(cvfid)
-            points_on_cvid = self.v_element_dict[branch].mesh().pid_in_cvids(cvfid[0])
-            if noisy:
-                print(f"Inlet face = {self.v_element_dict[branch].mesh().region(region)[1]}")
-                print(f"PID on face = {pid_in_face}")
-                print(f"PID on CVID = {points_on_cvid}")
-
-            condition = points_on_cvid[cvfid[1]] == pid_in_face
-            if noisy:
-                print(f"Conditional = {condition[0]}")
-
-            # Orientate the source term based on the presumed direction
-            if self.v_element_dict[branch].mesh().region(region)[1] == 1:
-                model.add_source_term_brick(self.mim, "h", "area*u*h_in", region)
-            elif self.v_element_dict[branch].mesh().region(region)[1] == 0:
-                model.add_source_term_brick(self.mim, "h", "-area*u*h_in", region)
-            else:
-                raise ValueError("Unexpected face in 1D boundary assignment")
-
-            model.disable_variable("u")
-            model.assembly("build_rhs")
-
-            F_inlet_i = model.rhs()
-            dof = self.v_element_dict[branch].nbdof()
-            Vec[(branch-1)*dof:branch*dof] += F_inlet_i
-
-        # loop through all outlet boundaries
-        for outlet_pid in self.outlet.keys():
-            region = self.outlet[outlet_pid][0]
-            if noisy:
-                print(f"outlet boundary reigon = {region}")
-
-            branch = self.outlet[outlet_pid][1]
-            area_i = tree.segment_dict[branch-1].area()
-
-            model=gf.Model('real') # real or complex space.
-            model.add_fem_variable("u", self.v_element_dict[branch])
-            model.add_fem_variable("h", self.h_element_dict[branch])
-            model.set_variable("u", u_solution[branch])
-            model.add_initialized_data("area", [area_i])
-
-            # Orientate the source term based on the presumed direction
-            if self.v_element_dict[branch].mesh().region(region)[1] == 1:
-                Oh_brick = model.add_nonlinear_term(self.mim, "area*u*h.Test_h", region)
-            elif self.v_element_dict[branch].mesh().region(region)[1] == 0:
-                Oh_brick = model.add_nonlinear_term(self.mim, "-area*u*h.Test_h", region)
-            else:
-                raise ValueError("Unexpected face in 1D boundary assignment")
-
-            model.disable_variable("u")        
-            model.assembly("build_matrix")
-
-            Oh_i = model.tangent_matrix()
-            dof = self.h_element_dict[branch].nbdof()
-            Mat.add(range((branch-1)*dof,branch*dof),range((branch-1)*dof,branch*dof), Oh_i)
-
-        return Mat, Vec
-
-        
-    def _monolithic_rearrange(self, mesh1D, tree, A, b):
-        A = self._Spmat_to_Petsc(A)
-        used_pid = []
-
-        row_maker = []
-        dof_total, u_tot = self._count_dofs(self.p_element, self.v_element_dict)
-        for keys in tree.segment_dict.keys():
-            u_dof_i = self.v_element_dict[keys+1].nbdof()
-            sub_switcher = self._pair_swapper_odd_len(np.arange(u_dof_i*keys,u_dof_i*keys+u_dof_i, dtype=int))
-            row_maker.extend(sub_switcher)
-            p0_id = tree.segment_dict[keys].node_1_id
-            if not p0_id in used_pid:
-                used_pid.append(p0_id)
-                p0_pos = tree.node_dict[p0_id].location()
-                p0 = mesh1D.pid_from_coords(p0_pos)[0]
-                row_maker.extend([u_tot+p0])
-
-            p1_id = tree.segment_dict[keys].node_2_id
-            if not p1_id in used_pid:
-                used_pid.append(p1_id)
-                p1_pos = tree.node_dict[p1_id].location()
-                p1 = mesh1D.pid_from_coords(p1_pos)[0]
-                row_maker.extend([u_tot+p1])
-
-        #permute32 = row_maker.astype(np.int32)
-        swap_is = PETSc.IS().createGeneral(row_maker)
-        swapped_A = A.createSubMatrix(swap_is,swap_is)
-
-        swapped_b = b[row_maker]
-        swapped_b = self._Numpy_to_Petsc(swapped_b)
-
-        return swapped_A, swapped_b
-
-
     def _build_Mvvi_and_Dvvi(self, segment_id, tree, h_solution=None):
-        inlet_pressure = self.pressure_inlet
-        outlet_pressure = self.pressure_outlet
         R = tree.segment_dict[segment_id].radius
         area = tree.segment_dict[segment_id].area()
         lx, ly, lz = tree.get_tangent_versor(segment_id)
@@ -730,7 +383,8 @@ class GetFEMHandler1D(Tree):
         Mvvi.scale(scale_term)
         #print(Mvvi)
 
-        pv_expression = "area*p.(Grad_Test_u(1).[lx,ly,lz](1)+Grad_Test_u(2).[lx,ly,lz](2)+Grad_Test_u(3).[lx,ly,lz](3))"
+        duTest_ds = "(Grad_Test_u(1).[lx,ly,lz](1)+Grad_Test_u(2).[lx,ly,lz](2)+Grad_Test_u(3).[lx,ly,lz](3))"
+        pv_expression = f"area*p.{duTest_ds}"
         Dvvi = gf.asm_generic(self.mim, 2, pv_expression, segment_id+1, model, 'select_output', 'u','p')
         #print(Dvvi)
 
@@ -1030,8 +684,579 @@ class GetFEMHandler1D(Tree):
         return Vec
 
 
+    def build_monolithic_haematocrit(self, tree, mesh1D, u_solution=None, h_solution=None, output="PETSc", noisy = False):
+        if not (output == "PETSc" or output == "Spmat"):
+            raise ValueError("Supported output strings are only 'PETSc' and 'Spmat'")
+
+        # Check if a u_solution was supplied
+        if u_solution == None:
+            raise ValueError("You must pass a velocity solution to this function")
+
+        # Check if v_elements exist
+        if type(self.v_element_dict) != dict:
+            raise ValueError("This function can only be called after build_monolithic_vessel as it requires some internal components")
+        
+        # Create the h_elements if necessary
+        if not hasattr(self, 'h_element_dict'):
+            self.h_element_dict = {}
+            for keys in tree.segment_dict.keys():
+                temp_element = gf.MeshFem(mesh1D)
+                convex_IDs = mesh1D.region(keys+1)
+                temp_element.set_fem(gf.Fem('FEM_PK(1,2)'), convex_IDs[0])
+                self.h_element_dict.update({keys+1:temp_element})
+
+        # check if h_solution was supplied and set it to initial is not
+        if h_solution == None:
+            h_solution = {}
+            for keys in self.h_element_dict.keys():
+                temp_h_sol_vec = np.full(self.h_element_dict[keys].nbdof(),self.haematocrit_inlet)
+                h_solution.update({keys:temp_h_sol_vec})
+        
+        # Construct the monolithic matrix system
+        h_tot_dofs = self.u_tot
+        H_MAT = gf.Spmat("empty", h_tot_dofs, h_tot_dofs)
+        H_VEC = np.zeros(h_tot_dofs)
+        x = np.zeros(h_tot_dofs)
+
+        # Iterate through each segment to obtain its local self contribution
+        shift = 0
+        for keys in tree.segment_dict.keys():
+            uv_i_sol = u_solution[keys+1]
+            Bhi = self._build_Bhi(keys, tree, u_solution=uv_i_sol)
+            h_dofs = self.h_element_dict[keys+1].nbdof()
+
+            # Add the Bhi component to the monolithic matrix
+            H_MAT.add(range(shift,shift+h_dofs),range(shift,shift+h_dofs),Bhi)
+            
+            shift += h_dofs
+        
+        Jh_empty = gf.Spmat("empty", h_tot_dofs, h_tot_dofs)
+        Jh = self._build_Jh_contributions(tree,Jh_empty,u_solution,h_solution,noisy)
+
+        H_MAT.add(range(0,h_tot_dofs),range(0,h_tot_dofs), Jh)
+        Jh.transpose()
+        H_MAT.add(range(0,h_tot_dofs),range(0,h_tot_dofs), -Jh)
 
 
+        Fh_vector = np.zeros(h_tot_dofs)
+        Oh_empty = gf.Spmat("empty", h_tot_dofs, h_tot_dofs)
+        Oh, Fh_vector = self._build_h_boundary(tree,Oh_empty,Fh_vector,u_solution)
+
+        H_MAT.add(range(0,h_tot_dofs),range(0,h_tot_dofs), Oh)
+        H_VEC += Fh_vector
+
+        h_array = np.empty(h_tot_dofs)
+
+        hx = PsuedoFunction(h_array)
+
+        if output == 'PETSc':
+            b = self._Numpy_to_Petsc(H_VEC)
+            A = self._Spmat_to_Petsc(H_MAT)
+            return A, b, hx, x
+        elif output == 'Spmat':
+            return H_MAT, H_VEC, self.h_element_dict, x
+
+    def _build_Bhi(self, segment_id, tree, u_solution):
+        R = tree.segment_dict[segment_id].radius
+        area = tree.segment_dict[segment_id].area()
+        lx, ly, lz = tree.get_tangent_versor(segment_id)
+
+        # Establish the model and assign variables and data to the model
+        model=gf.Model('real') # real or complex space.
+        model.add_fem_variable("h", self.h_element_dict[segment_id+1])
+        model.add_fem_variable("u", self.v_element_dict[segment_id+1])
+
+        model.add_initialized_data("radius", [R])
+        model.add_initialized_data("area", [area])
+        model.add_initialized_data("lx", [lx])
+        model.add_initialized_data("ly", [ly])
+        model.add_initialized_data("lz", [lz])
+
+        # Set the value of the u_element data to the calculated values 
+        model.set_variable("u", u_solution)
+
+        # Create the weak form representation of the problem
+        dhTest_ds = "(Grad_Test_h(1).[lx,ly,lz](1)+Grad_Test_h(2).[lx,ly,lz](2)+Grad_Test_h(3).[lx,ly,lz](3))"
+        uh_expression = f"-area*u*h.{dhTest_ds}"
+        Bhi = gf.asm_generic(self.mim, 2, uh_expression, segment_id+1, model, 'select_output', 'h','h')
+
+        return Bhi
+
+    def _build_Jh_contributions(self, tree, Mat, u_solution, h_solution, noisy=False):
+        # loop through all branches
+        frac_dict = {}
+        for keys in tree.segment_dict.keys():
+            area_i = tree.segment_dict[keys].area()
+            # loop through all junctions
+            for junc_ids in self.junc.keys():
+                model=gf.Model('real') # real or complex space.
+                model.add_fem_variable("p", self.p_element)
+                p_basis = gf.asm("generic", self.mim, 1, 'p', self.junc[junc_ids]["region"], model)
+                #print(p_basis)
+                row = 0
+                found = False
+
+                while (not found) and (row < self.p_element.nbdof()):
+                    found = (1.0 - p_basis[row] < 1e-6)
+                    if not found:
+                        row += 1
+
+                # iterate through the branches associated with the junction
+                inflow_branches = 0
+                outflow_branches = 0
+                inflow_keys = []
+                outflow_keys = []
+                for branch in self.junc[junc_ids]['branches']:
+                    # Count inflow and outflow branches
+                    # Presumed outflow
+                    if branch < 0:
+                        # if u_solution is negative then presumption is wrong
+                        if np.mean(u_solution[np.abs(branch)]) > 0:
+                            outflow_branches += 1
+                            outflow_keys.append(np.abs(branch))
+                        if np.mean(u_solution[np.abs(branch)]) < 0:
+                            inflow_branches += 1
+                            inflow_keys.append(np.abs(branch))
+                    # Presumed inflow
+                    if branch > 0:
+                        # if u_solution is negative then presumption is wrong
+                        if np.mean(u_solution[np.abs(branch)]) < 0:
+                            outflow_branches += 1
+                            outflow_keys.append(np.abs(branch))
+                        if np.mean(u_solution[np.abs(branch)]) > 0:
+                            inflow_branches += 1
+                            inflow_keys.append(np.abs(branch))
+                
+                # determine the type of branch
+                if inflow_branches == outflow_branches:
+                    presumed_type = "trivial"
+                elif outflow_branches > inflow_branches:
+                    presumed_type = "bifurcation"
+                    frac_a, frac_b = self._haematocrit_distribution_function(tree,u_solution,h_solution,inflow_keys[0],outflow_keys[0],outflow_keys[1])
+                    frac_dict.update({outflow_keys[0]:frac_a})
+                    frac_dict.update({outflow_keys[1]:frac_b})
+                elif inflow_branches > outflow_branches:
+                    presumed_type = "anastomosis"
+
+                for branch in self.junc[junc_ids]['branches']:
+                    if presumed_type == "trivial" or "anastomosis":
+                        # limit the junction effects to the current branch
+                        if abs(branch) == keys+1:
+                            # branches which are -ve are outflow, branches which are +ve are inflow
+                            # outflow is from the junction out
+                            # inflow is into the junction
+                            if branch < 0:
+                                # outflow contributions
+                                Mat.add(row, (keys)*self.h_element_dict[keys+1].nbdof(), area_i*u_solution[np.abs(branch)][0])
+                                if noisy:
+                                    print("Row is:", row)
+                                    print("Col is:",(keys)*self.h_element_dict[keys+1].nbdof())
+                                    print("Applying outflow associated with junction:", junc_ids, "Flux is:", area_i*np.mean(u_solution[np.abs(branch)]))
+                            if branch > 0:
+                                # inflow contributions
+                                Mat.add(row, (keys+1)*self.h_element_dict[keys+1].nbdof()-1, -area_i*u_solution[np.abs(branch)][-1])
+                                if noisy:
+                                    print("Row is:", row)
+                                    print("Col is:",(keys+1)*self.h_element_dict[keys+1].nbdof()-1)
+                                    print("Applying inflow associated with junction:", junc_ids, "Flux is:", area_i*np.mean(u_solution[np.abs(branch)]))
+
+                    if presumed_type == "bifurcation":
+                        # limit the junction effects to the current branch
+                        if abs(branch) == keys+1:
+                            # branches which are -ve are outflow, branches which are +ve are inflow
+                            # outflow is from the junction out
+                            # inflow is into the junction
+                            if branch < 0:
+                                # outflow contributions
+                                Mat.add(row, (keys)*self.h_element_dict[keys+1].nbdof(), area_i*u_solution[np.abs(branch)][0]*frac_dict[np.abs(branch)])
+                                if noisy:
+                                    print("Row is:", row)
+                                    print("Col is:",(keys)*self.h_element_dict[keys+1].nbdof())
+                                    print("Applying outflow associated with junction:", junc_ids, "Flux is:", area_i*np.mean(u_solution[np.abs(branch)]))
+                            if branch > 0:
+                                # inflow contributions
+                                Mat.add(row, (keys+1)*self.h_element_dict[keys+1].nbdof()-1, -area_i*u_solution[np.abs(branch)][-1])
+                                if noisy:
+                                    print("Row is:", row)
+                                    print("Col is:",(keys+1)*self.h_element_dict[keys+1].nbdof()-1)
+                                    print("Applying inflow associated with junction:", junc_ids, "Flux is:", area_i*np.mean(u_solution[np.abs(branch)]))
+
+
+            if noisy:
+                print("")
+        if noisy:
+            print(Mat)
+        #print(Mat)
+        return Mat
+    
+    @staticmethod
+    def _haematocrit_distribution_function(tree, u_solution, h_solution, seg_1, seg_2, seg_3):
+        r_parent  = tree.segment_dict[seg_1-1].radius * 10**6
+        r_alpha = tree.segment_dict[seg_2-1].radius * 10**6
+        r_beta = tree.segment_dict[seg_3-1].radius * 10**6
+
+        u_parent = u_solution[seg_1][-2]
+        u_alpha = u_solution[seg_2][0]
+        u_beta = u_solution[seg_3][0]
+        
+        H_parent = h_solution[seg_1][-2]
+
+        scale_parent = (1-H_parent) / (2*r_parent)
+        A = -13.29*((((2*r_alpha)**2 / (2*r_beta)**2) - 1) / (((2*r_alpha)**2 / (2*r_beta)**2) + 1) ) * scale_parent
+        B = 1 + 6.98 * scale_parent
+        X0 = 0.964 * scale_parent
+
+        q_parent = tree.segment_dict[seg_1-1].area() * u_parent
+        q_alpha = tree.segment_dict[seg_2-1].area() * u_alpha
+        q_beta = tree.segment_dict[seg_3-1].area() * u_beta
+
+        step_1 = (q_alpha/q_parent - X0) / (1 - 2*X0)
+        step_2 = A + B * logit(step_1)
+        step_3 = expit(step_2)
+
+        frac_alpha = step_3 * q_parent / q_alpha
+        frac_beta = (1-step_3) * q_parent / q_beta
+        return frac_alpha, frac_beta
+
+    def _build_h_boundary(self, tree, Mat, Vec, u_solution, noisy=False):
+        # loop through all inlet boundaries
+        for inlet_pid in self.inlet.keys():
+            region = self.inlet[inlet_pid][0]
+            if noisy:
+                print(f"inlet boundary reigon = {region}")
+
+            branch = self.inlet[inlet_pid][1]
+            area_i = tree.segment_dict[branch-1].area()
+
+            model=gf.Model('real') # real or complex space.
+            model.add_fem_variable("u", self.v_element_dict[branch])
+            model.add_fem_variable("h", self.h_element_dict[branch])
+            model.set_variable("u", u_solution[branch])
+            model.add_initialized_data("area", [area_i])
+            model.add_initialized_data("H_in", [self.haematocrit_inlet])
+
+            cvfid = self.v_element_dict[branch].mesh().region(region)
+            pid_in_face = self.v_element_dict[branch].mesh().pid_in_faces(cvfid)
+            points_on_cvid = self.v_element_dict[branch].mesh().pid_in_cvids(cvfid[0])
+            if noisy:
+                print(f"Inlet face = {self.v_element_dict[branch].mesh().region(region)[1]}")
+                print(f"PID on face = {pid_in_face}")
+                print(f"PID on CVID = {points_on_cvid}")
+
+            condition = points_on_cvid[cvfid[1]] == pid_in_face
+            if noisy:
+                print(f"Conditional = {condition[0]}")
+
+            # Orientate the source term based on the presumed direction
+            if self.v_element_dict[branch].mesh().region(region)[1] == 1:
+                model.add_source_term_brick(self.mim, "h", "area*u*H_in", region)
+            elif self.v_element_dict[branch].mesh().region(region)[1] == 0:
+                model.add_source_term_brick(self.mim, "h", "-area*u*H_in", region)
+            else:
+                raise ValueError("Unexpected face in 1D boundary assignment")
+
+            model.disable_variable("u")
+            model.assembly("build_rhs")
+
+            F_inlet_i = model.rhs()
+            dof = self.v_element_dict[branch].nbdof()
+            Vec[(branch-1)*dof:branch*dof] += F_inlet_i
+
+        # loop through all outlet boundaries
+        for outlet_pid in self.outlet.keys():
+            region = self.outlet[outlet_pid][0]
+            if noisy:
+                print(f"outlet boundary reigon = {region}")
+
+            branch = self.outlet[outlet_pid][1]
+            area_i = tree.segment_dict[branch-1].area()
+
+            model=gf.Model('real') # real or complex space.
+            model.add_fem_variable("u", self.v_element_dict[branch])
+            model.add_fem_variable("h", self.h_element_dict[branch])
+            model.set_variable("u", u_solution[branch])
+            model.add_initialized_data("area", [area_i])
+
+            # Orientate the source term based on the presumed direction
+            if self.v_element_dict[branch].mesh().region(region)[1] == 1:
+                Oh_brick = model.add_nonlinear_term(self.mim, "-area*u*h.Test_h", region)
+            elif self.v_element_dict[branch].mesh().region(region)[1] == 0:
+                Oh_brick = model.add_nonlinear_term(self.mim, "area*u*h.Test_h", region)
+            else:
+                raise ValueError("Unexpected face in 1D boundary assignment")
+
+            model.disable_variable("u")        
+            model.assembly("build_matrix")
+
+            Oh_i = model.tangent_matrix()
+            dof = self.h_element_dict[branch].nbdof()
+            Mat.add(range((branch-1)*dof,branch*dof),range((branch-1)*dof,branch*dof), Oh_i)
+
+        return Mat, Vec
+
+        
+    def _monolithic_rearrange(self, mesh1D, tree, A, b):
+        A = self._Spmat_to_Petsc(A)
+        used_pid = []
+
+        row_maker = []
+        dof_total, u_tot = self._count_dofs(self.p_element, self.v_element_dict)
+        for keys in tree.segment_dict.keys():
+            u_dof_i = self.v_element_dict[keys+1].nbdof()
+            sub_switcher = self._pair_swapper_odd_len(np.arange(u_dof_i*keys,u_dof_i*keys+u_dof_i, dtype=int))
+            row_maker.extend(sub_switcher)
+            p0_id = tree.segment_dict[keys].node_1_id
+            if not p0_id in used_pid:
+                used_pid.append(p0_id)
+                p0_pos = tree.node_dict[p0_id].location()
+                p0 = mesh1D.pid_from_coords(p0_pos)[0]
+                row_maker.extend([u_tot+p0])
+
+            p1_id = tree.segment_dict[keys].node_2_id
+            if not p1_id in used_pid:
+                used_pid.append(p1_id)
+                p1_pos = tree.node_dict[p1_id].location()
+                p1 = mesh1D.pid_from_coords(p1_pos)[0]
+                row_maker.extend([u_tot+p1])
+
+        #permute32 = row_maker.astype(np.int32)
+        swap_is = PETSc.IS().createGeneral(row_maker)
+        swapped_A = A.createSubMatrix(swap_is,swap_is)
+
+        swapped_b = b[row_maker]
+        swapped_b = self._Numpy_to_Petsc(swapped_b)
+
+        return swapped_A, swapped_b
+
+    def build_monolithic_oxygen(self,tree,mesh1D,u_solution,h_solution,o_solution=None, output="Spmat",noisy=False):
+        if not (output == "PETSc" or output == "Spmat"):
+            raise ValueError("Supported output strings are only 'PETSc' and 'Spmat'")
+
+        # Check if a u_solution was supplied
+        if u_solution == None:
+            raise ValueError("You must pass a velocity solution to this function")
+
+        # Check if a h_solution was supplied
+        if h_solution == None:
+            raise ValueError("You must pass a haematocrit solution to this function")
+
+        # Check if v_elements exist
+        if type(self.v_element_dict) != dict:
+            raise ValueError("This function can only be called after build_monolithic_vessel as it requires some internal components")
+
+        # Check if h_elements exist
+        if type(self.h_element_dict) != dict:
+            raise ValueError("This function can only be called after build_monolithic_haematocrit as it requires some internal components")
+        
+        # Create the o_elements if necessary
+        if not hasattr(self, 'o_elements'):
+            self.o_element = gf.MeshFem(mesh1D)
+            self.o_element.set_fem(gf.Fem('FEM_PK(1,1)'))
+
+        # check if h_solution was supplied and set it to initial is not
+        if o_solution == None:
+            o_solution = np.zeros(self.o_element.nbdof())
+        
+        # Construct the monolithic matrix system
+        o_dofs = self.o_element.nbdof()
+        O_MAT = gf.Spmat("empty", o_dofs, o_dofs)
+        O_VEC = np.zeros(o_dofs)
+        x = np.zeros(o_dofs)
+
+        # Iterate through each segment to obtain its local self contribution
+        for keys in tree.segment_dict.keys():
+            uv_i_sol = u_solution[keys+1]
+            h_i_sol = h_solution[keys+1]
+            Dovi = self._build_Dovi(tree, keys)
+            Aovi = self._build_Aovi(tree, keys, uv_i_sol, h_i_sol, o_solution)
+
+            # Add the Dovi and Aovi component to the monolithic matrix
+            O_MAT.add(range(0,o_dofs),range(0,o_dofs),Dovi)
+            O_MAT.add(range(0,o_dofs),range(0,o_dofs),Aovi)
+
+        
+        # Jo_empty = gf.Spmat("empty", o_dofs, o_dofs)
+        # Jo = self._build_Jo_contributions(tree,Jo_empty,u_solution,h_solution,noisy)
+
+        # O_MAT.add(range(0,o_dofs),range(0,o_dofs), Jo)
+        # Jo.transpose()
+        # O_MAT.add(range(0,o_dofs),range(0,o_dofs), -Jo)
+
+
+        Fo_vector = np.zeros(o_dofs)
+        Oo_empty = gf.Spmat("empty", o_dofs, o_dofs)
+        Oo, Fo_vector, dirichlet_rows = self._build_o_boundary(tree,Oo_empty,Fo_vector,u_solution)
+
+        O_MAT.add(range(0,o_dofs),range(0,o_dofs), Oo)
+        O_VEC += Fo_vector
+
+        # Apply dirichlet rows
+        for rows in dirichlet_rows:
+            O_MAT.clear(rows,range(0,o_dofs))
+            O_MAT.add(rows,rows,1)
+            if noisy:
+                print(f"Applied dirichlet condition to row: {rows}")
+
+        o_array = np.empty(o_dofs)
+
+        ox = PsuedoFunction(o_array)
+
+        if output == 'PETSc':
+            b = self._Numpy_to_Petsc(O_VEC)
+            A = self._Spmat_to_Petsc(O_MAT)
+            return A, b, ox, x
+        elif output == 'Spmat':
+            return O_MAT, O_VEC, self.o_element, x
+
+    def _build_Dovi(self, tree, segment_id):
+        # Establish parameters specific to the oxygen system
+        diffusivity_O2_v = self.diffusivity_O2
+
+        # Establish the FEM model, and assign variables to it
+        model=gf.Model('real') # real or complex space.
+        model.add_fem_variable("o", self.o_element)
+
+        model.add_initialized_data("diffusivity_O2_v", diffusivity_O2_v)
+        model.add_initialized_data("area",tree.segment_dict[segment_id].area())
+
+        # expression = f"area*diffusivity_O2_v*Grad_o.Grad_Test_o"
+        Dovi = model.add_linear_term(self.mim, "area*diffusivity_O2_v*Grad_o.Grad_Test_o", segment_id+1)
+
+        model.assembly("build_matrix")
+        Dov_mat = model.tangent_matrix()
+        return Dov_mat
+
+    def _build_Aovi(self, tree, segment_id, u_solution, h_solution, o_solution=None):
+        # Establish parameters specific to the oxygen system
+        kappa1 = self.kappa1
+        solubility_O2 = self.solubility_O2
+        hill_exponent = self.hill_exponent
+        kappa2 = self.kappa2
+        lx, ly, lz = tree.get_tangent_versor(segment_id)
+
+        # Establish the model and assign variables and data to the model
+        model=gf.Model('real') # real or complex space.
+        model.add_fem_variable("o", self.o_element)
+        model.add_fem_variable("u", self.v_element_dict[segment_id+1])
+        model.add_fem_variable("h", self.h_element_dict[segment_id+1])
+        model.add_fem_variable("O_k", self.o_element)
+
+        model.add_initialized_data("radius", tree.segment_dict[segment_id].radius)
+        model.add_initialized_data("area", tree.segment_dict[segment_id].area())
+        model.add_initialized_data("kappa1", [kappa1])
+        model.add_initialized_data("solubility_O2", [solubility_O2])
+        model.add_initialized_data("hill_exponent", [hill_exponent])
+        model.add_initialized_data("hill_minus", [hill_exponent-1])
+        model.add_initialized_data("kappa2", [kappa2])
+        model.add_initialized_data("one", [1])
+        model.add_initialized_data("lx", [lx])
+        model.add_initialized_data("ly", [ly])
+        model.add_initialized_data("lz", [lz])
+
+        model.set_variable("u", u_solution)
+        model.set_variable("h", h_solution)
+        model.set_variable("O_k", o_solution)
+
+        mod_vel_string = "kappa1*h *((pow(O_k,hill_minus))/(pow(O_k,hill_exponent)+kappa2))"
+        do_ds = "(Grad_o(1).[lx,ly,lz](1)+Grad_o(2).[lx,ly,lz](2)+Grad_o(3).[lx,ly,lz](3))"
+        du_ds = "(Grad_u(1).[lx,ly,lz](1)+Grad_u(2).[lx,ly,lz](2)+Grad_u(3).[lx,ly,lz](3))"
+        Aov1_string = f"area*u*(one+{mod_vel_string})*{do_ds}.Test_o"
+        Aov2_string = f"area*{du_ds}*(one+{mod_vel_string})*o.Test_o"
+
+        Aov1 = model.add_nonlinear_term(self.mim, Aov1_string,segment_id+1)
+        Aov2 = model.add_nonlinear_term(self.mim, Aov2_string,segment_id+1)
+
+        model.disable_variable("u")
+        model.disable_variable("h")
+        model.disable_variable("O_k")
+
+        model.assembly("build_matrix")
+        Aovi_mat = model.tangent_matrix()
+        return Aovi_mat
+
+    def _build_o_boundary(self, tree, Mat, Vec, u_solution, noisy=False):
+        solubility_O2 = self.solubility_O2
+        P_O2_in = self.P_O2_in
+        C_O2_in = solubility_O2 * P_O2_in
+        beta_ov = self.beta_ov
+        P_O2_out = self.P_O2_out
+        C_O2_out = solubility_O2 * P_O2_out
+        dirichlet_rows = []
+        
+        # loop through all inlet boundaries
+        for inlet_pid in self.inlet.keys():
+            region = self.inlet[inlet_pid][0]
+            if noisy:
+                print(f"inlet boundary reigon = {region}")
+
+            branch = self.inlet[inlet_pid][1]
+            area_i = tree.segment_dict[branch-1].area()
+
+            model=gf.Model('real') # real or complex space.
+            model.add_fem_variable("o", self.o_element)
+            model.add_initialized_data("C_O2_in", [C_O2_in])
+
+            cvfid = self.v_element_dict[branch].mesh().region(region)
+            pid_in_face = self.v_element_dict[branch].mesh().pid_in_faces(cvfid)
+            points_on_cvid = self.v_element_dict[branch].mesh().pid_in_cvids(cvfid[0])
+            if noisy:
+                print(f"Inlet face = {self.v_element_dict[branch].mesh().region(region)[1]}")
+                print(f"PID on face = {pid_in_face}")
+                print(f"PID on CVID = {points_on_cvid}")
+
+            condition = points_on_cvid[cvfid[1]] == pid_in_face
+            if noisy:
+                print(f"Conditional = {condition[0]}")
+
+            # Orientate the source term based on the presumed direction
+            if self.v_element_dict[branch].mesh().region(region)[1] == 1:
+                model.add_Dirichlet_condition_with_simplification("o",region,"C_O2_in")
+            elif self.v_element_dict[branch].mesh().region(region)[1] == 0:
+                model.add_Dirichlet_condition_with_simplification("o",region,"-C_O2_in")
+            else:
+                raise ValueError("Unexpected face in 1D boundary assignment")
+
+            model.assembly()
+
+            F_inlet_i = model.rhs()
+            Vec += F_inlet_i
+            dirichlet_rows.append(np.nonzero(F_inlet_i))
+
+        # loop through all outlet boundaries
+        for outlet_pid in self.outlet.keys():
+            region = self.outlet[outlet_pid][0]
+            if noisy:
+                print(f"outlet boundary reigon = {region}")
+
+            branch = self.outlet[outlet_pid][1]
+            area_i = tree.segment_dict[branch-1].area()
+
+            model=gf.Model('real') # real or complex space.
+            model.add_fem_variable("o", self.o_element)
+            model.add_initialized_data("area", [area_i])
+            model.add_initialized_data("betav", [beta_ov])
+            model.add_initialized_data("C_O2_out", [C_O2_out])
+
+            # Orientate the source term based on the presumed direction
+            if self.v_element_dict[branch].mesh().region(region)[1] == 1:
+                Aov_beta = model.add_linear_term(self.mim, "-area*betav*o.Test_o", region)
+                Fov_beta = model.add_source_term_brick(self.mim, "o", "-area*betav*C_O2_out", region)
+            elif self.v_element_dict[branch].mesh().region(region)[1] == 0:
+                Aov_beta = model.add_linear_term(self.mim, "area*betav*o.Test_o", region)
+                Fov_beta = model.add_source_term_brick(self.mim, "o", "area*betav*C_O2_out", region)
+            else:
+                raise ValueError("Unexpected face in 1D boundary assignment")
+       
+            model.assembly()
+
+            Aov_beta_i = model.tangent_matrix()
+            Fov_beta_i = model.rhs()
+
+            dof = self.o_element.nbdof()
+            Mat.add(range(0,dof),range(0,dof), Aov_beta_i)
+            Vec += Fov_beta_i
+
+        return Mat, Vec, dirichlet_rows
 
     def haemodynamic_submatrix(self, segment_id, tree, h_solution=None, mesh=None, mat_handler_3D=None):
         IN = 1
@@ -1410,6 +1635,16 @@ class GetFEMHandler1D(Tree):
 
         return array
 
+    def __str__(self):
+        return f"""
+        1D Settings:
+          Inlet Pressure: {self.pressure_inlet}
+          Outlet Pressure: {self.pressure_outlet}
+          Inlet Haematocrit: {self.haematocrit_inlet}
+          Inlet Haematocrit: {self.wall_hydraulic_conductivity}
+          Cells per segment: {self.num_cells}
+        """ 
+
 class GetFEMHandler3D(Tissue,Tree):
     """
     A class used to handle the Fenics implementation for the generation of segment specific submatricies.
@@ -1443,9 +1678,6 @@ class GetFEMHandler3D(Tissue,Tree):
     ----------
     Instance Methods
     ----------  
-    save_config(filename)
-        Saves a class instance to file
-
     haemodynamic_submatrix(segment, node_list[segment.node_1_id], node_list[segment.node_2_id], h_solution_partial)
         Returns a segment specific submatrix and subvector for the haemodynamics (Pressure and Velocity)
 
@@ -1466,17 +1698,12 @@ class GetFEMHandler3D(Tissue,Tree):
         self.oncotic_gradient = oncotic_gradient
 
     @classmethod
-    def load_config(cls, filepath):
-        with open(filepath, "r") as f:
-            data = json.load(f)
+    def load_config(cls, config):
+        data = config.config_access["3D_CONDITIONS"]
         return cls(data["distant_pressure"],data["boundary_conductivity"],data["tissue_hydraulic_conductivity"],data["interstitial_viscosity"],data["wall_hydraulic_conductivity"],data["oncotic_gradient"])
 
-    def save_config(self, filepath):
-        with open(filepath, 'w') as f:
-            json.dump(self.__dict__, f)
-
     @staticmethod
-    def _make_mesh(tissue, cylinder = False):
+    def _make_mesh(tissue, cylinder = False, mesh_name="tissue.msh"):
         if cylinder:
             mo = gf.MesherObject('cylinder', [5,5,0], [0,0,1], [10], [5])
             h = 10/tissue.num_cells[2]
@@ -1498,7 +1725,7 @@ class GetFEMHandler3D(Tissue,Tree):
             # Update the mesh vertices
             mesh3D.set_pts(vertices)
 
-            mesh3D.save("cylinder.msh")
+            mesh3D.save(mesh_name)
         else:
             bottom_corner = tissue.bottom_corner()
             top_corner = tissue.top_corner()
@@ -1509,7 +1736,7 @@ class GetFEMHandler3D(Tissue,Tree):
             nx,ny,nz = tissue.num_cells
 
             mesh3D = gf.Mesh("regular simplices", np.arange(x0,x1+(x1-x0)/nx,(x1-x0)/nx), np.arange(y0,y1+(y1-y0)/ny,(y1-y0)/ny), np.arange(z0,z1+(z1-z0)/nz,(z1-z0)/nz))
-            mesh3D.save("tissue.msh")
+            mesh3D.save(mesh_name)
 
         return mesh3D
 
@@ -1589,7 +1816,7 @@ class GetFEMHandler3D(Tissue,Tree):
         mesh.save("structured2.msh")
 
 
-    def build_monolithic_tissue(self, tree, tissue, new_mesh=False, mesh="tissue.msh", boundary="ROBIN", cylinder_test=False, noisy=False):
+    def build_monolithic_tissue(self, tree, tissue, new_mesh=False, mesh="tissue.msh", boundary="ROBIN", p_data=None, cylinder_test=False, noisy=False):
         if not (boundary == "ROBIN" or boundary == "DIR"):
             raise ValueError("Supported boundary strings are only 'ROBIN' and 'DIR'")
         
@@ -1599,7 +1826,7 @@ class GetFEMHandler3D(Tissue,Tree):
         if new_mesh:
             if noisy:
                 print("Building new mesh")
-            mesh3D = self._make_mesh(tissue,cylinder_test)    
+            mesh3D = self._make_mesh(tissue,cylinder_test,mesh)    
         else:
             if noisy:
                 print("Loading Mesh...")
@@ -1635,30 +1862,25 @@ class GetFEMHandler3D(Tissue,Tree):
             tissue_boundaries = [1,2,3,4,5,6]
         #print(mesh3D)
 
-        v_element = gf.MeshFem(mesh3D,3)
-        p_element = gf.MeshFem(mesh3D,1)
+        self.v_element = gf.MeshFem(mesh3D,3)
+        self.p_element = gf.MeshFem(mesh3D,1)
 
         # Establish FEM variables
-        v_element.set_fem(gf.Fem('FEM_RT0(3)'))
-        p_element.set_fem(gf.Fem('FEM_PK_DISCONTINUOUS(3,0)'))
+        self.v_element.set_fem(gf.Fem('FEM_RT0(3)'))
+        self.p_element.set_fem(gf.Fem('FEM_PK_DISCONTINUOUS(3,0)'))
 
-        ut_dofs = v_element.nbdof()
-        pt_dofs = p_element.nbdof()
+        ut_dofs = self.v_element.nbdof()
+        pt_dofs = self.p_element.nbdof()
         dof_total = ut_dofs + pt_dofs
 
         # Establish mesh integration measure      
-        mim = gf.MeshIm(mesh3D, gf.Integ('IM_TETRAHEDRON(6)'))  
-
-        # Establish the FEM model, and assign variables to it
-        model=gf.Model('real') # real or complex space.
-        model.add_fem_variable("p", p_element)
-        model.add_fem_variable("u", v_element)
+        self.mim = gf.MeshIm(mesh3D, gf.Integ('IM_TETRAHEDRON(6)'))  
 
         Full_MAT = gf.Spmat("empty", dof_total, dof_total)
         Full_VEC = np.zeros(dof_total)
 
-        Mtt = self._build_Mtt(v_element,mim)
-        Dtt = self._build_Dtt(v_element,p_element,mim)
+        Mtt = self._build_Mtt()
+        Dtt = self._build_Dtt()
 
         Full_MAT.add(range(0,ut_dofs),range(0,ut_dofs), Mtt)
 
@@ -1667,11 +1889,11 @@ class GetFEMHandler3D(Tissue,Tree):
         Full_MAT.add(range(ut_dofs,ut_dofs+pt_dofs),range(0,ut_dofs),Dtt)
 
         if boundary == "ROBIN":
-            Mtt_aug, RHS = self._build_tissue_bc_robin(mim, v_element, tissue_boundaries, cylinder_test)
+            Mtt_aug, RHS = self._build_tissue_bc_robin(p_data, tissue_boundaries, cylinder_test)
             Full_MAT.add(range(0,ut_dofs),range(0,ut_dofs), Mtt_aug)
             Full_VEC[:ut_dofs] = RHS
         if boundary == "DIR":
-            RHS = self._build_tissue_bc_dir(mim, v_element, tissue_boundaries,cylinder_test)
+            RHS = self._build_tissue_bc_dir(tissue_boundaries,cylinder_test)
             Full_VEC[:ut_dofs] = RHS
 
         # if cylinder_test:
@@ -1684,35 +1906,31 @@ class GetFEMHandler3D(Tissue,Tree):
         #     Full_MAT.add(pos, pos, identity)
         #     Full_VEC[pos] = 0
 
-        return Full_MAT, Full_VEC, mim, p_element, v_element, mesh3D#A, b, ux, px, domain, x, offset
+        return Full_MAT, Full_VEC, self.mim, self.p_element, self.v_element, mesh3D#A, b, ux, px, domain, x, offset
 
-    def _build_Mtt(self, v_element, mim):
+    def _build_Mtt(self):
         scale_term = self.interstitial_viscosity/self.tissue_hydraulic_conductivity
-        Mtt = gf.asm_mass_matrix(mim, v_element, v_element)
+        Mtt = gf.asm_mass_matrix(self.mim, self.v_element, self.v_element)
         Mtt.scale(scale_term)
         #Mtt.display()
         
         return Mtt
 
-    def _build_Dtt(self, v_element, p_element, mim):
+    def _build_Dtt(self):
         # Establish the FEM model, and assign variables to it
         model=gf.Model('real') # real or complex space.
-        model.add_fem_variable("p", p_element)
-        model.add_fem_variable("u", v_element)
-
-        model.add_initialized_data("lx", [1])
-        model.add_initialized_data("ly", [1])
-        model.add_initialized_data("lz", [1])
+        model.add_fem_variable("p", self.p_element)
+        model.add_fem_variable("u", self.v_element)
 
         pv_expression = "p.Div_Test_u"
-        Dtt = gf.asm_generic(mim, 2, pv_expression, -1, model, 'select_output', 'u','p')
+        Dtt = gf.asm_generic(self.mim, 2, pv_expression, -1, model, 'select_output', 'u','p')
         #Dtt.display()
 
         return Dtt
 
-    def _build_tissue_bc_dir(self, mim, v_element, tissue_boundaries,cylinder_test=False):
+    def _build_tissue_bc_dir(self, tissue_boundaries,cylinder_test=False):
         model=gf.Model('real') # real or complex space.
-        model.add_fem_variable("u", v_element)
+        model.add_fem_variable("u", self.v_element)
 
         for boundary in tissue_boundaries:
             val = self.distant_pressure*133.32
@@ -1720,22 +1938,31 @@ class GetFEMHandler3D(Tissue,Tree):
             p_string = f"p_{boundary}"
             model.add_initialized_data(p_string, [val])
             source_string = f"-{p_string}.(Test_u.Normal)"
-            model.add_source_term(mim, source_string, boundary)
+            model.add_source_term(self.mim, source_string, boundary)
 
         model.assembly("build_rhs")
         RHS = model.rhs()
         #print(RHS.size)
         return RHS
 
-    def _build_tissue_bc_robin(self, mim, v_element, tissue_boundaries,cylinder_test=False):
+    def _build_tissue_bc_robin(self, p_data, tissue_boundaries,cylinder_test=False):
         model=gf.Model('real') # real or complex space.
-        model.add_fem_variable("u", v_element)
+        model.add_fem_variable("u", self.v_element)
+        model.add_fem_variable("p_t", self.p_element)
+
+        # assign the p_data to the p_t variable
+        if p_data == None:
+            p_shape = model.variable("p_t")
+            p_data = np.full_like(p_shape,1e-6)
+
+        model.set_variable("p_t", p_data)
+
         #beta = 2.22e-6
         beta = self.boundary_conductivity
         model.add_initialized_data("beta", [beta])
 
         if cylinder_test:
-            model.add_initialized_data("beta2", [0])
+            model.add_initialized_data("beta2", [1e-16])
 
         for boundary in tissue_boundaries:
             val = self.distant_pressure*133.32
@@ -1744,21 +1971,177 @@ class GetFEMHandler3D(Tissue,Tree):
             model.add_initialized_data(p_string, [val])
 
             if cylinder_test and boundary != 1:
-                p2_string = f"p2_{boundary}"
-                model.add_initialized_data(p2_string, [0])
-                source_string = f"-beta2*{p2_string}.(Test_u.Normal)"
-                model.add_source_term(mim, source_string, boundary)
-                model.add_nonlinear_term(mim, "(beta2*u.Normal).(Test_u.Normal)", boundary)
+                source_string = f"-{p_string}.(Test_u.Normal)"
+                model.add_source_term(self.mim, source_string, boundary)
+                model.add_source_term(self.mim, "p_t.(Test_u.Normal)", boundary)
+                model.add_nonlinear_term(self.mim, "(1/beta2)*(u.Normal).(Test_u.Normal)", boundary)
             else:
-                source_string = f"-beta*{p_string}.(Test_u.Normal)"
-                model.add_source_term(mim, source_string, boundary)
-                model.add_nonlinear_term(mim, "(beta*u.Normal).(Test_u.Normal)", boundary)
+                source_string = f"-{p_string}.(Test_u.Normal)"
+                model.add_source_term(self.mim, source_string, boundary)
+                model.add_source_term(self.mim, "p_t.(Test_u.Normal)", boundary)
+                model.add_nonlinear_term(self.mim, "(1/beta)*(u.Normal).(Test_u.Normal)", boundary)
 
+        model.disable_variable("p_t")
         model.assembly()
         Mtt_aug = model.tangent_matrix()
         RHS = model.rhs()
         #print(RHS.size)
         return Mtt_aug, RHS
+
+    def build_monolithic_oxygen_tissue(self, mesh3D, u_solution=None, o_solution=None, cylinder_test=False, noisy=False):
+        # Check if a u_solution was supplied
+        if u_solution is None:
+            raise ValueError("You must pass a velocity solution to this function")
+
+        # Check if a velocity elements have been established
+        if not hasattr(self, 'v_element'):
+            raise ValueError("You must run GetFEMHandler3D.build_monolithic_tissue() before this function will operate properly")
+        
+        # Suppress getfem text outputs
+        gf.util_trace_level(level=1)
+
+        if cylinder_test:
+            tol = 1e-8
+            boundary_region_bottom = mesh3D.outer_faces_with_direction([0, 0, -1], tol)
+            boundary_region_top = mesh3D.outer_faces_with_direction([0, 0, 1], tol)
+            boundary_region_side = mesh3D.outer_faces_with_direction([1, 0, 0], tol) + \
+                                mesh3D.outer_faces_with_direction([-1, 0, 0], tol)
+
+            mesh3D.set_region(1,boundary_region_side)
+            mesh3D.set_region(2,boundary_region_top)
+            mesh3D.set_region(3,boundary_region_bottom)
+            tissue_boundaries = [1,2,3]
+        else:
+            # get face boundaries of the tissue
+            cvfid1 = mesh3D.outer_faces_with_direction([0,0,-1],1)
+            cvfid2 = mesh3D.outer_faces_with_direction([0,0,1],1)
+            cvfid3 = mesh3D.outer_faces_with_direction([0,-1,0],1)
+            cvfid4 = mesh3D.outer_faces_with_direction([0,1,0],1)
+            cvfid5 = mesh3D.outer_faces_with_direction([-1,0,0],1)
+            cvfid6 = mesh3D.outer_faces_with_direction([1,0,0],1)
+
+            BOTTOM = mesh3D.set_region(1,cvfid1)
+            TOP = mesh3D.set_region(2,cvfid2)
+            LEFT = mesh3D.set_region(3,cvfid3)
+            RIGHT = mesh3D.set_region(4,cvfid4)
+            BACK = mesh3D.set_region(5,cvfid5)
+            FRONT = mesh3D.set_region(6,cvfid6)
+            
+            tissue_boundaries = [1,2,3,4,5,6]
+
+        self.o_element = gf.MeshFem(mesh3D,1)
+
+        # Establish FEM variables
+        self.o_element.set_fem(gf.Fem('FEM_PK(3,0)'))
+
+        dof_total = self.o_element.nbdof()
+
+        # Establish the FEM model, and assign variables to it
+        model=gf.Model('real') # real or complex space.
+        model.add_fem_variable("o", self.o_element)
+        # Create placeholder for o_solution in the tissue
+        if o_solution == None:
+            o_shape = model.variable("o")
+            o_solution = np.zeros_like(o_shape)
+
+        Full_MAT = gf.Spmat("empty", dof_total, dof_total)
+        Full_VEC = np.zeros(dof_total)
+
+        Dot = self._build_Dot()
+        Aot = self._build_Aot(u_solution)
+        Rot = self._build_Rot(o_solution)
+
+        Full_MAT.add(range(0,dof_total),range(0,dof_total), Dot)
+        Full_MAT.add(range(0,dof_total),range(0,dof_total), Aot)
+        Full_MAT.add(range(0,dof_total),range(0,dof_total), Rot)
+
+        Dot_aug, RHS = self._build_oxygen_bc_robin(tissue_boundaries, cylinder_test)
+        Full_MAT.add(range(0,dof_total),range(0,dof_total), Dot_aug)
+        Full_VEC += RHS
+
+        # if cylinder_test:
+        #     identity = gf.Spmat("identity", 1)
+
+        #     mask = np.abs(Full_VEC[:ut_dofs]) > 1e-6
+        #     pos = np.where(mask)[0]
+
+        #     Full_MAT.clear(pos, range(0, ut_dofs))
+        #     Full_MAT.add(pos, pos, identity)
+        #     Full_VEC[pos] = 0
+
+        return Full_MAT, Full_VEC, self.mim, self.o_element
+
+    def _build_Dot(self):
+        tissue_diffusion_coefficient_O2 = 1.94e-9
+        scale_term = tissue_diffusion_coefficient_O2
+        Dot = gf.asm_mass_matrix(self.mim, self.o_element, self.o_element)
+        Dot.scale(scale_term)
+        #Dtt.display()
+
+        return Dot
+
+    def _build_Aot(self, u_solution):
+        # Establish the FEM model, and assign variables to it
+        model=gf.Model('real') # real or complex space.
+        model.add_fem_variable("o", self.o_element)
+        model.add_fem_variable("u", self.v_element)
+
+        model.set_variable("u", u_solution)
+
+        Aot1 = model.add_nonlinear_term(self.mim, "u.Grad_o.Test_o")
+        Aot2 = model.add_nonlinear_term(self.mim, "Div_u*o.Test_o")
+
+        model.disable_variable("u")
+        model.assembly("build_matrix")
+        Aot = model.tangent_matrix()
+
+        return Aot
+
+    def _build_Rot(self, o_solution):
+        consumption_rate_O2 = 2.33e-3
+        michaelis_menten_constant = 1
+        tissue_solubility_O2 = 6e-10 #Secomb et al 2004 Krogh diffusion coefficient
+        KM = tissue_solubility_O2*michaelis_menten_constant
+
+        # Establish the FEM model, and assign variables to it
+        model=gf.Model('real') # real or complex space.
+        model.add_fem_variable("o", self.o_element)
+        model.add_fem_variable("O_k", self.o_element)
+
+        model.set_variable("O_k", o_solution)
+
+        model.add_initialized_data("M0", [consumption_rate_O2])
+        model.add_initialized_data("KM", [KM])
+
+        consumption_string = "((M0)/(O_k+KM))"
+        Rot = model.add_nonlinear_term(self.mim, f"{consumption_string}*o.Test_o")
+
+        model.disable_variable("O_k")
+        model.assembly("build_matrix")
+        Rot = model.tangent_matrix()
+
+        return Rot
+
+    def _build_oxygen_bc_robin(self, tissue_boundaries, cylinder_test):
+        beta_ot = 0
+        far_field_O2 = 0
+
+        # Establish the FEM model, and assign variables to it
+        model=gf.Model('real') # real or complex space.
+        model.add_fem_variable("o", self.o_element)
+
+        model.add_initialized_data("beta_ot", [beta_ot])
+        model.add_initialized_data("cot", [far_field_O2])
+
+        for boundary in tissue_boundaries:
+            model.add_source_term(self.mim, "-beta_ot*cot.Test_o", boundary)
+            model.add_linear_term(self.mim, "beta_ot*o.Test_o", boundary)
+
+        model.assembly()
+        LHS = model.tangent_matrix()
+        RHS = model.rhs()
+
+        return LHS, RHS
 
     def _build_auxillary_matricies(self, mesh1D, pv, pt, tree, tissue):
         pv_dofs = pv.nbdof()
@@ -1913,6 +2296,91 @@ class GetFEMHandler3D(Tissue,Tree):
 
         return Bvv, Bvt, Btv, Btt
 
+    def _build_oxygen_exchange(self, mimv, o_element, Mbar, Mlin, mesh1D, tree):
+        wall_permeability = 4.75e-4
+        reflection = 0
+
+        # Establish the FEM model, and assign variables to it
+        model=gf.Model('real') # real or complex space.
+        model.add_fem_variable("o", o_element)
+
+        data = gf.MeshFem(mesh1D)
+        data.set_fem(gf.Fem('FEM_PK(1,1)'))
+        model.add_fem_data("data", data)
+        # iterate through all points associated with all convexes
+        i = 0
+        ov_dofs = o_element.nbdof()
+        ov_area = np.empty(ov_dofs)
+        while i < ov_dofs:
+            for keys in tree.segment_dict.keys():
+                convexes_in_branch = mesh1D.region(keys+1)[0]
+                for cvid in convexes_in_branch:
+                    # get the points associated with the convex
+                    pid0 = mesh1D.pid_from_cvid(cvid)[0][0]
+                    pid1 = mesh1D.pid_from_cvid(cvid)[0][1]
+
+                    # get the area associated with the convex
+                    area = tree.segment_dict[keys].area()
+
+                    # apply the area to the appropriate points
+                    if i == 0:
+                        ov_area[pid0] = area
+                        i += 1
+                    
+                    ov_area[pid1] = area
+                    i += 1
+        
+        # Assign area quantities to each point
+        model.set_variable("data", ov_area)
+        
+        model.add_initialized_data("Po", [wall_permeability])
+        
+        # Assemble Bvv and auxiliaries for the diffusive component
+        diffusive_flux = model.add_nonlinear_term(mimv, "data*Po*o.Test_o")
+        model.assembly("build_matrix")
+        Bvv_diff = model.tangent_matrix()
+        model.clear()
+
+        # Build Bvt using the auxilary matricies
+        Bvt_diff = gf.Spmat('mult', Bvv_diff, Mbar)
+
+        Mlin.transpose()
+        # Build Btv using the auxialry matricies
+        Btv_diff = gf.Spmat('mult', Mlin, Bvv_diff)
+
+        # Build Btt using the auxialry matricies
+        Btt_diff = gf.Spmat('mult', Mlin, Bvt_diff)
+
+        # Establish the FEM model, and assign variables to it
+        model=gf.Model('real') # real or complex space.
+        model.add_fem_variable("o", o_element)
+        
+        model.add_initialized_data("Phiv", [0])
+        model.add_initialized_data("one_minus_sigma", [1-reflection])
+        model.add_initialized_data("half",[0.5])
+        
+        # Assemble Bvv and auxiliaries for the advective component
+        advective_flux = model.add_nonlinear_term(mimv, "(one_minus_sigma)*half*Phiv*o.Test_o")
+        model.assembly("build_matrix")
+        Bvv_adv = model.tangent_matrix()
+        model.clear()
+
+        # Build Bvt using the auxilary matricies
+        Bvt_adv = gf.Spmat('mult', Bvv_adv, Mbar)
+
+        Mlin.transpose()
+        # Build Btv using the auxialry matricies
+        Btv_adv = gf.Spmat('mult', Mlin, Bvv_adv)
+
+        # Build Btt using the auxialry matricies
+        Btt_adv = gf.Spmat('mult', Mlin, Bvt_adv)
+
+        Bvv = Bvv_diff + Bvv_adv
+        Bvt = Bvt_diff + Bvt_adv
+        Btv = Btv_diff + Btv_adv
+        Btt = Btt_diff + Btt_adv
+        return Bvv, Bvt, Btv, Btt
+
     def _build_final_MAT(self, Mat3D, Mat1D, Bvv, Bvt, Btv, Btt):
         # Get sizes necessary for matrix arrangement
         tissue_size = Mat3D.size()
@@ -1967,13 +2435,47 @@ class GetFEMHandler3D(Tissue,Tree):
         aux_tissue_vec = Btv.mult(pi_vec)
         aux_vessel_vec = Bvv.mult(pi_vec)
 
-        print(aux_vessel_vec)
-
         FinalVec = np.empty(Tt+Tv)
         FinalVec[:Tt] = Vec3D
         FinalVec[Ut:Tt] += -aux_tissue_vec
         FinalVec[Tt:Tt+Tv] = Vec1D
         FinalVec[Tt+Uv:Tt+Tv] += aux_vessel_vec
+
+        return FinalVec
+
+    def _build_final_oxygen_MAT(self, Mat3D, Mat1D, Bvv, Bvt, Btv, Btt):
+        # Get sizes necessary for matrix arrangement
+        tissue_size = Mat3D.size()
+        vessel_size = Mat1D.size()
+        
+        Tt = tissue_size[0]
+        Tv = vessel_size[0]
+
+        FinalMat = gf.Spmat('empty',Tt+Tv, Tt+Tv)
+
+        # Assign 3D contributions to the matrix
+        FinalMat.add(range(0,Tt),range(0,Tt),Mat3D)
+        # Assign 1D contributions to the matrix
+        FinalMat.add(range(Tt,Tt+Tv),range(Tt,Tt+Tv),Mat1D)
+        # Assign 1D-3D exchange contributions to the matrix
+        FinalMat.add(range(Tt,Tt+Tv),range(Tt,Tt+Tv),Bvv)
+        FinalMat.add(range(0,Tt),range(0,Tt),Btt)
+        FinalMat.add(range(Tt,Tt+Tv),range(0,Tt),-Bvt)
+        FinalMat.add(range(0,Tt),range(Tt,Tt+Tv),-Btv)
+
+        return FinalMat
+
+    def _build_final_oxygen_VEC(self, Vec3D, Vec1D):
+        # construct the final vector from the velocity boundary conditions and
+        # the oncotic contributions to the 1D-3D exchange
+
+        # Get sizes necessary for matrix arrangement
+        Tt = Vec3D.size
+        Tv = Vec1D.size
+
+        FinalVec = np.empty(Tt+Tv)
+        FinalVec[:Tt] = Vec3D
+        FinalVec[Tt:Tt+Tv] = Vec1D
 
         return FinalVec
         
@@ -2003,7 +2505,7 @@ class GetFEMHandler3D(Tissue,Tree):
             model.set_variable(string,x[utfem.nbdof()+ptfem.nbdof()+offset:utfem.nbdof()+ptfem.nbdof()+offset+uvdofs])
             offset += uvdofs
 
-            uv_data.update({keys:model.variable(string)})
+            uv_data.update({int(keys):model.variable(string)})
             last_key = keys
 
         model.add_fem_variable("pv", pvfem)
@@ -2029,6 +2531,48 @@ class GetFEMHandler3D(Tissue,Tree):
             print("Solve Complete")
 
         return ut_data, pt_data, uv_data, pv_data
+
+    def oxygen_solve(self, FinalMat,FinalVec,otfem,ovfem, save_string = None, iteration = 0, save=True, noisy = False):
+        if noisy:
+            print("Beginning Solve of oxygen System")
+
+        x = gf.linsolve_mumps(FinalMat,FinalVec)
+
+        model=gf.Model('real') # real or complex space.
+        model.add_fem_variable("ot", otfem)
+        model.add_fem_variable("ov", ovfem)
+
+        model.set_variable("ot",x[:otfem.nbdof()])
+        model.set_variable("ov",x[otfem.nbdof():otfem.nbdof()+ovfem.nbdof()])
+
+        ot_data = model.variable("ot")
+        ov_data = model.variable("ov")
+
+        if save:
+            if save_string == None:
+                raise ValueError("If you are saving you must enter a save string specifying the target folder")
+
+            iter_string = f"{iteration}"
+            otfem.export_to_vtk(save_string+"/oxygen_tissue"+iter_string+".vtk",otfem, model.variable("ot"), "Tissue Oxygen")
+            ovfem.export_to_vtk(save_string+"/oxygen_vessel"+iter_string+".vtk",ovfem, model.variable("ov"), "Vessel Oxygen")
+
+        if noisy:
+            print("Solve Complete")
+
+        return ot_data, ov_data
+
+
+
+    def __str__(self):
+      return f"""
+        3D Settings:
+          Distant Pressure (mmHg): {self.distant_pressure}
+          Boundary Conductivity: {self.boundary_conductivity}
+          Tissue Hydraulic Conductivity: {self.tissue_hydraulic_conductivity}
+          Interstitial Viscosity: {self.interstitial_viscosity}
+          Wall Hydraulic Conductivity: {self.wall_hydraulic_conductivity}
+          Oncotic Gradient: {self.oncotic_gradient}
+      """  
 
 
 

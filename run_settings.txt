@@ -1,0 +1,7 @@
+max_instances=92
+program_name="config_runner_test.py"
+sub_config_files=(
+  "cylinder_baseline"
+  "cylinder_elevated_Pv"
+  "cylinder_reduced_oncotic"
+)

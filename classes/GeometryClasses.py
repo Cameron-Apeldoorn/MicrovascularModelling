@@ -1028,7 +1028,7 @@ class TissueHandler(Tissue):
         
 
     def add_tissue(self, x_values, y_values, z_values, num_cells, cell_type=0, tissue_id = None):
-        temp_tissue = Tissue(x_values, y_values, z_values, num_cells, cell_type, tissue_id = None)
+        temp_tissue = Tissue(x_values, y_values, z_values, num_cells, cell_type, tissue_id)
         self.tissue_dict.update({temp_tissue.tissue_id: temp_tissue})
         Tissue.increment_count()
 

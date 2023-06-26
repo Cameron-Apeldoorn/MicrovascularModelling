@@ -1,6 +1,6 @@
 from classes.GeometryClasses import Node, Segment, Junction, Tree, TissueHandler
 from classes.ConfigClass import Config
-from classes.MatrixHandlerClasses import FenicsHandler1D, MatrixHandler1D, MatrixSolver1D, FenicsHandler3D, MatrixHandler3D, MatrixSolver3D, Iterator1D3D
+from classes.MatrixHandlerClasses import MatrixHandler1D, MatrixSolver1D, MatrixHandler3D, MatrixSolver3D, Iterator1D3D
 from classes.GetFEMClasses import GetFEMHandler1D, GetFEMHandler3D
 import gmsh
 from mpi4py import MPI
@@ -143,11 +143,8 @@ tissue_handler.add_tissue([0,1e-4],[0,1e-4],[0,1e-4],[mesh_cells,mesh_cells,mesh
 
 my_tree.push_nodes(tissue_handler.tissue_dict[0])
 
-getfem_handler_1D = GetFEMHandler1D.load_config(config.return_filepath("fenics"))
+getfem_handler_1D = GetFEMHandler1D.load_config(config)
 getfem_handler_1D.num_cells = 25
-
-fenics_handler = FenicsHandler1D.load_config(config.return_filepath("fenics"))
-fenics_handler.num_cells = 1
 
 ### BUILD MONOLITHIC ###
 
@@ -155,7 +152,7 @@ start_time_1D = time.time()
 Av, bv, pvfem, uvfem_dict, mesh1D, x = getfem_handler_1D.build_monolithic_vessel(my_tree,output='Spmat')
 end_time_1D = time.time()
 
-getfem_handler_3D = GetFEMHandler3D.load_config(config.return_filepath("fenics3D"))
+getfem_handler_3D = GetFEMHandler3D.load_config(config)
 
 num_cells = 250
 
