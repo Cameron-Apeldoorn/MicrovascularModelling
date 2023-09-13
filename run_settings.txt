@@ -1,7 +1,9 @@
 max_instances=92
-program_name="config_runner_test.py"
+program_name="test_min2.py"
 sub_config_files=(
-  "cylinder_baseline"
-  "cylinder_elevated_Pv"
-  "cylinder_reduced_oncotic"
+  "vegf_111"
+  "vegf_curve"
+  "vegf_single"
+  "vegf_bifurcation"
+  "vegf_anstomosis"
 )

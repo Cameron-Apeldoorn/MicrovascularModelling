@@ -1,0 +1,58 @@
+WARNING:matplotlib:Matplotlib created a temporary cache directory at /tmp/matplotlib-dgvw_td5 because the default path (/tmp/matplotlib) is not a writable directory; it is highly recommended to set the MPLCONFIGDIR environment variable to a writable directory, in particular to speed up the import of Matplotlib and to better support multiprocessing.
+INFO:log:###############################################################
+INFO:log:Beginning Picard for Haemodynamics and Haematocrit:
+INFO:log:  Maximum Iterations = 100
+INFO:log:  Haemodynamic Tolerance = 1e-06
+INFO:log:  Haemodynamic Relaxation = 0.65
+INFO:log:  Haematocrit Tolerance = 1e-06
+INFO:log:  Haematocrit Tolerance = 0.65
+INFO:log:###############################################################
+INFO:log:Frac A = 0.9178879794931574
+INFO:log:Frac B = 1.0492748595619252
+INFO:log:added inflow
+INFO:log:Frac A = 0.9178879794931574
+INFO:log:Frac B = 1.0492748595619252
+INFO:log:added outflow
+INFO:log:Frac A = 0.9178879794931574
+INFO:log:Frac B = 1.0492748595619252
+INFO:log:added outflow
+INFO:log:###############################################################
+INFO:log:Iteration 1:
+INFO:log:  norm_diff_utx = 10000
+INFO:log:  norm_diff_ptx = 10000
+INFO:log:  norm_diff_uvx = 10000
+INFO:log:  norm_diff_pvx = 10000
+INFO:log:  Norm of Haemodynamic Update = 40000
+INFO:log:  Convergence Rate Haemodynamic = inf
+INFO:log:  Norm of Haematocrit Update = 10000
+INFO:log:  Convergence Rate Haematocrit = inf
+INFO:log:###############################################################
+INFO:log:Frac A = 0.9318502907812914
+INFO:log:Frac B = 1.0440839279064194
+INFO:log:added inflow
+INFO:log:Frac A = 0.9318502907812914
+INFO:log:Frac B = 1.0440839279064194
+INFO:log:added outflow
+INFO:log:Frac A = 0.9318502907812914
+INFO:log:Frac B = 1.0440839279064194
+INFO:log:added outflow
+INFO:log:###############################################################
+INFO:log:Iteration 2:
+INFO:log:  norm_diff_utx = 0.24244436563435293
+INFO:log:  norm_diff_ptx = 0.2905780933405565
+INFO:log:  norm_diff_uvx = 1.0787232289095274
+INFO:log:  norm_diff_pvx = 0.34995761221477434
+INFO:log:  Norm of Haemodynamic Update = 1.9617033000992112
+INFO:log:  Convergence Rate Haemodynamic = 4.904258250248028e-05
+INFO:log:  Norm of Haematocrit Update = 0.018058077743973958
+INFO:log:  Convergence Rate Haematocrit = 1.8058077743973959e-06
+INFO:log:###############################################################
+INFO:log:Frac A = 0.93756930207186
+INFO:log:Frac B = 1.0416870298093603
+INFO:log:added inflow
+INFO:log:Frac A = 0.93756930207186
+INFO:log:Frac B = 1.0416870298093603
+INFO:log:added outflow
+INFO:log:Frac A = 0.93756930207186
+INFO:log:Frac B = 1.0416870298093603
+INFO:log:added outflow

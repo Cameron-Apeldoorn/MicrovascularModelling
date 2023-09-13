@@ -1,6 +1,7 @@
 import json
 import numpy as np
 import pyvista as pv
+from scipy.spatial import distance
 from operator import length_hint
 
 
@@ -271,7 +272,6 @@ class Segment:
     def circumference(self):
         return 2 * np.pi * self.radius
 
-
     def __str__(self):
         return f"""
         Segment Information:
@@ -448,8 +448,14 @@ class Tree(Node,Segment,Junction):
     get_tangent_versor(segment_id)
         Returns the tangent versors in the x, y, and z direction for a specific segment
 
+    get_segment_node_locations(segment_id)
+        Returns the x,y,z locations of the two nodes associated with a segment
+
     push_nodes(Tissue)
-        pushes node locations so that they are internal to the bounding box of the tissue
+        Pushes node locations so that they are internal to the bounding box of the tissue
+
+    apply_maximum_segment_length(cell_size)
+        Breaks every segment such that no segment has length > cell_size
     """
 
     def __init__(self, nodes=None, segments=None, junctions=None, age=None):
@@ -489,8 +495,35 @@ class Tree(Node,Segment,Junction):
             json_string += ";\;"
         return json_string
 
+    # @classmethod
+    # def load_file(cls, node_path, segment_path, junction_path, age):
+    #     with open(node_path, "r") as f:
+    #         data = json.load(f)
+    #         nodes = {}
+    #         for partial in data.split(";\;")[:-1]:
+    #             nodes.update(json.loads(partial))
+        
+    #     with open(segment_path, "r") as f:
+    #         data = json.load(f)
+    #         segments = {}
+    #         for partial in data.split(";\;")[:-1]:
+    #             segments.update(json.loads(partial))
+        
+    #     with open(junction_path, "r") as f:
+    #         data = json.load(f)
+    #         junctions = {}
+    #         for partial in data.split(";\;")[:-1]:
+    #             junctions.update(json.loads(partial))
+        
+    #         return cls(nodes, segments, junctions, age)
+    
     @classmethod
-    def load_file(cls, node_path, segment_path, junction_path, age):
+    def load_from_config(cls, config):
+        node_path = config.return_filepath("node")
+        segment_path = config.return_filepath("segment")
+        junction_path = config.return_filepath("junction")
+        age = config.age_to_load
+
         with open(node_path, "r") as f:
             data = json.load(f)
             nodes = {}
@@ -511,7 +544,22 @@ class Tree(Node,Segment,Junction):
         
             return cls(nodes, segments, junctions, age)
 
-    def save_file(self, node_path, segment_path, junction_path):
+    # def save_file(self, node_path, segment_path, junction_path):
+    #     with open(node_path, "w") as f:
+    #         save_string = self.to_jsons(self.node_dict)
+    #         json.dump(save_string, f)
+    #     with open(segment_path, "w") as f:
+    #         save_string = self.to_jsons(self.segment_dict)
+    #         json.dump(save_string, f)
+    #     with open(junction_path, "w") as f:
+    #         save_string = self.to_jsons(self.junction_dict)
+    #         json.dump(save_string, f)
+
+    def save_from_config(self, config):
+        node_path = config.return_filepath("node")
+        segment_path = config.return_filepath("segment")
+        junction_path = config.return_filepath("junction")
+
         with open(node_path, "w") as f:
             save_string = self.to_jsons(self.node_dict)
             json.dump(save_string, f)
@@ -642,7 +690,9 @@ class Tree(Node,Segment,Junction):
         length = np.linalg.norm(np.array(node_1_pos)-np.array(node_2_pos))
 
         if verbose:
-            print("The length of the segment is: ", length)
+            print(f"The length of segment {segment_id} is: {length}")
+            print(f"Position 1: {node_1_pos}")
+            print(f"Position 2: {node_2_pos}")
         
         return length
 
@@ -661,16 +711,14 @@ class Tree(Node,Segment,Junction):
         return volume, length, area
 
     def break_segment(self, segment_id, new_node_location):
-        self.add_node(new_node_location)
-        
         if segment_id in self.segment_dict:
+            new_node_id = self.add_node(new_node_location)
             node_2_id = self.segment_dict[segment_id].node_2_id
-            new_node_id = next(reversed(self.node_dict.keys()))
             self.segment_dict[segment_id].node_2_id = new_node_id
         else:
             raise ValueError("Segment ID is not valid")
 
-        self.add_segment(new_node_id,node_2_id)
+        self.add_segment(new_node_id,node_2_id, radius=self.segment_dict[segment_id].radius)
         new_segment_id = next(reversed(self.segment_dict.keys()))
 
         self.add_junction(new_node_id, segment_id, new_segment_id)
@@ -683,6 +731,8 @@ class Tree(Node,Segment,Junction):
             if self.junction_dict[self.node_dict[node_2_id].junction_id].segment_3_id == segment_id:
                 self.junction_dict[self.node_dict[node_2_id].junction_id].segment_3_id = new_segment_id
 
+        return new_node_id
+
     def subdivide_segment(self, segment_id, new_num_segments):
 
         if segment_id in self.segment_dict:
@@ -694,10 +744,11 @@ class Tree(Node,Segment,Junction):
         node_first_pos = self.node_dict[node_first_id].location()
         node_last_pos = self.node_dict[node_last_id].location()
 
-        pos_list = np.linspace(node_first_pos,node_last_pos, new_num_segments+1)
+        pos_list = np.linspace(node_first_pos,node_last_pos, new_num_segments+2)
         
         node_id_list = [node_first_id]
         segment_id_list = [segment_id]
+        radius = self.segment_dict[segment_id].radius
 
 
         for position in range(1,len(pos_list)-1):
@@ -706,13 +757,13 @@ class Tree(Node,Segment,Junction):
             if position == 1:
                 self.segment_dict[segment_id].node_2_id = node_id_list[-1]
             else:
-                self.add_segment(node_id_list[-2],node_id_list[-1])
+                self.add_segment(node_id_list[-2],node_id_list[-1],radius=radius)
                 segment_id_list.append(next(reversed(self.segment_dict.keys())))
 
                 self.add_junction(node_id_list[-2],segment_id_list[-2],segment_id_list[-1])
                 
         node_id_list.append(node_last_id)
-        self.add_segment(node_id_list[-2],node_id_list[-1])
+        self.add_segment(node_id_list[-2],node_id_list[-1],radius=radius)
         segment_id_list.append(next(reversed(self.segment_dict.keys())))
 
         self.add_junction(node_id_list[-2],segment_id_list[-2],segment_id_list[-1])
@@ -748,8 +799,11 @@ class Tree(Node,Segment,Junction):
 
     def visualize_geometry(self):
         point_list = []
+        node_ids = []  # List to store node IDs
         for keys in self.node_dict.keys():
-            point_list.append(self.node_dict[keys].spatial_location)
+            point = self.node_dict[keys].spatial_location
+            point_list.append(point)
+            node_ids.append(keys)  # Append node ID to the list
 
         line_connectivity = []
         for keys in self.segment_dict.keys():
@@ -758,14 +812,21 @@ class Tree(Node,Segment,Junction):
         number_of_lines = self.count_segments()
 
         mesh = pv.PolyData(point_list, lines=line_connectivity, n_lines=number_of_lines)
-        mesh.plot(line_width=5)
+
+        # Add point data for node IDs
+        mesh.point_data["Node IDs"] = node_ids
+
+        # Plot the mesh with annotations
+        plotter = pv.Plotter()
+        plotter.add_mesh(mesh, line_width=5, scalars="Node IDs", render_points_as_spheres=True)
+        
+        # Show the plot
+        plotter.show()
+
+        
 
     def get_tangent_versor(self, segment_id):
-        node_1_id = self.segment_dict[segment_id].node_1_id
-        node_2_id = self.segment_dict[segment_id].node_2_id
-
-        node_1_pos = self.node_dict[node_1_id].location()
-        node_2_pos = self.node_dict[node_2_id].location()
+        node_1_pos, node_2_pos = self.get_segment_node_locations(segment_id)
 
         lx = node_2_pos[0]-node_1_pos[0]
         ly = node_2_pos[1]-node_1_pos[1]
@@ -778,6 +839,18 @@ class Tree(Node,Segment,Junction):
         z = lz / l_norm
 
         return x,y,z
+
+    def get_segment_node_locations(self, segment_id):
+        if not segment_id in self.segment_dict:
+            raise ValueError("Segment ID is not valid")
+
+        node_1_id = self.segment_dict[segment_id].node_1_id
+        node_2_id = self.segment_dict[segment_id].node_2_id
+
+        node_1_pos = self.node_dict[node_1_id].location()
+        node_2_pos = self.node_dict[node_2_id].location()
+
+        return node_1_pos, node_2_pos
 
     def push_nodes(self, tissue):
         x0,y0,z0 = tissue.bottom_corner()
@@ -798,8 +871,217 @@ class Tree(Node,Segment,Junction):
                 self.node_dict[keys].spatial_location[2] = z0 + 1e-7
             elif z >= z1:
                 self.node_dict[keys].spatial_location[2] = z1 - 1e-7
+
+    def apply_maximum_segment_length(self, cell_size, noisy=False):
+        # Create a copy of the dictionary keys before iterating
+        key_list = list(self.segment_dict.keys())
+
+        for keys in key_list:
+            current_length = self.length(keys,True)
+            subdivisions = int(current_length // cell_size)
+            if noisy:
+                print(f"Segment {keys}, has length: {current_length}")
+                print(f"this results in {subdivisions} subdivisions given cell size: {cell_size}")
+            if subdivisions > 0:
+                self.subdivide_segment(keys,subdivisions)
+                # node_1_pos, node_2_pos = self.get_segment_node_locations(keys)
+                # positions = np.linspace(node_1_pos,node_2_pos,2+subdivisions)
+                # positions = positions[1:-1]
+                # for pos in positions[::-1]:
+                #     self.break_segment(keys,pos)
+
+    @staticmethod
+    def _distance_point_to_line(point, line_start, line_end):
+        line_vec = line_end - line_start
+        point_vec = point - line_start
+        line_len = np.linalg.norm(line_vec)
+        line_unitvec = line_vec / line_len
+        proj = np.dot(point_vec, line_unitvec)
+        
+        if proj <= 0:
+            return np.linalg.norm(point - line_start)
+        if proj >= line_len:
+            return np.linalg.norm(point - line_end)
+
+        closest_point = line_start + proj * line_unitvec
+        return np.linalg.norm(point - closest_point)
+
+    def in_search_radius(self, l1, l2, query_point, segment_id):
+        p1, p2 = self.get_segment_node_locations(segment_id)
+        distance_to_line = self._distance_point_to_line(query_point, p1, p2)
+
+        if distance_to_line < closest_distance:
+            closest_distance = distance_to_line
+            closest_point = p1
+
+        # Check if the closest distance is greater than l (outside the delineated space)
+        if closest_distance > l1+l2:
+            return -1, 0
+        else:
+            return closest_point, closest_distance
             
            
+class Sprout():
+    """
+    A class used to handle the information needed to define a sprout in the process of growing.
+
+    ----------
+    Class Attributes
+    ----------
+    __SPROUT_COUNT : int
+        An integer stating the total number of sprouts in the system
+
+    ----------
+    Instance Attributes
+    ----------
+    sprout_id : int
+        A unique id number representing the sprout
+
+    shadow_node_dict : dict
+        A dictionary of the form {shadow_node_id:[x,y,z]}
+
+    starting_node : int
+        An int specifying at which node the sprout begins
+
+    tip_node : int
+        An int specifying at which node the sprout currently ends
+
+    base_segment_vector : xyz vector
+        A vector in 3D space of the segment the sprout is growing from
+
+    ----------
+    Class Methods
+    ----------  
+    increment_count(amount=0)
+        Adds or subtracts from the __SPROUT_COUNT Attribute
+
+    reset_count()
+        Resets the __SEGMENT_COUNT Attribute
+
+    ----------
+    Instance Methods
+    ----------  
+    add_step(x,y,z)
+        Adds a new node to the system
+
+    in_search_radius(sprout_signal_dist,search_dist,query_xyz)
+        Function that checks if the sprout is within the radius of a searching tip node, 
+        returns either: -1 for False or the id of the closest shadow node for True.
+
+    sever_sprout(shadow_node_id)
+        Severs the sprout removing nodes after the supplied shadow node id
+
+    """
+
+    __SPROUT_COUNT = 0
+
+    def __init__(self, sprout_id, xyz, segment_id, tree):
+        if sprout_id == None:
+            self.sprout_id = self.__SPROUT_COUNT
+        else:
+            self.sprout_id = sprout_id
+
+        shadow_node_dict = {}
+        shadow_node_dict.update({0:xyz})
+        self.starting_node = 0
+        self.tip_node = 0
+
+        self.base_segment_vector = tree.get_tangent_versor(segment_id)
+
+    @classmethod
+    def increment_count(cls, amount=1):
+        cls.__SPROUT_COUNT += amount
+
+    @classmethod
+    def reset_count(cls):
+        cls.__SPROUT_COUNT = 0
+
+    def add_step(self,xyz):
+        self.shadow_node_dict.update({self.tip_node+1:xyz})
+        self.tip_node += 1
+
+    def calculate_angle(self,vector):
+        if self.tip_node == 0:
+            vector2 = self.base_segment_vector
+        else:
+            vector2 = self.shadow_node_dict[self.tip_node] - self.shadow_node_dict[self.tip_node-1]
+        
+        # Calculate the cross product to find the normal vector of the plane
+        normal_vector = np.cross(vector, vector2)
+        
+        # Normalize the normal vector to get a unit vector
+        normal_unit = normal_vector / np.linalg.norm(normal_vector)
+        
+        # Calculate the dot product of the unit normal vector and v1
+        dot_product = np.dot(vector, normal_unit)
+        
+        # Take the absolute value of the dot product to ensure the angle is acute
+        dot_product = abs(dot_product)
+        
+        # Calculate the angle in radians using arccosine
+        angle_rad = np.arccos(dot_product)
+        
+        # Convert the angle to degrees
+        angle_deg = np.degrees(angle_rad)
+        
+        return angle_deg, vector2
+
+    @staticmethod
+    def _distance_point_to_line(point, line_start, line_end):
+        line_vec = line_end - line_start
+        point_vec = point - line_start
+        line_len = np.linalg.norm(line_vec)
+        line_unitvec = line_vec / line_len
+        proj = np.dot(point_vec, line_unitvec)
+        
+        if proj <= 0:
+            return np.linalg.norm(point - line_start)
+        if proj >= line_len:
+            return np.linalg.norm(point - line_end)
+
+        closest_point = line_start + proj * line_unitvec
+        return np.linalg.norm(point - closest_point)
+
+    def in_search_radius(self, l1, l2, query_point):
+        num_points = len(self.shadow_node_dict.keys())
+
+        closest_distance = float('inf')
+        closest_point = None
+
+        for i in range(num_points):
+            p1 = self.shadow_node_dict[i]
+            p2 = self.shadow_node_dict[(i + 1) % num_points]
+            
+            distance_to_line = self._distance_point_to_line(query_point, p1, p2)
+
+            if distance_to_line < closest_distance:
+                closest_distance = distance_to_line
+                closest_point = i
+
+        # Check if the closest distance is greater than l (outside the delineated space)
+        if closest_distance > l1+l2:
+            return -1, 0
+        else:
+            return closest_point, closest_distance
+
+    def sever_sprout(self, cutoff):
+        # Use dictionary comprehension to filter out entries with keys greater than cutoff
+        self.shadow_node_dict = {key: value for key, value in self.shadow_node_dict.items() if key <= cutoff}
+
+    def get_tip_loc(self):
+        return self.shadow_node_dict[self.tip_node]
+
+    def get_base_loc(self):
+        return self.shadow_node_dict[0]
+
+    def __str__(self):
+        return f"""
+        Segment Information:
+          Segment ID: {self.sprout_id}
+          Phantom Nodes: {self.shadow_node_dict}
+          Starting ID: {self.starting_node}
+          Tip ID: {self.tip_node}
+      """  
 
 
 
@@ -872,9 +1154,9 @@ class Tissue():
     
     """
 
-    __X_LIM = [0, 1e-4]
-    __Y_LIM = [0, 1e-4]
-    __Z_LIM = [0, 1e-4]
+    __X_LIM = [0, 1e-3]
+    __Y_LIM = [0, 1e-3]
+    __Z_LIM = [0, 1e-3]
 
 
     def __init__(self, x_values, y_values, z_values, num_cells, cell_type, tissue_id = None):

@@ -1,62 +1,104 @@
+from classes.GeometryClasses import Node, Segment, Junction, Tree, TissueHandler
+from classes.ConfigClass import Config
+from classes.MatrixHandlerClasses import MatrixHandler, MatrixSolver
+from classes.GetFEMClasses import GetFEMHandler1D, GetFEMHandler3D
 import numpy as np
-from haemodynamics.Bloodflow1D import pressure_velocity_1D_segment, haematocrit_1d_segment, pressure_velocity_1D_partial
-from oxygen.Oxygen1D import oxygen_1d_segment
-from haemodynamics.BloodflowHelper import pries_viscosity
-from petsc4py import PETSc
+import getfem as gf
+import sys
+import os
+import math
 
-# Estalish the Geometry (m)
-node1 = np.array([0,0,0])
-node2 = np.array([1*10**-4,0,0])
+import pyvista as pv
+import matplotlib.pyplot as plt
+if len(sys.argv) < 2:
+    print("Usage: python test_picard.py <config_file_name>")
+    sys.exit(1)
 
-# Establish the Pressure Differential (Pascals)
-inlet_pressure = 4266
-outlet_pressure = 3733
+config_file = sys.argv[1]
 
-# Establish the Radius (m)
-radius = 4*10**-6
-# Establish the Haematocrit an the inlet (H%)
-H_in = 0.45
-# Estimate the viscosity of the system (H%, um)
-viscosity = pries_viscosity(H_in, radius*10**6)
-print("Viscosity in Centipoise is: ", viscosity)
-viscosity = viscosity * 10**-3 #convert to Pa
-'''
-# Solve for the Pressure and Velocity in the segment
-A, b, mesh, u, p, x = pressure_velocity_1D_partial(node1, node2, inlet_pressure, outlet_pressure, radius, viscosity, 1, 'inlet', 'outlet')
+config_string = "./config/"+ config_file +".json"
+config = Config.load_config(config_string)
 
-print("##########SVD Condition Number PRESSURE/VELOCITY##########")
-solver = PETSc.KSP().create(mesh.comm)
-solver.setOperators(A)
-solver.setType(PETSc.KSP.Type.CG)
-solver.getPC().setType(PETSc.PC.Type.SVD)
+# CONFIG PARSER #
+cylinder_test, new_mesh, mesh_path, output_path, test_name = config.parse_run()
 
-opts = PETSc.Options()
-opts["ksp_monitor"] = None
-#opts["ksp_view"] = None
-opts["pc_svd_monitor"] = None
-#opts["ksp_monitor_singular_value"] = None
-solver.setFromOptions()
-x = A.createVecLeft()
-solver.solve(b,x)
+my_tree = Tree().load_from_config(config)
 
-# Create LU solver
-ksp = PETSc.KSP().create(mesh.comm)
-ksp.setOperators(A)
-ksp.setType("preonly")
-ksp.getPC().setType("lu")
-ksp.getPC().setFactorSolverType("superlu_dist")
+mesh_cells = config.config_access["3D_CONDITIONS"]["num_cells"]
+tissue_handler = TissueHandler()
+tissue_handler.add_tissue([0,5e-4],[0,5e-4],[0,5e-4],[mesh_cells,mesh_cells,mesh_cells])
 
-# Compute solution
-ksp.solve(b, x)
+cell_size = 5e-5
+#my_tree.apply_maximum_segment_length(cell_size)
 
-b.view()
-x.view()
-'''
+# initialize getfem handlers
+getfem_handler_1D = GetFEMHandler1D.load_config(config)
+getfem_handler_3D = GetFEMHandler3D.load_config(config)
 
-pressure, velocity, mesh = pressure_velocity_1D_segment(node1, node2, inlet_pressure, outlet_pressure, radius, viscosity, num_cells=1)
-# Solve for the Haematocrit in the segment
-haematocrit = haematocrit_1d_segment(mesh, velocity, H_in)
-# Solve for the Oxygen in the segment
-oxygen = oxygen_1d_segment(mesh, velocity, haematocrit, radius)
+# run solver handlers
+mat_handler = MatrixHandler(my_tree,tissue_handler.current_tissue(),getfem_handler_1D,getfem_handler_3D,mesh_path,config.logger,new_mesh)
+mat_handler.set_save_details(output_path, test_name)
 
-oxygen.vector.view()
+# mat_handler.load_from_json(True,True,False)
+# print(mat_handler.solution_haemodynamic)
+# print("hx" in mat_handler.solution_haematocrit.keys())
+solver = MatrixSolver(config.logger,mat_handler)
+solver.iterative_solve_fluid(tolerance=1e-6, alpha=0.65, beta=0.65)
+norms, convergence_rates = solver.iterative_solve_oxygen(max_iterations=100,alpha=0.65,save=False)
+
+mat_handler.save_to_vtk()
+# mat_handler.visualize_haematocrit()
+solver.solve_vegf()
+mat_handler.save_to_vtk(vegf=True)
+
+values_np = np.array(norms)
+
+# Get the current working directory
+current_dir = os.getcwd()
+# Define the relative file path and name for saving
+relative_save_path = "outputs/"+config_file  # Change this to your desired relative path
+# Create the full file path by joining the current directory and relative path
+full_save_path = os.path.join(current_dir, relative_save_path)
+file_name = 'norms_'+test_name+'.png'
+save_path = os.path.join(full_save_path, file_name)
+# Create a new figure
+plt.figure()
+
+# Step 4: Plot the values on a log scale
+plt.plot(values_np[1:], 'o-', label='Data')
+plt.yscale('log')  # Setting the y-axis to log scale
+plt.xlabel('iteration')
+plt.ylabel('Norm Differences (log scale)')
+plt.title('Norm Differences on Log Scale')
+plt.legend()
+plt.grid(True)
+
+
+plt.savefig(save_path)
+# plt.show()
+
+# Create a new figure
+plt.clf()
+
+file_name = 'rates_'+test_name+'.png'
+save_path = os.path.join(full_save_path, file_name)
+
+plt.figure()
+
+# Step 3: Convert the list to a NumPy array
+values_np = np.array(convergence_rates)
+
+# Step 4: Plot the values on a log scale
+plt.plot(values_np[1:], 'o-', label='Data')
+plt.ylim(0,1)
+plt.xlabel('iteration')
+plt.ylabel('Covergence Rates')
+plt.title('Covergence Rates')
+plt.legend()
+plt.grid(True)
+
+plt.savefig(save_path)
+plt.clf()
+# plt.show()
+
+

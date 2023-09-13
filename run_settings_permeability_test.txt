@@ -1,0 +1,11 @@
+max_instances=92
+program_name="test_picard.py"
+sub_config_files=(
+  "picard_settings"
+  "picard_-1"
+  "picard_-2"
+  "picard_-3"
+  "picard_-4"
+  "picard_-5"
+  "picard_low_permeability"
+)

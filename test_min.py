@@ -1,97 +1,41 @@
+from classes.GeometryClasses import Node, Segment, Junction, Tree, TissueHandler
+from classes.ConfigClass import Config, Logger
+from classes.MatrixHandlerClasses import MatrixHandler, MatrixSolver
+from classes.GetFEMClasses import GetFEMHandler1D, GetFEMHandler3D
 import numpy as np
-from petsc4py import PETSc
-from geometry_helper.geometry import vessel_area, segment_length, inlet, outlet
-from haemodynamics import BloodflowHelper
-from dolfinx import fem
-from dolfinx.fem import Constant, Function, FunctionSpace, assemble_scalar, dirichletbc, form, locate_dofs_topological, locate_dofs_geometrical
-from dolfinx.fem.petsc import assemble_matrix, assemble_vector, apply_lifting, create_vector, set_bc
-from dolfinx.io import XDMFFile
-from ufl import (FacetNormal, FiniteElement, Identity,TestFunction, TrialFunction, VectorElement, Measure, TestFunctions, TrialFunctions,
-                 div, dot, ds, dx, inner, lhs, nabla_grad, rhs, sym, grad, SpatialCoordinate, transpose, rank)
-from dolfinx.mesh import (CellType, GhostMode, meshtags, locate_entities, locate_entities_boundary)
-from mpi4py import MPI
-from haemodynamics.Bloodflow1D import pressure_velocity_1D_segment, haematocrit_1d_segment
+import getfem as gf
+import sys
+import os
+import math
+import pyvista
 
-temp_m = PETSc.Mat().create(comm=PETSc.COMM_WORLD)
-temp_m.setSizes(((None, 2), (None, 2)))
-#print(temp_m.getSizes())
-temp_m.setType('mpidense')
-temp_m.setFromOptions()
-temp_m.setUp()
-temp_m[:, :] = np.random.random_sample((2, 2))
-temp_m.assemble()
+import matplotlib.pyplot as plt
 
-m_sub = []
-n_sub = []
+if len(sys.argv) < 2:
+    print("Usage: python test_picard.py <config_file_name>")
+    sys.exit(1)
 
-m_sub.append(temp_m.getSize()[0])
-m_sub.append(temp_m.getSize()[0])
-n_sub.append(temp_m.getSize()[1])
-n_sub.append(temp_m.getSize()[1])
+config_file = sys.argv[1]
 
+config_string = "./config/"+ config_file +".json"
+config = Config.load_config(config_string)
 
-# print(sum(m_sub))
-# print("m_sub is: ", m_sub[0])
-# print("n_sub is: ", n_sub[0])
-# print(range(m_sub[0]))
-# print(temp_m)
-# print(temp_m.getValues(range(temp_m.getSize()[0]),range(temp_m.getSize()[1])))
-# B = temp_m.convert("dense")
-# C = temp_m.getDenseArray()
-# print(C)
+# CONFIG PARSER #
+cylinder_test, new_mesh, mesh_path, output_path, test_name = config.parse_run()
 
-nest_list = [[None,None],[None,None]]
-nest_list[0][0] = temp_m
-nest_list[1][1] = temp_m
+my_tree = Tree()
 
-M = PETSc.Mat()
-M.createNest(nest_list, comm=PETSc.COMM_WORLD)
-M.assemble()
+# N0 = my_tree.add_inlet([0e-5,0e-5,0e-4])
+# N1 = my_tree.add_node([25e-5,25e-5,2.5e-4])
+# N2 = my_tree.add_outlet([50e-5,50e-5,5e-4])
+# S0 = my_tree.add_segment(N0,N1)
+# S1 = my_tree.add_segment(N1,N2)
 
-M.view()
-# M.setSizes(((None, sum(m_sub)), (None, sum(n_sub))))
-# M.setFromOptions()
-# M.setUp()
-
-# M.setValues(0,0,temp_m)
-# M.setValues()
+# my_tree.specify_radius(S0, 10e-6)
+# my_tree.specify_radius(S1, 10e-6)
 
 
-""" V = PETSc.Mat().create(comm=PETSc.COMM_WORLD)
-V.setSizes(((None, 1), (None, 5)))
-V.setType('mpidense')
-V.setFromOptions()
-V.setUp()
-#V[0,0] = 0
-V[0,1] = 1
-#V[0,2] = 0
-#V[0,3] = 0
-V[0,4] = 1
-V.assemble()
+# my_tree.save_from_config(config)
 
-V.view() """
-
-equivalence_condition = PETSc.Vec().create(comm=MPI.COMM_WORLD)
-equivalence_condition.setSizes(1)
-#equivalence_condition.setType('seqaij')
-equivalence_condition.setFromOptions()
-equivalence_condition.setUp()
-equivalence_condition.set(0)
-equivalence_condition.assemble()
-equivalence_condition.view()
-
-other_vector = PETSc.Vec().create(comm=MPI.COMM_WORLD)
-other_vector.setSizes(7)
-#equivalence_condition.setType('seqaij')
-other_vector.setFromOptions()
-other_vector.setUp()
-other_vector.set(3)
-other_vector.assemble()
-other_vector.view()
-
-vec_list = [equivalence_condition, other_vector, other_vector, other_vector, equivalence_condition]
-
-V = PETSc.Vec()
-V.createNest(vec_list,comm=MPI.COMM_WORLD)
-V.assemble()
-V.view()
+my_tree = Tree().load_from_config(config)
+config.logger.log(my_tree)

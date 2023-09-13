@@ -1,6 +1,5 @@
 from classes.GeometryClasses import Node, Segment, Junction, Tree, TissueHandler
 from classes.ConfigClass import Config
-from classes.MatrixHandlerClasses import MatrixHandler1D, MatrixSolver1D, MatrixHandler3D, MatrixSolver3D, Iterator1D3D
 from classes.GetFEMClasses import GetFEMHandler1D, GetFEMHandler3D
 import gmsh
 from mpi4py import MPI

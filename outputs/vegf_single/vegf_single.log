@@ -1,0 +1,42 @@
+WARNING:matplotlib:Matplotlib created a temporary cache directory at /tmp/matplotlib-9dbep4f3 because the default path (/tmp/matplotlib) is not a writable directory; it is highly recommended to set the MPLCONFIGDIR environment variable to a writable directory, in particular to speed up the import of Matplotlib and to better support multiprocessing.
+INFO:log:###############################################################
+INFO:log:Beginning Picard for Haemodynamics and Haematocrit:
+INFO:log:  Maximum Iterations = 100
+INFO:log:  Haemodynamic Tolerance = 1e-06
+INFO:log:  Haemodynamic Relaxation = 0.65
+INFO:log:  Haematocrit Tolerance = 1e-06
+INFO:log:  Haematocrit Tolerance = 0.65
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 1:
+INFO:log:  norm_diff_utx = 10000
+INFO:log:  norm_diff_ptx = 10000
+INFO:log:  norm_diff_uvx = 10000
+INFO:log:  norm_diff_pvx = 10000
+INFO:log:  Norm of Haemodynamic Update = 40000
+INFO:log:  Convergence Rate Haemodynamic = inf
+INFO:log:  Norm of Haematocrit Update = 10000
+INFO:log:  Convergence Rate Haematocrit = inf
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 2:
+INFO:log:  norm_diff_utx = 0.2336972921916936
+INFO:log:  norm_diff_ptx = 0.29306169817973926
+INFO:log:  norm_diff_uvx = 0.6998927907544767
+INFO:log:  norm_diff_pvx = 0.35000147535281934
+INFO:log:  Norm of Haemodynamic Update = 1.576653256478729
+INFO:log:  Convergence Rate Haemodynamic = 3.9416331411968225e-05
+INFO:log:  Norm of Haematocrit Update = 5.520036078527488e-06
+INFO:log:  Convergence Rate Haematocrit = 5.520036078527488e-10
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 3:
+INFO:log:  norm_diff_utx = 0.1208620491036388
+INFO:log:  norm_diff_ptx = 0.11879077409270468
+INFO:log:  norm_diff_uvx = 0.18146546273786018
+INFO:log:  norm_diff_pvx = 0.09074083758459822
+INFO:log:  Norm of Haemodynamic Update = 0.5118591235188019
+INFO:log:  Convergence Rate Haemodynamic = 0.32464913982544236
+INFO:log:  Norm of Haematocrit Update = 1.2017771538545526e-06
+INFO:log:  Convergence Rate Haematocrit = 0.2177118295529575
+INFO:log:###############################################################
