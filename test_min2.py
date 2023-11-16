@@ -28,12 +28,14 @@ mesh_cells = config.config_access["3D_CONDITIONS"]["num_cells"]
 tissue_handler = TissueHandler()
 tissue_handler.add_tissue([0,5e-4],[0,5e-4],[0,5e-4],[mesh_cells,mesh_cells,mesh_cells])
 
-cell_size = 5e-5
-#my_tree.apply_maximum_segment_length(cell_size)
+# cell_size = 8e-5
+# my_tree.apply_maximum_segment_length(cell_size)
 
 # initialize getfem handlers
 getfem_handler_1D = GetFEMHandler1D.load_config(config)
 getfem_handler_3D = GetFEMHandler3D.load_config(config)
+
+# getfem_handler_1D.num_cells = 2
 
 # run solver handlers
 mat_handler = MatrixHandler(my_tree,tissue_handler.current_tissue(),getfem_handler_1D,getfem_handler_3D,mesh_path,config.logger,new_mesh)
@@ -43,12 +45,12 @@ mat_handler.set_save_details(output_path, test_name)
 # print(mat_handler.solution_haemodynamic)
 # print("hx" in mat_handler.solution_haematocrit.keys())
 solver = MatrixSolver(config.logger,mat_handler)
-solver.iterative_solve_fluid(tolerance=1e-6, alpha=0.65, beta=0.65)
-norms, convergence_rates = solver.iterative_solve_oxygen(max_iterations=100,alpha=0.65,save=False)
+solver.iterative_solve_fluid(tolerance=1e-6, tolerance_h=1e-8, alpha=0.8, beta=0.6, max_iterations=500)
+norms, convergence_rates = solver.iterative_solve_oxygen(tolerance=1e-8, max_iterations=10000,alpha=0.50,save=False)
 
 mat_handler.save_to_vtk()
 # mat_handler.visualize_haematocrit()
-solver.solve_vegf()
+solver.iterative_solve_vegf(alpha=1)
 mat_handler.save_to_vtk(vegf=True)
 
 values_np = np.array(norms)
@@ -61,6 +63,9 @@ relative_save_path = "outputs/"+config_file  # Change this to your desired relat
 full_save_path = os.path.join(current_dir, relative_save_path)
 file_name = 'norms_'+test_name+'.png'
 save_path = os.path.join(full_save_path, file_name)
+
+mat_handler.save_to_json(True,True,True,True)
+
 # Create a new figure
 plt.figure()
 

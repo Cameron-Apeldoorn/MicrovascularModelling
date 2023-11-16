@@ -1,0 +1,35 @@
+WARNING:matplotlib:Matplotlib created a temporary cache directory at /tmp/matplotlib-cjx7n8hv because the default path (/tmp/matplotlib) is not a writable directory; it is highly recommended to set the MPLCONFIGDIR environment variable to a writable directory, in particular to speed up the import of Matplotlib and to better support multiprocessing.
+INFO:log:###############################################################
+INFO:log:Beginning Picard for Haemodynamics and Haematocrit:
+INFO:log:  Maximum Iterations = 500
+INFO:log:  Haemodynamic Tolerance = 1e-06
+INFO:log:  Haemodynamic Relaxation = 0.8
+INFO:log:  Haematocrit Tolerance = 1e-08
+INFO:log:  Haematocrit Relaxation = 0.6
+INFO:log:###############################################################
+INFO:log:P_SOLUTION
+INFO:log:[3413. 3413. 3412. ... 3040. 3040. 3040.]
+INFO:log:###############################################################
+INFO:log:Iteration 1:
+INFO:log:  norm_diff_utx = 10000
+INFO:log:  norm_diff_ptx = 10000
+INFO:log:  norm_diff_uvx = 10000
+INFO:log:  norm_diff_pvx = 10000
+INFO:log:  Norm of Haemodynamic Update = 40000
+INFO:log:  Convergence Rate Haemodynamic = inf
+INFO:log:  Norm of Haematocrit Update = 10000
+INFO:log:  Convergence Rate Haematocrit = inf
+INFO:log:###############################################################
+INFO:log:P_SOLUTION
+INFO:log:[4096. 4095. 4095. ... 3648. 3648. 3648.]
+INFO:log:###############################################################
+INFO:log:Iteration 2:
+INFO:log:  norm_diff_utx = 0.1240389678771721
+INFO:log:  norm_diff_ptx = 0.8007432572712065
+INFO:log:  norm_diff_uvx = 29.42808994757098
+INFO:log:  norm_diff_pvx = 0.20002261481979833
+INFO:log:  Norm of Haemodynamic Update = 30.552894787539156
+INFO:log:  Convergence Rate Haemodynamic = 0.0007638223696884789
+INFO:log:  Norm of Haematocrit Update = 1.7288458363812897
+INFO:log:  Convergence Rate Haematocrit = 0.00017288458363812898
+INFO:log:###############################################################

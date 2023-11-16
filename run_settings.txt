@@ -1,9 +1,12 @@
 max_instances=92
 program_name="test_min2.py"
 sub_config_files=(
-  "vegf_111"
-  "vegf_curve"
   "vegf_single"
   "vegf_bifurcation"
-  "vegf_anstomosis"
+  "vegf_anastomosis"
+  "vegf_double_y"
+  "vegf_curve"
+  "vegf_complex_rand"
+  "super_complex"
+  "direction_test"
 )

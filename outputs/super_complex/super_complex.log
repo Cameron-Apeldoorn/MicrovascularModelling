@@ -1,0 +1,23 @@
+WARNING:matplotlib:Matplotlib created a temporary cache directory at /tmp/matplotlib-0r8ldtcv because the default path (/tmp/matplotlib) is not a writable directory; it is highly recommended to set the MPLCONFIGDIR environment variable to a writable directory, in particular to speed up the import of Matplotlib and to better support multiprocessing.
+INFO:log:###############################################################
+INFO:log:Beginning Picard for Haemodynamics and Haematocrit:
+INFO:log:  Maximum Iterations = 500
+INFO:log:  Haemodynamic Tolerance = 1e-06
+INFO:log:  Haemodynamic Relaxation = 0.8
+INFO:log:  Haematocrit Tolerance = 1e-08
+INFO:log:  Haematocrit Relaxation = 0.6
+INFO:log:###############################################################
+Traceback (most recent call last):
+  File "/hpc/cape764/Git-for-project/MicrovascularModelling/test_min2.py", line 48, in <module>
+    solver.iterative_solve_fluid(tolerance=1e-6, tolerance_h=1e-8, alpha=0.8, beta=0.6, max_iterations=500)
+  File "/hpc/cape764/Git-for-project/MicrovascularModelling/classes/MatrixHandlerClasses.py", line 1361, in iterative_solve_fluid
+    norm_diff_utx, norm_diff_ptx, norm_diff_uvx, norm_diff_pvx = self.solve_haemodynamic(alpha)
+  File "/hpc/cape764/Git-for-project/MicrovascularModelling/classes/MatrixHandlerClasses.py", line 1142, in solve_haemodynamic
+    self._mat_handler.build()
+  File "/hpc/cape764/Git-for-project/MicrovascularModelling/classes/MatrixHandlerClasses.py", line 151, in build
+    Av, bv, self.pvfem, self.uvfem_dict, self.mesh1D, x = self.getfem_handler_1D.build_monolithic_vessel(\
+  File "/hpc/cape764/Git-for-project/MicrovascularModelling/classes/GetFEMClasses.py", line 325, in build_monolithic_vessel
+    self.inlet, self.outlet, self.junc = self._mark_junctions_in_mesh(mesh1D,tree,self.node_point_ref)
+  File "/hpc/cape764/Git-for-project/MicrovascularModelling/classes/GetFEMClasses.py", line 506, in _mark_junctions_in_mesh
+    junction_pids[p0]["branches"].append(-branch_region)
+KeyError: 54

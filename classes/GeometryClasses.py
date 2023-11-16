@@ -3,6 +3,8 @@ import numpy as np
 import pyvista as pv
 from scipy.spatial import distance
 from operator import length_hint
+from typing import List, Dict, Tuple, Union
+from classes.ConfigClass import Config
 
 
 class Node:
@@ -79,12 +81,12 @@ class Node:
     __NODE_COUNT = 0
     __INLET_COUNT = 0
     __OUTLET_COUNT = 0
-    __X_LIM = [0, 2]
-    __Y_LIM = [0, 2]
-    __Z_LIM = [0, 2]
+    __X_LIM = [0, 100]
+    __Y_LIM = [0, 100]
+    __Z_LIM = [0, 100]
 
 
-    def __init__(self, node_id, spatial_location, _node_type, junction_id = None):
+    def __init__(self, node_id:int, spatial_location:List[float], _node_type:int, junction_id:int=None):
         if node_id == None:
             self.node_id = self.__NODE_COUNT
         else:
@@ -134,7 +136,7 @@ class Node:
         elif self._node_type == 1:
             return "Outlet"
         elif self._node_type == 2:
-            return "Junction"
+            return "Internal"
         else:
             raise ValueError("The node_type is not correctly set, valid values are: 0, 1, 2")
 
@@ -221,7 +223,7 @@ class Segment:
     __RADIUS_RANGE = [4e-6, 20e-4]
 
 
-    def __init__(self, segment_id, radius, node_1_id, node_2_id):
+    def __init__(self, segment_id:int, radius:float, node_1_id:int, node_2_id:int):
         if segment_id == None:
             self.segment_id = self.__SEGMENT_COUNT
         else:
@@ -242,7 +244,7 @@ class Segment:
         self.node_2_id = node_2_id
 
     @classmethod
-    def increment_count(cls, amount=1):
+    def increment_count(cls, amount:int=1):
         cls.__SEGMENT_COUNT += amount
 
     @classmethod
@@ -250,7 +252,7 @@ class Segment:
         cls.__SEGMENT_COUNT = 0
 
     @classmethod
-    def set_default_radius(cls, default_radius):
+    def set_default_radius(cls, default_radius:int):
         cls.__DEFAULT_RADIUS = default_radius
 
     @property
@@ -258,7 +260,7 @@ class Segment:
         return self._radius
 
     @radius.setter
-    def radius(self, radius):
+    def radius(self, radius:float):
         if radius < Segment.__RADIUS_RANGE[0]:
             raise ValueError("The provided radius was too small.")
         elif radius > Segment.__RADIUS_RANGE[1]:
@@ -333,7 +335,7 @@ class Junction:
 
     __JUNCTION_COUNT = 0
 
-    def __init__(self, junction_id, node_id, segment_1_id, segment_2_id, segment_3_id = None):
+    def __init__(self, junction_id:int, node_id:int, segment_1_id:int, segment_2_id:int, segment_3_id:int = None):
         if junction_id == None:
             self.junction_id = self.__JUNCTION_COUNT
         else:
@@ -352,17 +354,22 @@ class Junction:
     def reset_count(cls):
         cls.__JUNCTION_COUNT = 0
 
-    def is_connection(self):
+    def is_connection(self)-> bool:
         if self.segment_3_id == None:
             return True
         else:
             return False
 
-    def is_bifurcation(self):
+    def is_bifurcation(self) -> bool:
         if self.segment_3_id != None:
             return True
         else:
             return False
+
+    def segments_in_junction(self):
+        if self.segment_3_id == None:
+            return 2
+        return 3
 
     def __str__(self):
         return f"""
@@ -372,6 +379,280 @@ class Junction:
           Segment 1 ID: {self.segment_1_id}
           Segment 2 ID: {self.segment_2_id}
           Segment 3 ID: {self.segment_3_id}
+      """  
+class Tissue():
+    """
+    A class used to handle the information needed to define the tissue space.
+
+    ----------
+    Class Attributes
+    ----------
+    __X_LIM : [int, int]
+        Min and Max X coordinate values for the tissue
+
+    __Y_LIM : [int, int]
+        Min and Max X coordinate values for the tissue
+
+    __Z_LIM : [int, int]
+        Min and Max X coordinate values for the tissue
+
+    __TISSUE_COUNT : int
+        An integer stating the total number of tissues generated in the system
+    ----------
+    Instance Attributes
+    ----------
+    tissue_id: int
+        A unique id number representing the tissue
+
+    x_values: [int, int]
+        The x coordinates defining the opposite sides of the tissue block
+
+    y_values: [int, int]
+        The y coordinates defining the opposite sides of the tissue block
+
+    z_values: [int, int]
+        The z coordinates defining the opposite sides of the tissue block
+
+    num_cells: [int, int, int]
+        A list of integers specifiying the number of cells in the tissue mesh in each of the cardinal directions
+
+    cell_type: int
+        An int specifying the type of cells making up the mesh of the tissue, 0 = Tetrahedron
+
+
+    ----------
+    Class Methods
+    ----------      
+    increment_count(amount=0)
+        Adds or subtracts from the __TISSUE_COUNT Attribute
+
+    reset_count()
+        Resets the __TISSUE_COUNT Attribute
+
+    set_limits([x_min,x_max], [y_min,y_max], [z_min,z_max])
+        Sets the values of the limits on valid spatial location coordinates
+
+    ----------
+    Instance Methods
+    ----------  
+    bottom_corner():
+        Returns the XYZ coordinates of the bottom corner of the tissue
+
+    top_corner():
+        Returns the XYZ coordinates of the top corner of the tissue
+
+    define_box([x_min,x_max], [y_min,y_max], [z_min,z_max])
+        Sets the values of the limits on valid spatial location coordinates
+
+    define_cells([x_cells,y_cells,z_cells], cell_type)
+        Sets the cell characterstics of the tissue mesh 
+    
+    """
+
+    __X_LIM = [0, 100]
+    __Y_LIM = [0, 100]
+    __Z_LIM = [0, 100]
+
+
+    def __init__(self, x_values:List[float], y_values:List[float], z_values:List[int], num_cells:int, cell_type=0, tissue_id:int = None):
+        if tissue_id == None:
+            self.tissue_id = self.__TISSUE_COUNT
+        else:
+            self.tissue_id = tissue_id
+        
+        self.define_box(x_values, y_values, z_values)
+        self.num_cells = num_cells
+
+        self._cell_type = cell_type
+
+    @classmethod
+    def increment_count(cls, amount=1):
+        cls.__TISSUE_COUNT += amount
+
+    @classmethod
+    def reset_count(cls):
+        cls.__TISSUE_COUNT = 0
+
+    @classmethod
+    def set_limits(cls, xlim:float, ylim:float, zlim:float):
+        cls.__X_LIM = xlim
+        cls.__Y_LIM = ylim
+        cls.__Z_LIM = zlim
+    
+    def define_box(self, x_values:List[float], y_values:List[float], z_values:List[float]):
+        if x_values[0] < Tissue.__X_LIM[0] or x_values[0] > Tissue.__X_LIM[1] and x_values[1] < Tissue.__X_LIM[0] or x_values[1] > Tissue.__X_LIM[1]:
+            raise ValueError("The x coordinate of the tissue is not within the spatial limits")
+        elif y_values[0] < Tissue.__Y_LIM[0] or y_values[0] > Tissue.__Y_LIM[1] and y_values[1] < Tissue.__Y_LIM[0] or y_values[1] > Tissue.__Y_LIM[1]:
+            raise ValueError("The y coordinate of the tissue is not within the spatial limits")
+        elif z_values[0] < Tissue.__Z_LIM[0] or z_values[0] > Tissue.__Z_LIM[1] and z_values[1] < Tissue.__Z_LIM[0] or z_values[1] > Tissue.__Z_LIM[1]:
+            raise ValueError("The z coordinate of the tissue is not within the spatial limits")
+        else:
+            self.x_values = x_values
+            self.y_values = y_values
+            self.z_values = z_values
+
+    @property
+    def cell_type(self):
+        if self._cell_type == 0:
+            return "Tetrahedron"
+        else:
+            raise ValueError("The node_type is not correctly set, valid values are currently: 0")
+
+    def define_cells(self, num_cells:int, cell_type = 0):
+        self.num_cells = num_cells
+        self._cell_type = cell_type
+
+    def bottom_corner(self) -> List[float]:
+        return [self.x_values[0],self.y_values[0],self.z_values[0]]
+
+    def top_corner(self) -> List[float]:
+        return [self.x_values[1],self.y_values[1],self.z_values[1]]
+
+    def __str__(self):
+        return f"""
+        Tissue Information:
+          Tissue ID: {self.tissue_id}
+          Bottom coordinate: {self.bottom_corner()}
+          Top coordinate: {self.top_corner()}
+          Mesh elements: {self.num_cells}
+          Cell Type: {self.cell_type()}
+      """  
+
+class TissueHandler(Tissue):
+    """
+    A class used to handle the information needed to define the tissue space.
+
+    ----------
+    Class Attributes
+    ----------
+
+    ----------
+    Instance Attributes
+    ----------
+    tissue_dict: Dictionary of Tissue instances
+        A dictionary containing Tissue class instances
+
+    tissue_age: int
+        An integer recording the number of generations the Tissue has gone through
+
+    ----------
+    Class Methods
+    ----------      
+    load_file(filepath)
+        Returns class instance from file
+
+    ----------
+    Instance Methods
+    ----------  
+    save_file(filepath)
+        Saves class instance to file
+
+    add_tissue(x_values, y_values, z_values, num_cells, cell_type, tissue_id = None)
+        Adds a new Tissue instance to the handler
+
+    grow_older()
+        Increment the tissue age
+
+    volume(tissue_id, verbose = False)
+        Returns the volume of a tissue instance
+
+    count_tissue()
+        Returns the length of the tissue dictionary
+
+    current_tissue()
+        Returns the tissue which is currently most recent
+    
+    """
+
+    def __init__(self, tissues:Dict[int,Tissue]=None, age:int=None):
+        Tissue.reset_count()
+        self.tissue_dict = {}
+        if tissues != None:
+            for key, object in tissues.items():
+                self.tissue_dict.update({int(key): Tissue(object["x_values"],object["y_values"],object["z_values"],object["_num_cells"],object["_num_cells"],object["tissue_id"])})
+
+        if age != None:
+            self._tisue_age = age
+        else:
+            self._tisue_age = 0
+
+        Tissue.increment_count(self.count_tissues())
+
+    @staticmethod
+    def to_jsons(dict):
+        json_string = ''
+        for key, object in dict.items():
+            json_string += json.dumps({key:object.__dict__}) 
+            json_string += ";\;"
+        return json_string
+
+    @classmethod
+    def load_file(cls, tissue_path:str, age:int):
+        with open(tissue_path, "r") as f:
+            data = json.load(f)
+            tissues = {}
+            for partial in data.split(";\;")[:-1]:
+                tissues.update(json.loads(partial))
+        
+            return cls(tissues, age)
+
+    def save_file(self, tissue_path:str):
+        with open(tissue_path, "w") as f:
+            save_string = self.to_jsons(self.node_dict)
+            json.dump(save_string, f)
+        
+
+    def add_tissue(self, x_values:List[int], y_values:List[int], z_values:List[int], num_cells:int, cell_type=0, tissue_id:int = None):
+        temp_tissue = Tissue(x_values, y_values, z_values, num_cells, cell_type, tissue_id)
+        self.tissue_dict.update({temp_tissue.tissue_id: temp_tissue})
+        Tissue.increment_count()
+
+        return temp_tissue.tissue_id
+
+    def volume(self, tissue_id:int, verbose=False, units="um3") -> float:
+        if tissue_id in self.tissue_dict:
+            bottom_corner = self.tissue_dict[tissue_id].bottom_corner()
+            top_corner = self.tissue_dict[tissue_id].top_corner()
+
+            volume = (top_corner[0]-bottom_corner[0])*(top_corner[1]-bottom_corner[1])*(top_corner[2]-bottom_corner[2])
+        else:
+            raise ValueError("The provided tissue_id does not correspond to an existing tissue")
+        
+        if units == "um3":
+            volume *= 1e18
+        elif units == "m3":
+            volume = volume
+        else: 
+            raise ValueError("The provided units string is not valid, use 'um3' or 'm3'")
+
+        if verbose:
+            print("The Volume of the tissue is: ", volume, units)
+        
+        return volume
+
+    @property
+    def tissue_age(self) -> int:
+        return self._tissue_age
+        
+    @tissue_age.setter
+    def tissue_age(self, new_age:int):
+        if new_age < 0:
+            raise ValueError("The age of the tissue must be >= 0")
+        else:
+            self._tissue_age = new_age
+
+    def count_tissues(self):
+        return int(length_hint(self.tissue_dict))
+
+    def current_tissue(self) -> Tissue:
+        return self.tissue_dict[self.count_tissues()-1]
+
+
+    def __str__(self):
+        return f"""
+        Tissue Handler Information:
+          Number of Tissues: {self.count_tissues()}
+          Tissue Handler Age: {self.tissue_age}
       """  
 
 class Tree(Node,Segment,Junction):
@@ -458,7 +739,7 @@ class Tree(Node,Segment,Junction):
         Breaks every segment such that no segment has length > cell_size
     """
 
-    def __init__(self, nodes=None, segments=None, junctions=None, age=None):
+    def __init__(self, nodes:Dict[int,Node]=None, segments:Dict[int,Segment]=None, junctions:Dict[int,Junction]=None, age:int=None):
         Node.reset_count()
         Segment.reset_count()
         Junction.reset_count()
@@ -488,7 +769,7 @@ class Tree(Node,Segment,Junction):
         Junction.increment_count(self.count_junctions())
 
     @staticmethod
-    def to_jsons(dict):
+    def to_jsons(dict:Dict):
         json_string = ''
         for key, object in dict.items():
             json_string += json.dumps({key:object.__dict__}) 
@@ -518,7 +799,7 @@ class Tree(Node,Segment,Junction):
     #         return cls(nodes, segments, junctions, age)
     
     @classmethod
-    def load_from_config(cls, config):
+    def load_from_config(cls, config:Config):
         node_path = config.return_filepath("node")
         segment_path = config.return_filepath("segment")
         junction_path = config.return_filepath("junction")
@@ -555,7 +836,7 @@ class Tree(Node,Segment,Junction):
     #         save_string = self.to_jsons(self.junction_dict)
     #         json.dump(save_string, f)
 
-    def save_from_config(self, config):
+    def save_from_config(self, config:Config):
         node_path = config.return_filepath("node")
         segment_path = config.return_filepath("segment")
         junction_path = config.return_filepath("junction")
@@ -571,7 +852,7 @@ class Tree(Node,Segment,Junction):
             json.dump(save_string, f)
         
 
-    def add_node(self, spatial_location, node_id = None):
+    def add_node(self, spatial_location:List[float], node_id:int = None):
         temp_node = Node(node_id, spatial_location, 2, None)
         self.node_dict.update({temp_node.node_id: temp_node})
         Node.increment_count()
@@ -579,7 +860,7 @@ class Tree(Node,Segment,Junction):
         return temp_node.node_id
         
     
-    def add_inlet(self, spatial_location, node_id = None):
+    def add_inlet(self, spatial_location:List[float], node_id:int = None):
         temp_node = Node(node_id, spatial_location, 0, None)
         self.node_dict.update({temp_node.node_id: temp_node})
         Node.increment_count()
@@ -587,7 +868,7 @@ class Tree(Node,Segment,Junction):
 
         return temp_node.node_id
 
-    def add_outlet(self, spatial_location, node_id = None):
+    def add_outlet(self, spatial_location:List[float], node_id:int = None):
         temp_node = Node(node_id, spatial_location, 1, None)
         self.node_dict.update({temp_node.node_id: temp_node})
         Node.increment_count()
@@ -595,7 +876,7 @@ class Tree(Node,Segment,Junction):
 
         return temp_node.node_id
 
-    def add_segment(self, node_1_id, node_2_id, segment_id = None, radius = None):
+    def add_segment(self, node_1_id:int, node_2_id:int, segment_id:int = None, radius:float = None):
         # NEED TO CHECK IF THE NODES THAT ARE BEING ADDED EXIST
         if not (node_1_id in self.node_dict and node_2_id in self.node_dict):
             raise ValueError("Neither provided node id corresponded to an existing node")
@@ -611,7 +892,7 @@ class Tree(Node,Segment,Junction):
 
         return temp_segment.segment_id
 
-    def add_junction(self, node_id, segment_1_id, segment_2_id, segment_3_id = None, junction_id = None):
+    def add_junction(self, node_id:int, segment_1_id:int, segment_2_id:int, segment_3_id:int = None, junction_id:int = None):
         # NEED TO CHECK IF THE NODES AND SEGMENTS THAT ARE BEING ADDED EXIST
         if not node_id in self.node_dict:
             raise ValueError("The provided node_id does not correspond to an existing node")
@@ -656,18 +937,18 @@ class Tree(Node,Segment,Junction):
         return self._tree_age
         
     @tree_age.setter
-    def tree_age(self, new_age):
+    def tree_age(self, new_age:int):
         if new_age < 0:
             raise ValueError("The age of the tree must be >= 0")
         else:
             self._tree_age = new_age
 
-    def grow_older(self, amount = 1, verbose = False):
+    def grow_older(self, amount = 1, verbose=False):
         self.tree_age += amount
         if verbose:
             print("The tree has grown to be", self.tree_age, "generations old")
 
-    def length(self, segment_id, verbose=False):
+    def length(self, segment_id:int, verbose=False) -> float:
         
         if segment_id in self.segment_dict:
             node_1_id = self.segment_dict[segment_id].node_1_id
@@ -696,7 +977,19 @@ class Tree(Node,Segment,Junction):
         
         return length
 
-    def volume(self, segment_id, verbose = False):
+
+    def area(self, segment_id:int, verbose=False) -> float:
+        if segment_id in self.segment_dict:
+            area = self.segment_dict[segment_id].area()
+        else:
+            raise ValueError("The provided segment_id does not correspond to an existing segment")
+        
+        if verbose:
+            print("The Area of the segment is: ", area)
+
+        return area
+
+    def volume(self, segment_id:int, verbose=False) -> Tuple[float,float,float]:
         if segment_id in self.segment_dict:
             area = self.segment_dict[segment_id].area()
         else:
@@ -710,13 +1003,23 @@ class Tree(Node,Segment,Junction):
         
         return volume, length, area
 
-    def break_segment(self, segment_id, new_node_location):
+    def break_segment(self, segment_id:int, new_node_location:List[float]) -> int:
         if segment_id in self.segment_dict:
-            new_node_id = self.add_node(new_node_location)
+            node_1_id = self.segment_dict[segment_id].node_1_id
             node_2_id = self.segment_dict[segment_id].node_2_id
-            self.segment_dict[segment_id].node_2_id = new_node_id
+
+            node_1_loc = self.node_dict[node_1_id].location()
+            node_2_loc = self.node_dict[node_2_id].location()
+
+            if np.array_equal(new_node_location, node_1_loc):
+                return node_1_id
+            if np.array_equal(new_node_location, node_2_loc):
+                return node_2_id
         else:
             raise ValueError("Segment ID is not valid")
+
+        new_node_id = self.add_node(new_node_location)
+        self.segment_dict[segment_id].node_2_id = new_node_id
 
         self.add_segment(new_node_id,node_2_id, radius=self.segment_dict[segment_id].radius)
         new_segment_id = next(reversed(self.segment_dict.keys()))
@@ -733,7 +1036,7 @@ class Tree(Node,Segment,Junction):
 
         return new_node_id
 
-    def subdivide_segment(self, segment_id, new_num_segments):
+    def subdivide_segment(self, segment_id:int, new_num_segments:int):
 
         if segment_id in self.segment_dict:
             node_first_id = self.segment_dict[segment_id].node_1_id
@@ -776,17 +1079,69 @@ class Tree(Node,Segment,Junction):
             if self.junction_dict[self.node_dict[node_last_id].junction_id].segment_3_id == segment_id:
                 self.junction_dict[self.node_dict[node_last_id].junction_id].segment_3_id = segment_id_list[-1]
 
-    def count_nodes(self):
+    def check_node_in_junction(self,node_id:int) -> bool:
+        for keys in self.junction_dict.keys():
+            if self.junction_dict[keys].node_id == node_id:
+                return self.junction_dict[keys].is_bifurcation()
+        return False
+
+    def check_node_internal(self,node_id:int) -> bool:
+        return self.node_dict[node_id].node_type() == "Internal"
+
+    def check_node_segment_ids(self,node_id:int) -> Tuple[List,List]:
+        segment_ids = []
+        node_side = []
+        for keys in self.segment_dict.keys():
+            if self.segment_dict[keys].node_1_id == node_id:
+                segment_ids.append(keys)
+                node_side.append(1)
+            if self.segment_dict[keys].node_2_id == node_id:
+                segment_ids.append(keys)
+                node_side.append(2)
+        return segment_ids, node_side
+
+
+    def count_nodes(self) -> int:
         return int(length_hint(self.node_dict))
     
-    def count_segments(self):
+    def count_segments(self) -> int:
         return int(length_hint(self.segment_dict))
     
-    def count_junctions(self):
+    def count_junctions(self) -> int:
         return int(length_hint(self.junction_dict))
 
-    def specify_radius(self, segment_id, radius):
+    def specify_radius(self, segment_id:int, radius:float):
         self.segment_dict[segment_id].radius = radius
+
+    def populate_junctions(self):
+        for keys in self.node_dict.keys():
+            node_id = self.node_dict[keys].node_id
+            found = False
+            if self.check_node_internal(node_id):
+                for keys in self.junction_dict.keys():
+                    if self.junction_dict[keys].node_id == node_id:
+                        found = True
+                        break
+                if found:
+                    segments_on_node,_ = self.check_node_segment_ids(node_id)
+                    if len(segments_on_node) > self.junction_dict[keys].segments_in_junction():
+                        self.junction_dict[keys].segment_1_id = segments_on_node[0]
+                        self.junction_dict[keys].segment_2_id = segments_on_node[1]
+                        self.junction_dict[keys].segment_3_id = segments_on_node[2]
+                else:
+                    segments_on_node,_ = self.check_node_segment_ids(node_id)
+                    if len(segments_on_node) == 2:
+                        self.add_junction(node_id,segments_on_node[0],segments_on_node[1])
+                    elif len(segments_on_node) == 3:
+                        self.add_junction(node_id,segments_on_node[0],segments_on_node[1],segments_on_node[2])
+                    else:
+                        raise ValueError("Unusual number of segments conencting to internal node found")
+
+                        
+
+
+                
+
 
     def __str__(self):
         return f"""
@@ -825,7 +1180,7 @@ class Tree(Node,Segment,Junction):
 
         
 
-    def get_tangent_versor(self, segment_id):
+    def get_tangent_versor(self, segment_id:int) -> Tuple[float,float,float]:
         node_1_pos, node_2_pos = self.get_segment_node_locations(segment_id)
 
         lx = node_2_pos[0]-node_1_pos[0]
@@ -840,7 +1195,7 @@ class Tree(Node,Segment,Junction):
 
         return x,y,z
 
-    def get_segment_node_locations(self, segment_id):
+    def get_segment_node_locations(self, segment_id:int) -> Tuple[List,List]:
         if not segment_id in self.segment_dict:
             raise ValueError("Segment ID is not valid")
 
@@ -852,7 +1207,13 @@ class Tree(Node,Segment,Junction):
 
         return node_1_pos, node_2_pos
 
-    def push_nodes(self, tissue):
+    def get_midpoint(self, segment_id:int) -> List:
+        pos1, pos2 = self.get_segment_node_locations(segment_id)
+        mid_pos = [(x + y) / 2 for x, y in zip(pos1, pos2)]
+
+        return mid_pos
+
+    def push_nodes(self, tissue:Tissue):
         x0,y0,z0 = tissue.bottom_corner()
         x1,y1,z1 = tissue.top_corner()
         for keys in self.node_dict.keys():
@@ -872,14 +1233,14 @@ class Tree(Node,Segment,Junction):
             elif z >= z1:
                 self.node_dict[keys].spatial_location[2] = z1 - 1e-7
 
-    def apply_maximum_segment_length(self, cell_size, noisy=False):
+    def apply_maximum_segment_length(self, cell_size:int, verbose=False):
         # Create a copy of the dictionary keys before iterating
         key_list = list(self.segment_dict.keys())
 
         for keys in key_list:
             current_length = self.length(keys,True)
             subdivisions = int(current_length // cell_size)
-            if noisy:
+            if verbose:
                 print(f"Segment {keys}, has length: {current_length}")
                 print(f"this results in {subdivisions} subdivisions given cell size: {cell_size}")
             if subdivisions > 0:
@@ -891,35 +1252,81 @@ class Tree(Node,Segment,Junction):
                 #     self.break_segment(keys,pos)
 
     @staticmethod
-    def _distance_point_to_line(point, line_start, line_end):
+    def _distance_point_to_line(query_point: List[float], line_start: List[float], line_end: List[float]) -> Tuple[float, np.ndarray]:
+        # Convert input lists to NumPy arrays for vectorized operations
+        query_point = np.array(query_point)
+        line_start = np.array(line_start)
+        line_end = np.array(line_end)
+        
+        # Calculate the vector along the line segment
         line_vec = line_end - line_start
-        point_vec = point - line_start
+
+        # Calculate the vector from line_start to the query_point
+        point_vec = query_point - line_start
+
+        # Calculate the length of the line segment
         line_len = np.linalg.norm(line_vec)
+
+        # Calculate the unit vector along the line
         line_unitvec = line_vec / line_len
+
+        # Calculate the projection of point_vec onto the line
         proj = np.dot(point_vec, line_unitvec)
         
         if proj <= 0:
-            return np.linalg.norm(point - line_start)
-        if proj >= line_len:
-            return np.linalg.norm(point - line_end)
+            # Closest point is at the start of the line segment
+            closest_point = line_start
+            distance = np.linalg.norm(query_point - line_start)
+        elif proj >= line_len:
+            # Closest point is at the end of the line segment
+            closest_point = line_end
+            distance = np.linalg.norm(query_point - line_end)
+        else:
+            # Closest point is somewhere on the line segment
+            closest_point = line_start + proj * line_unitvec
+            distance = np.linalg.norm(query_point - closest_point)
 
-        closest_point = line_start + proj * line_unitvec
-        return np.linalg.norm(point - closest_point)
+        return distance, closest_point
 
-    def in_search_radius(self, l1, l2, query_point, segment_id):
+    def in_search_radius(self, l1:float, l2:float, query_point:List[float], segment_id:int) -> Tuple[Union[None,List[float]],float]:
         p1, p2 = self.get_segment_node_locations(segment_id)
-        distance_to_line = self._distance_point_to_line(query_point, p1, p2)
-
-        if distance_to_line < closest_distance:
-            closest_distance = distance_to_line
-            closest_point = p1
+        closest_distance, closest_point = self._distance_point_to_line(query_point, p1, p2)
 
         # Check if the closest distance is greater than l (outside the delineated space)
         if closest_distance > l1+l2:
-            return -1, 0
+            return None, 0
         else:
             return closest_point, closest_distance
             
+    def attach_sprout(self, sprout:"Sprout") -> int:
+        # get information associated with the base of the sprout
+        node_1_id = sprout.base_node_id
+        base_segments = []
+        for seg_id in self.segment_dict.keys():
+            seg_node_1_id = self.segment_dict[seg_id].node_1_id
+            seg_node_2_id = self.segment_dict[seg_id].node_2_id
+            if node_1_id == seg_node_1_id or seg_node_2_id:
+                base_segments.append(seg_id)
+
+        # turn the sprout into segments
+        first = True
+        for keys in sprout.shadow_node_dict.keys():
+            if keys != 0:
+                node_2_id = self.add_node(sprout.shadow_node_dict[keys])
+                seg_id = self.add_segment(node_1_id,node_2_id)
+                # add the junction associated with the base of the sprout
+                if first:
+                    self.add_junction(node_1_id,base_segments[0],base_segments[1],seg_id)
+                    first = False
+                node_1_id = node_2_id
+
+        # return the id of the node associated with the tip of the sprout for anastomosis purposes.
+        if first:
+            return node_1_id
+        else:
+            tip_node_id = node_2_id
+            return tip_node_id
+
            
 class Sprout():
     """
@@ -975,14 +1382,16 @@ class Sprout():
 
     __SPROUT_COUNT = 0
 
-    def __init__(self, sprout_id, xyz, segment_id, tree):
+    def __init__(self, sprout_id:int, xyz:List[float], segment_id:int, tree:Tree, base_node_id:int):
         if sprout_id == None:
             self.sprout_id = self.__SPROUT_COUNT
+            self.increment_count()
         else:
             self.sprout_id = sprout_id
 
-        shadow_node_dict = {}
-        shadow_node_dict.update({0:xyz})
+        self.shadow_node_dict = {}
+        self.shadow_node_dict.update({0:xyz})
+        self.base_node_id = base_node_id
         self.starting_node = 0
         self.tip_node = 0
 
@@ -996,15 +1405,17 @@ class Sprout():
     def reset_count(cls):
         cls.__SPROUT_COUNT = 0
 
-    def add_step(self,xyz):
+    def add_step(self,xyz:List[float]):
         self.shadow_node_dict.update({self.tip_node+1:xyz})
         self.tip_node += 1
 
-    def calculate_angle(self,vector):
+    def calculate_angle(self,vector:List[float]) -> Tuple[float, List[float], bool]:
         if self.tip_node == 0:
             vector2 = self.base_segment_vector
+            base_case = True
         else:
             vector2 = self.shadow_node_dict[self.tip_node] - self.shadow_node_dict[self.tip_node-1]
+            base_case = False
         
         # Calculate the cross product to find the normal vector of the plane
         normal_vector = np.cross(vector, vector2)
@@ -1024,13 +1435,18 @@ class Sprout():
         # Convert the angle to degrees
         angle_deg = np.degrees(angle_rad)
         
-        return angle_deg, vector2
+        return angle_deg, vector2, base_case
 
     @staticmethod
-    def _distance_point_to_line(point, line_start, line_end):
+    def _distance_point_to_line(point:List[float], line_start:List[float], line_end:List[float]) -> float:
         line_vec = line_end - line_start
         point_vec = point - line_start
         line_len = np.linalg.norm(line_vec)
+
+        # Check if line_len is zero (i.e., line_start and line_end are the same point)
+        if line_len == 0:
+            return np.linalg.norm(point - line_start)
+
         line_unitvec = line_vec / line_len
         proj = np.dot(point_vec, line_unitvec)
         
@@ -1042,7 +1458,7 @@ class Sprout():
         closest_point = line_start + proj * line_unitvec
         return np.linalg.norm(point - closest_point)
 
-    def in_search_radius(self, l1, l2, query_point):
+    def in_search_radius(self, l1:float, l2:float, query_point:List[float]) -> Tuple[Union[None,List[float]],float]:
         num_points = len(self.shadow_node_dict.keys())
 
         closest_distance = float('inf')
@@ -1050,7 +1466,7 @@ class Sprout():
 
         for i in range(num_points):
             p1 = self.shadow_node_dict[i]
-            p2 = self.shadow_node_dict[(i + 1) % num_points]
+            p2 = self.shadow_node_dict[min((i + 1),num_points-1)]
             
             distance_to_line = self._distance_point_to_line(query_point, p1, p2)
 
@@ -1060,18 +1476,22 @@ class Sprout():
 
         # Check if the closest distance is greater than l (outside the delineated space)
         if closest_distance > l1+l2:
-            return -1, 0
+            return None, 0
         else:
             return closest_point, closest_distance
 
-    def sever_sprout(self, cutoff):
+    def sever_sprout(self, cutoff:int) -> Dict[int,List[float]]:
+        # Extract values that are cut from the dictionary
+        removed_values = [value for key, value in self.shadow_node_dict.items() if key > cutoff]
         # Use dictionary comprehension to filter out entries with keys greater than cutoff
         self.shadow_node_dict = {key: value for key, value in self.shadow_node_dict.items() if key <= cutoff}
 
-    def get_tip_loc(self):
+        return removed_values
+
+    def get_tip_loc(self) -> List[float]:
         return self.shadow_node_dict[self.tip_node]
 
-    def get_base_loc(self):
+    def get_base_loc(self) -> List[float]:
         return self.shadow_node_dict[0]
 
     def __str__(self):
@@ -1085,282 +1505,7 @@ class Sprout():
 
 
 
-class Tissue():
-    """
-    A class used to handle the information needed to define the tissue space.
 
-    ----------
-    Class Attributes
-    ----------
-    __X_LIM : [int, int]
-        Min and Max X coordinate values for the tissue
-
-    __Y_LIM : [int, int]
-        Min and Max X coordinate values for the tissue
-
-    __Z_LIM : [int, int]
-        Min and Max X coordinate values for the tissue
-
-    __TISSUE_COUNT : int
-        An integer stating the total number of tissues generated in the system
-    ----------
-    Instance Attributes
-    ----------
-    tissue_id: int
-        A unique id number representing the tissue
-
-    x_values: [int, int]
-        The x coordinates defining the opposite sides of the tissue block
-
-    y_values: [int, int]
-        The y coordinates defining the opposite sides of the tissue block
-
-    z_values: [int, int]
-        The z coordinates defining the opposite sides of the tissue block
-
-    num_cells: [int, int, int]
-        A list of integers specifiying the number of cells in the tissue mesh in each of the cardinal directions
-
-    cell_type: int
-        An int specifying the type of cells making up the mesh of the tissue, 0 = Tetrahedron
-
-
-    ----------
-    Class Methods
-    ----------      
-    increment_count(amount=0)
-        Adds or subtracts from the __TISSUE_COUNT Attribute
-
-    reset_count()
-        Resets the __TISSUE_COUNT Attribute
-
-    set_limits([x_min,x_max], [y_min,y_max], [z_min,z_max])
-        Sets the values of the limits on valid spatial location coordinates
-
-    ----------
-    Instance Methods
-    ----------  
-    bottom_corner():
-        Returns the XYZ coordinates of the bottom corner of the tissue
-
-    top_corner():
-        Returns the XYZ coordinates of the top corner of the tissue
-
-    define_box([x_min,x_max], [y_min,y_max], [z_min,z_max])
-        Sets the values of the limits on valid spatial location coordinates
-
-    define_cells([x_cells,y_cells,z_cells], cell_type)
-        Sets the cell characterstics of the tissue mesh 
-    
-    """
-
-    __X_LIM = [0, 1e-3]
-    __Y_LIM = [0, 1e-3]
-    __Z_LIM = [0, 1e-3]
-
-
-    def __init__(self, x_values, y_values, z_values, num_cells, cell_type, tissue_id = None):
-        if tissue_id == None:
-            self.tissue_id = self.__TISSUE_COUNT
-        else:
-            self.tissue_id = tissue_id
-        
-        self.define_box(x_values, y_values, z_values)
-        self.num_cells = num_cells
-
-        self._cell_type = cell_type
-
-    @classmethod
-    def increment_count(cls, amount=1):
-        cls.__TISSUE_COUNT += amount
-
-    @classmethod
-    def reset_count(cls):
-        cls.__TISSUE_COUNT = 0
-
-    @classmethod
-    def set_limits(cls, xlim, ylim, zlim):
-        cls.__X_LIM = xlim
-        cls.__Y_LIM = ylim
-        cls.__Z_LIM = zlim
-    
-    def define_box(self, x_values, y_values, z_values):
-        if x_values[0] < Tissue.__X_LIM[0] or x_values[0] > Tissue.__X_LIM[1] and x_values[1] < Tissue.__X_LIM[0] or x_values[1] > Tissue.__X_LIM[1]:
-            raise ValueError("The x coordinate of the tissue is not within the spatial limits")
-        elif y_values[0] < Tissue.__Y_LIM[0] or y_values[0] > Tissue.__Y_LIM[1] and y_values[1] < Tissue.__Y_LIM[0] or y_values[1] > Tissue.__Y_LIM[1]:
-            raise ValueError("The y coordinate of the tissue is not within the spatial limits")
-        elif z_values[0] < Tissue.__Z_LIM[0] or z_values[0] > Tissue.__Z_LIM[1] and z_values[1] < Tissue.__Z_LIM[0] or z_values[1] > Tissue.__Z_LIM[1]:
-            raise ValueError("The z coordinate of the tissue is not within the spatial limits")
-        else:
-            self.x_values = x_values
-            self.y_values = y_values
-            self.z_values = z_values
-
-    @property
-    def cell_type(self):
-        if self._cell_type == 0:
-            return "Tetrahedron"
-        else:
-            raise ValueError("The node_type is not correctly set, valid values are currently: 0")
-
-    def define_cells(self, num_cells, cell_type = 0):
-        self.num_cells = num_cells
-        self._cell_type = cell_type
-
-    def bottom_corner(self):
-        return [self.x_values[0],self.y_values[0],self.z_values[0]]
-
-    def top_corner(self):
-        return [self.x_values[1],self.y_values[1],self.z_values[1]]
-
-    def __str__(self):
-        return f"""
-        Tissue Information:
-          Tissue ID: {self.tissue_id}
-          Bottom coordinate: {self.bottom_corner()}
-          Top coordinate: {self.top_corner()}
-          Mesh elements: {self.num_cells}
-          Cell Type: {self.cell_type()}
-      """  
-
-class TissueHandler(Tissue):
-    """
-    A class used to handle the information needed to define the tissue space.
-
-    ----------
-    Class Attributes
-    ----------
-
-    ----------
-    Instance Attributes
-    ----------
-    tissue_dict: Dictionary of Tissue instances
-        A dictionary containing Tissue class instances
-
-    tissue_age: int
-        An integer recording the number of generations the Tissue has gone through
-
-    ----------
-    Class Methods
-    ----------      
-    load_file(filepath)
-        Returns class instance from file
-
-    ----------
-    Instance Methods
-    ----------  
-    save_file(filepath)
-        Saves class instance to file
-
-    add_tissue(x_values, y_values, z_values, num_cells, cell_type, tissue_id = None)
-        Adds a new Tissue instance to the handler
-
-    grow_older()
-        Increment the tissue age
-
-    volume(tissue_id, verbose = False)
-        Returns the volume of a tissue instance
-
-    count_tissue()
-        Returns the length of the tissue dictionary
-
-    current_tissue()
-        Returns the tissue which is currently most recent
-    
-    """
-
-    def __init__(self, tissues=None, age=None):
-        Tissue.reset_count()
-
-
-        self.tissue_dict = {}
-        if tissues != None:
-            for key, object in tissues.items():
-                self.tissue_dict.update({int(key): Tissue(object["x_values"],object["y_values"],object["z_values"],object["_num_cells"],object["_num_cells"],object["tissue_id"])})
-
-        if age != None:
-            self._tisue_age = age
-        else:
-            self._tisue_age = 0
-
-        Tissue.increment_count(self.count_tissues())
-
-    @staticmethod
-    def to_jsons(dict):
-        json_string = ''
-        for key, object in dict.items():
-            json_string += json.dumps({key:object.__dict__}) 
-            json_string += ";\;"
-        return json_string
-
-    @classmethod
-    def load_file(cls, tissue_path, age):
-        with open(tissue_path, "r") as f:
-            data = json.load(f)
-            tissues = {}
-            for partial in data.split(";\;")[:-1]:
-                tissues.update(json.loads(partial))
-        
-            return cls(tissues, age)
-
-    def save_file(self, tissue_path):
-        with open(tissue_path, "w") as f:
-            save_string = self.to_jsons(self.node_dict)
-            json.dump(save_string, f)
-        
-
-    def add_tissue(self, x_values, y_values, z_values, num_cells, cell_type=0, tissue_id = None):
-        temp_tissue = Tissue(x_values, y_values, z_values, num_cells, cell_type, tissue_id)
-        self.tissue_dict.update({temp_tissue.tissue_id: temp_tissue})
-        Tissue.increment_count()
-
-        return temp_tissue.tissue_id
-
-    def volume(self, tissue_id, verbose=False, units="um3"):
-        if tissue_id in self.tissue_dict:
-            bottom_corner = self.tissue_dict[tissue_id].bottom_corner()
-            top_corner = self.tissue_dict[tissue_id].top_corner()
-
-            volume = (top_corner[0]-bottom_corner[0])*(top_corner[1]-bottom_corner[1])*(top_corner[2]-bottom_corner[2])
-        else:
-            raise ValueError("The provided tissue_id does not correspond to an existing tissue")
-        
-        if units == "um3":
-            volume *= 1e18
-        elif units == "m3":
-            volume = volume
-        else: 
-            raise ValueError("The provided units string is not valid, use 'um3' or 'm3'")
-
-        if verbose:
-            print("The Volume of the tissue is: ", volume, units)
-        
-        return volume
-
-    @property
-    def tissue_age(self):
-        return self._tissue_age
-        
-    @tissue_age.setter
-    def tissue_age(self, new_age):
-        if new_age < 0:
-            raise ValueError("The age of the tissue must be >= 0")
-        else:
-            self._tissue_age = new_age
-
-    def count_tissues(self):
-        return int(length_hint(self.tissue_dict))
-
-    def current_tissue(self):
-        return self.tissue_dict[self.count_tissues()-1]
-
-
-    def __str__(self):
-        return f"""
-        Tissue Handler Information:
-          Number of Tissues: {self.count_tissues()}
-          Tissue Handler Age: {self.tissue_age}
-      """  
 
 
 

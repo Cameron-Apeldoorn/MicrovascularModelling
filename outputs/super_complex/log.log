@@ -1,0 +1,8 @@
+###############################################################
+Beginning Picard for Haemodynamics and Haematocrit:
+  Maximum Iterations = 500
+  Haemodynamic Tolerance = 1e-06
+  Haemodynamic Relaxation = 0.8
+  Haematocrit Tolerance = 1e-08
+  Haematocrit Relaxation = 0.6
+###############################################################

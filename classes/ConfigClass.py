@@ -68,6 +68,7 @@ class Config:
         self.matrix_A_path = config["PATH"]["MATRIX_A_PATH"]
         self.vector_b_path = config["PATH"]["VECTOR_B_PATH"]
         self.vector_x_path = config["PATH"]["VECTOR_X_PATH"]
+        self.mesh_path = config["PATH"]["MESH_PATH"]
         self.age_to_load = config["AGE"]["LAST_AGE"]
         self.test_name = config["RUN_PARAMETERS"]["test_name"]
 
@@ -113,12 +114,12 @@ class Config:
             mesh_path = self.config_access["RUN_PARAMETERS"]["mesh_path"] 
         else:
             new_mesh = True
-            mesh_path = self.config_access["RUN_PARAMETERS"]["mesh_path"]
+            mesh_path = self.return_filepath("mesh")
 
         output_path = self.return_filepath("output")
         test_name = self.test_name
 
-        return cylinder_test, new_mesh, mesh_path, str(output_path), test_name
+        return cylinder_test, new_mesh, str(mesh_path), str(output_path), test_name
 
     def return_filepath(self, type, aged=False):
         if aged:
@@ -173,6 +174,9 @@ class Config:
             return Path(filepath)
         elif type == "output":
             filepath = self.config_access["RUN_PARAMETERS"]["output_path"]
+            return Path(filepath)
+        elif type == "mesh":
+            filepath = self.mesh_path + "/" + self.test_name + ".msh"
             return Path(filepath)
         else:
             raise ValueError("Input 'type' must be one of the following strings: 'node', 'segment', 'junction', 'mat_A', 'vec_b', 'vec_x', 'output'.")

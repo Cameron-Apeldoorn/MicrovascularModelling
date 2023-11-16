@@ -1,0 +1,34 @@
+###############################################################
+Beginning Picard for Haemodynamics and Haematocrit:
+  Maximum Iterations = 500
+  Haemodynamic Tolerance = 1e-06
+  Haemodynamic Relaxation = 0.8
+  Haematocrit Tolerance = 1e-08
+  Haematocrit Relaxation = 0.6
+###############################################################
+P_SOLUTION
+[3413. 3413. 3412. ... 3040. 3040. 3040.]
+###############################################################
+Iteration 1:
+  norm_diff_utx = 10000
+  norm_diff_ptx = 10000
+  norm_diff_uvx = 10000
+  norm_diff_pvx = 10000
+  Norm of Haemodynamic Update = 40000
+  Convergence Rate Haemodynamic = inf
+  Norm of Haematocrit Update = 10000
+  Convergence Rate Haematocrit = inf
+###############################################################
+P_SOLUTION
+[4096. 4095. 4095. ... 3648. 3648. 3648.]
+###############################################################
+Iteration 2:
+  norm_diff_utx = 0.1240389678771721
+  norm_diff_ptx = 0.8007432572712065
+  norm_diff_uvx = 29.42808994757098
+  norm_diff_pvx = 0.20002261481979833
+  Norm of Haemodynamic Update = 30.552894787539156
+  Convergence Rate Haemodynamic = 0.0007638223696884789
+  Norm of Haematocrit Update = 1.7288458363812897
+  Convergence Rate Haematocrit = 0.00017288458363812898
+###############################################################

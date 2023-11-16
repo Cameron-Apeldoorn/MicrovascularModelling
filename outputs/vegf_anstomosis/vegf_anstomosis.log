@@ -1,7 +1,0 @@
-WARNING:matplotlib:Matplotlib created a temporary cache directory at /tmp/matplotlib-7b2x4arr because the default path (/tmp/matplotlib) is not a writable directory; it is highly recommended to set the MPLCONFIGDIR environment variable to a writable directory, in particular to speed up the import of Matplotlib and to better support multiprocessing.
-Traceback (most recent call last):
-  File "/hpc/cape764/Git-for-project/MicrovascularModelling/test_min2.py", line 20, in <module>
-    config = Config.load_config(config_string)
-  File "/hpc/cape764/Git-for-project/MicrovascularModelling/classes/ConfigClass.py", line 92, in load_config
-    with open(path, "r") as f:
-FileNotFoundError: [Errno 2] No such file or directory: 'config/vegf_anstomosis.json'

@@ -1,52 +1,63 @@
+from classes.GeometryClasses import Node, Segment, Junction, Tree, TissueHandler
+from classes.ConfigClass import Config
+from classes.MatrixHandlerClasses import MatrixHandler, MatrixSolver
+from classes.GetFEMClasses import GetFEMHandler1D, GetFEMHandler3D
+from classes.GrowthClasses import GrowthHandler
 import numpy as np
+import getfem as gf
+import sys
+import os
+import math
+
+import pyvista as pv
 import matplotlib.pyplot as plt
-from matplotlib import cm
+if len(sys.argv) < 2:
+    print("Usage: python test_picard.py <config_file_name>")
+    sys.exit(1)
 
-def pries_viscosity(haematocrit_discharge, diameter, temperature=37):
-    #basic establishing coefficients
-    H = haematocrit_discharge
-    #chain of viscosity calculations
-    viscosity_water_0 = 1.808 #centipoise viscosity at 0 degrees celcius
-    viscosity_ref = 1.8*viscosity_water_0/(1+0.0337*temperature+0.00022*temperature*temperature) #reference viscosity adjusting from water to blood
-    #viscosity_nominal = viscosity_ref*(6*np.exp(-0.085*diameter)+3.2-2.44*np.exp(-0.06*np.power(diameter, 0.645))) #value of a nominal viscosity with H=0.45
-    viscosity_nominal_ref = (6*np.exp(-0.085*diameter)+3.2-2.44*np.exp(-0.06*np.power(diameter, 0.645)))
-    C11 = (0.8+np.exp(-0.075*diameter)) #C is a diameter dependent parameter
-    C12 = (-1+1/(1+np.power(diameter, 12)*10**-11))
-    C1 = C11*C12
-    C2 = 1/(1+np.power(diameter, 12)*10**-11)
-    C = C1 + C2
-    
-    #V1 = (viscosity_nominal/viscosity_ref)-1
-    V1 = (viscosity_nominal_ref)-1
-    V2 = (np.power(1-H,C)-1)/(np.power(1-0.45,C)-1)
-    V3 = np.power((diameter/(diameter-1.1)),2)
-    
-    relative_viscosity = ((1+V1*V2*V3)*V3)
-    viscosity_vessel = viscosity_ref*relative_viscosity
+config_file = sys.argv[1]
 
-    return viscosity_vessel
+config_string = "./config/"+ config_file +".json"
+config = Config.load_config(config_string)
+
+# CONFIG PARSER #
+cylinder_test, new_mesh, mesh_path, output_path, test_name = config.parse_run()
+
+my_tree = Tree().load_from_config(config)
+
+mesh_cells = config.config_access["3D_CONDITIONS"]["num_cells"]
+tissue_handler = TissueHandler()
+tissue_handler.add_tissue([0,5e-4],[0,5e-4],[0,5e-4],[mesh_cells,mesh_cells,mesh_cells])
+
+cell_size = 10e-5
+#my_tree.apply_maximum_segment_length(cell_size)
+
+# initialize getfem handlers
+getfem_handler_1D = GetFEMHandler1D.load_config(config)
+getfem_handler_3D = GetFEMHandler3D.load_config(config)
+
+# getfem_handler_1D.num_cells = 2
+
+# run solver handlers
+mat_handler = MatrixHandler(my_tree,tissue_handler.current_tissue(),getfem_handler_1D,getfem_handler_3D,mesh_path,config.logger,new_mesh)
+mat_handler.set_save_details(output_path, test_name)
+
+mat_handler.load_from_json(True,True,True,True)
+
+solver = MatrixSolver(config.logger,mat_handler)
+solver.iterative_solve_vegf(alpha=1)
+mat_handler.save_to_vtk(vegf=True)
+
+# config.logger.log(mat_handler.solution_oxygen)
 
 
-radius = np.arange(5,15,0.2)
-H = np.arange(0.2,0.8,0.02)
-X,Y = np.meshgrid(radius,H)
-R = np.sqrt(X**2 + Y**2)
-Z = np.zeros_like(R)
+######################################## GROWTH TEST ############################################
+growth_handler = GrowthHandler(my_tree, mat_handler, config)
+growth_handler.run_growth_process()
 
-for i in range(len(radius)):
-    for j in range(len(H)):
-        Z[j,i] = pries_viscosity(H[j], radius[i]) / 1000
+mat_handler.reset_system()
 
-# Plot the surface
-fig, ax = plt.subplots(subplot_kw={"projection": "3d"})
-ax.plot_surface(X, Y, Z, vmin=Z.min() * 2, cmap=cm.viridis)
-
-ax.set_xlim(5,15)
-ax.set_ylim(0.2,0.8)
-ax.set_zlim(0,0.035)
-
-plt.xlabel("Diameter (um)")
-plt.ylabel("Haematocrit (%)")
-ax.set_zlabel("Viscosity (Pa s)")
-
-plt.show()
+solver.iterative_solve_fluid(tolerance=1e-6, tolerance_h=1e-8, alpha=0.8, beta=0.6, max_iterations=500)
+norms, convergence_rates = solver.iterative_solve_oxygen(tolerance=1e-8, max_iterations=10000,alpha=0.50,save=False)
+solver.iterative_solve_vegf(alpha=1)
+mat_handler.save_to_vtk(vegf=True)

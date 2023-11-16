@@ -1,27 +1,8 @@
 from mpi4py import MPI
-from geometry_helper import geometry
 import numpy as np
 from dolfinx.mesh import create_interval
 from scipy.special import logit, expit
 from ufl import (FiniteElement, VectorElement)
-
-
-
-
-
-# a function to create a mesh of a 1D vessel segment and the pressure and velocity elements on that mesh 
-# given the two nodes that constitute that segment
-# node 1 is the first point on the line
-# node 2 is the second point on the line
-
-def gen_segment_elements(node1,node2,num_cells = 10):
-    length = geometry.segment_length(node1,node2)
-    mesh = create_interval(MPI.COMM_WORLD,num_cells,[0, length])
-
-    p_element = FiniteElement("CG", mesh.ufl_cell(), 1)
-    v_element = VectorElement("CG", mesh.ufl_cell(), 2)
-
-    return mesh, p_element, v_element
 
 def pries_viscosity(haematocrit_discharge, radius, temperature=37):
     #basic establishing coefficients
@@ -58,9 +39,9 @@ def haematocrit_distribution_function(u_parent, u_alpha, u_beta, r_parent, r_alp
     B = 1 + 6.98 * scale_parent
     X0 = 0.964 * scale_parent
 
-    q_alpha = geometry.vessel_area(r_alpha) * u_alpha
-    q_beta = geometry.vessel_area(r_beta) * u_beta
-    q_parent = geometry.vessel_area(r_parent) * u_parent
+    q_alpha = np.pi*r_alpha*r_alpha * u_alpha
+    q_beta = np.pi*r_beta*r_beta * u_beta
+    q_parent = np.pi*r_parent*r_parent * u_parent
 
     # if q_alpha/q_parent <= X0:
     #     return 1 * q_parent/q_alpha, 0 * q_parent/q_beta

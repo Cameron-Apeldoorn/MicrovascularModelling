@@ -5,13 +5,14 @@
       "JUNCTION_LIST_PATH": "./tree_files",
       "MATRIX_A_PATH": "./config/matrix_a_file",
       "VECTOR_B_PATH": "./config/vector_b_path",
-      "VECTOR_X_PATH": "./config/vector_x_path"
+      "VECTOR_X_PATH": "./config/vector_x_path",
+      "MESH_PATH": "./meshes"
   },
   "AGE": {
       "LAST_AGE": 0
   },
   "1D_CONDITIONS": {
-    "num_cells": 8,
+    "num_cells": 20,
     "pressure_inlet": 32, 
     "pressure_outlet": 28.5, 
     "haematocrit_inlet": 0.45, 
