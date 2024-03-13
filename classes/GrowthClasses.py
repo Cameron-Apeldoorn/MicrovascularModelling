@@ -3,7 +3,7 @@ import numpy as np
 import os
 from classes.ConfigClass import Config, Logger
 from classes.GeometryClasses import TissueHandler, Tree, Segment, Node, Junction, Tissue, Sprout
-from classes.MatrixHandlerClasses import MatrixHandler
+from classes.MatrixHandlerClasses import MatrixHandler, MatrixSolver
 from scipy.spatial.transform import Rotation as R
 import pyvista as pv
 from typing import List, Dict, Tuple, Union
@@ -55,34 +55,59 @@ class GrowthHandler():
     
     """
 
-    def __init__(self, tree:Tree, mat_handler:MatrixHandler, config:Config):
+    def __init__(self, tree:Tree, mat_handler:MatrixHandler, solver:MatrixSolver, tissue:Tissue, config:Config):
         self.tree = tree
+        self.tissue = tissue
         self.vtx = mat_handler.solution_vegf["vtx"]
         self.vtfem = mat_handler.vtfem
         self.mim = mat_handler.getfem_handler_3D.mim
+        self.getfem_handler_3D = mat_handler.getfem_handler_3D
+        self.solver = solver
+
 
         self.cells_1D = config.config_access["1D_CONDITIONS"]["num_cells"]
         self.logger = config.logger
+        _,_,_,_,self.run_name = config.parse_run()
         self.output_path = os.path.join(config.return_filepath("output"),config.test_name)
+        
+
 
         self.l1 = 5e-5
         self.l2 = 2e-5
 
-        self.step_size = 10e-6
+        self.step_size = 15e-6
         self.sprout_growth_limit = 15e-5
         self.generation = 0
+        self.age = 0
 
         self.reset_phase()
         self.reset_phase2()
+
+    def load_config(self, config:Config):
+        data = config.growth_params["GROWTH_PARAMETERS"]
+        self.growth_step_length = data["growth_step_length"]
+        self.growth_limit = data["growth_limit"]
+        self.search_radius_1 = data["search_radius_1"]
+        self.search_radius_2 = data["search_radius_2"]
+        self.attractor_source = data["attractor_source"]
+        self.attractor_diffusion = data["attractor_diffusion"]
+        self.attractor_decay = data["attractor_decay"]
+        self.inhibition_radius = data["inhibition_radius"]
+        self.max_angle = data["max_angle"]
+        self.stochastic = data["stochastic"]
+        self.stochastic_angle = data["stochastic_angle"]
+        self.inhibition_radius = data["inhibition_radius"]
+        return 
 
 
     def reset_phase(self):
         self.phase = 0
         self.sprout_growth_amount = 0
-        self.age = 0
         self.plotter = None
         self.first = True
         self.inital_keys = []
+        self.initial_geo = []
+        self.fused_sprouts_geometry = []
 
     def reset_phase2(self):
         self.phase2 = 0
@@ -152,7 +177,7 @@ class GrowthHandler():
             
         return self.samples
 
-    def sample_gradient(self,location:np.ndarray, verbose=False) -> np.ndarray:
+    def sample_vegf_gradient(self,location:np.ndarray, verbose=False) -> np.ndarray:
         mesh3D = self.vtfem.mesh()
         mf_du = gf.MeshFem(mesh3D, 1)
         mf_du.set_fem(gf.Fem('FEM_PK_DISCONTINUOUS(3,0)'))
@@ -163,17 +188,74 @@ class GrowthHandler():
         gradient = gf.compute_interpolate_on(mf_du, grad_field, loc_col)
 
         if verbose:
-            self.logger.log("################## SAMPLING GRADIENT ##################")
+            self.logger.log("################## SAMPLING VEGF GRADIENT ##################")
             self.logger.log("SAMPLING LOCATION")
             self.logger.log(loc_col)
             self.logger.log("LOCAL GRADIENT")
             self.logger.log(gradient)
-            self.logger.log("################## SAMPLING COMPLETE ##################")
+            self.logger.log("################## SAMPLING VEGF COMPLETE ##################")
 
         return gradient
 
+    def calculate_attraction_field(self, solver:MatrixSolver,save=True):
+        existing_sprout_keys = list(self.sprout_dict.keys())
+        existing_inhibitors = self.processed_samples[existing_sprout_keys]
+        self.tree.set_and_propagate_inhibition(existing_inhibitors)
+        self.x_tree, self.x_sprouts = solver.solve_attractor_field(self.sprout_dict)
+        if save:
+            self.getfem_handler_3D.save_attraction_field(self.output_path,self.run_name,self.getfem_handler_3D.attractor_element,self.x_tree,self.x_sprouts,self.age)
 
-    def process_samples(self, samples:Union[List,any]=None, inhibition_radius=8e-5, activation_threshold=1, verbose=False) -> Tuple[Union[List,any], int]:
+        return self.x_tree, self.x_sprouts
+
+    def sample_vessel_attractor_gradient(self,location:np.ndarray, x_tree:np.ndarray, verbose=False) -> np.ndarray:
+        mesh3D = self.vtfem.mesh()
+        mf_du = gf.MeshFem(mesh3D, 1)
+        mf_du.set_fem(gf.Fem('FEM_PK_DISCONTINUOUS(3,0)'))
+
+        loc_col = np.hsplit(location,3)
+
+        grad_field = gf.compute_gradient(self.vtfem,x_tree,mf_du)
+        gradient = gf.compute_interpolate_on(mf_du, grad_field, loc_col)
+
+        if verbose:
+            self.logger.log("################## SAMPLING VESSEL ATTRACTOR GRADIENT ##################")
+            self.logger.log("SAMPLING LOCATION")
+            self.logger.log(loc_col)
+            self.logger.log("LOCAL GRADIENT")
+            self.logger.log(gradient)
+            self.logger.log("################## SAMPLING VESSEL ATTRACTOR COMPLETE ##################")
+
+        return gradient
+
+    def sample_tip_attractor_gradient(self,location:np.ndarray, x_sprouts:dict, sprout_id:int, verbose=False) -> np.ndarray:
+        mesh3D = self.vtfem.mesh()
+        mf_du = gf.MeshFem(mesh3D, 1)
+        mf_du.set_fem(gf.Fem('FEM_PK_DISCONTINUOUS(3,0)'))
+
+        loc_col = np.hsplit(location,3)
+
+        sprout_gradient = {}
+        other_sprouts = {point_id: gradient for point_id, gradient in x_sprouts.items() if point_id != sprout_id}
+        for key in other_sprouts.keys():
+            x_sprout = x_sprouts[key]
+            grad_field = gf.compute_gradient(self.vtfem,x_sprout,mf_du)
+            gradient = gf.compute_interpolate_on(mf_du, grad_field, loc_col)
+
+            if verbose:
+                self.logger.log(f"################## SAMPLING TIP {key} ATTRACTOR GRADIENT ##################")
+                self.logger.log("SAMPLING LOCATION")
+                self.logger.log(loc_col)
+                self.logger.log("LOCAL GRADIENT")
+                self.logger.log(gradient)
+                self.logger.log(f"################## SAMPLING TIP {key} ATTRACTOR COMPLETE ##################")
+
+            sprout_gradient.update({key:gradient})
+
+        return sprout_gradient
+
+
+    def process_samples(self, samples:Union[List,any]=None, inhibition_range=90e-6, activation_threshold=0.6, verbose=False) -> Tuple[Union[List,any], int]:
+        # Inhibition range is currently set at approximately 2 endothelial cells length
         if self.phase != 1:
             raise ValueError("process_samples requires locations sampled from the 1D space. As such it must be called after sample_nodes().")
         if samples is None:
@@ -200,19 +282,32 @@ class GrowthHandler():
             self.logger.log("DISPLAYING SORTED SAMPLES")
             self.logger.log(sorted_array)
 
+
         while current_top_row < sorted_array.shape[0] and sorted_array[current_top_row, 3] > activation_threshold: 
             if sorted_array[current_top_row, -1] == 0:
                 # Step 2: Add a 5th column with value 1 to the top row
                 sorted_array[current_top_row, -1] = 1
 
-                # Step 3: Search in a radius and mark points within the radius with -1 in the 5th row
-                top_row_position = sorted_array[current_top_row, :3]
-                distances = np.linalg.norm(sorted_array[:, :3] - top_row_position, axis=1)
-                mask = (distances <= inhibition_radius) & (sorted_array[:, -1] != 1)
-                sorted_array[mask, -1] = -1
-
                 # Increment the number of passed points
                 num_passed += 1
+
+                # Step 3: Propagate the inhibition signal
+                passed_array = sorted_array[sorted_array[:, -1] == 1]
+                # self.logger.log(sorted_array[:, -1] == 1)
+                inhibition_dict = self.tree.set_and_propagate_inhibition(passed_array,inhibition_range)
+
+                # Step 4: Measure the signal at all points being sampled
+                inhibitor_signal = self.tree.measure_inhibition_signal(sorted_array,passed_array,inhibition_dict,inhibition_range)
+                #self.logger.log(inhibitor_signal)
+                
+
+                # Step 3: Search in a radius and mark points within the radius with -1 in the 5th row
+                # top_row_position = sorted_array[current_top_row, :3]
+                # distances = np.linalg.norm(sorted_array[:, :3] - top_row_position, axis=1)
+                mask = (inhibitor_signal == 1) & (sorted_array[:, -1] != 1)
+                sorted_array[mask, -1] = -1
+
+                
 
             # Move to the next top remaining row
             current_top_row += 1
@@ -234,7 +329,9 @@ class GrowthHandler():
 
         return passed_array, num_passed
 
-    def make_sprout_bases(self,corrective_step=0.4, verbose=False) -> Dict:
+    # def _check_inhibition_value(self):
+
+    def make_sprout_bases(self, corrective_step=0.2, verbose=False) -> Dict:
         if self.phase != 2:
             raise ValueError("make_sprout_bases requires a processed array of locations sampled from the 1D space. As such it must be called after process_samples.")
 
@@ -257,7 +354,8 @@ class GrowthHandler():
                     component1 = [element * (1-a) for element in node_1_loc]
                     component2 = [element * a for element in node_2_loc]
                     corrected_loc = [x + y for x, y in zip(component1, component2)]
-                    new_node_id = self.tree.break_segment(segment_id, corrected_loc)
+                    new_node_id, seg_ids = self.tree.break_segment(segment_id, corrected_loc)
+                    self._update_segment_ids_after_breaking(seg_ids)
                     self.base_nodes.update({sprouts:{"id":new_node_id,"new":True}})
                 else:
                     self.base_nodes.update({sprouts:{"id":node_1_id,"new":False}})
@@ -266,19 +364,58 @@ class GrowthHandler():
                     component1 = [element * (1-a) for element in node_2_loc]
                     component2 = [element * a for element in node_1_loc]
                     corrected_loc = [x + y for x, y in zip(component1, component2)]
-                    new_node_id = self.tree.break_segment(segment_id, corrected_loc)
+                    new_node_id, seg_ids = self.tree.break_segment(segment_id, corrected_loc)
+                    self._update_segment_ids_after_breaking(seg_ids)
                     self.base_nodes.update({sprouts:{"id":new_node_id,"new":True}})
                 else:
                     self.base_nodes.update({sprouts:{"id":node_2_id,"new":False}})
             else:
-                new_node_id = self.tree.break_segment(segment_id, location)
+                new_node_id, seg_ids = self.tree.break_segment(segment_id, location)
+                self._update_segment_ids_after_breaking(seg_ids)
                 self.base_nodes.update({sprouts:{"id":new_node_id,"new":True}})
+
+            if verbose:
+                self.logger.log(f"Segment {segment_id} broken into Segments {seg_ids}")
 
         self.phase = 3
         if verbose:
             self.logger.log("################## SPROUT BASES MADE ##################")
 
         return self.base_nodes
+
+    def _update_segment_ids_after_breaking(self,seg_ids:List):
+        orignal_id, new_id = seg_ids
+        indices = [index for index, value in enumerate(self.processed_samples[:,4]) if value == orignal_id]
+        for index in indices:
+            point = self.processed_samples[index,:3]
+            if self._is_point_on_segment(orignal_id,point):
+                self.processed_samples[index,4] = orignal_id
+            elif self._is_point_on_segment(new_id,point):
+                self.processed_samples[index,4] = new_id
+                # self.logger.log(f"Point on Segment {orignal_id}, corrected to Segment {new_id}")
+            else:
+                raise ValueError("Point not on either segment: Segment break correction error")
+            
+
+    def _is_point_on_segment(self,seg_id,point):
+        node_1_loc, node_2_loc = self.tree.get_segment_node_locations(seg_id)
+
+        line_vec = node_2_loc - node_1_loc
+        line_len = np.linalg.norm(line_vec)
+
+        line_1_vec = node_2_loc - point
+        line_1_len = np.linalg.norm(line_1_vec)
+
+        line_2_vec = node_1_loc - point
+        line_2_len = np.linalg.norm(line_2_vec)
+
+        # if the sum of the distances between a point and the two ends of the line equals the distance between the two ends of the line then the point is on the line.
+        if np.isclose(line_len,line_1_len+line_2_len):
+            return True
+        else:
+            return False
+        
+        
 
     def make_sprouts(self, verbose=False) -> Dict:
         if self.phase != 3:
@@ -361,6 +498,7 @@ class GrowthHandler():
         return rotated_vector
 
 
+
     def grow_sprout(self,sprout_id,max_angle=80,stochastic=False,stochastic_angle=5, verbose=False):
         if self.phase != 4:
             raise ValueError("grow_sprout requires the establishment of the sprouts. As such it must be called after using make_sprouts.")
@@ -371,11 +509,37 @@ class GrowthHandler():
             self.logger.log("################## GROWING SPROUT ##################")
 
         loc = self.sprout_dict[sprout_id].get_tip_loc()
-        gradient = self.sample_gradient(loc)
         step_size = self.step_size
 
-        #GRAD TO VECTOR
-        vec = self._grad_to_vector(gradient)
+        vec = np.array([0,0,0])
+
+        # VEGF contribution to growth step
+        alpha_weight = 1.0
+        vegf_gradient = self.sample_vegf_gradient(loc)
+        vec_vegf = self._grad_to_vector(vegf_gradient)
+        
+        # self.logger.log(f"vec_vegf = {vec_vegf}")
+        vec_vegf = alpha_weight * vec_vegf
+        vec = vec + vec_vegf
+
+        # Vessel attractant contribution to growth step
+        beta_weight = 1.0
+        vessel_gradient = self.sample_vessel_attractor_gradient(loc,self.x_tree)
+        vec_vessel = self._grad_to_vector(vessel_gradient)
+        
+        # self.logger.log(f"vec_vessel = {vec_vessel}")
+        vec += beta_weight * vec_vessel
+
+        # Other tip cells attractant contribution to growth step
+        tip_gradients = self.sample_tip_attractor_gradient(loc,self.x_sprouts,sprout_id)
+        if len(tip_gradients.keys()) > 0:
+            gamma_weight = 1/len(tip_gradients.keys())
+            for key in tip_gradients.keys():
+                vec_tip = self._grad_to_vector(tip_gradients[key])
+                # self.logger.log(f"vec_tip = {vec_tip}")
+                vec += gamma_weight * vec_tip
+
+        
 
         if False:
             self.logger.log("DISPLAYING GRADIENT VECTOR")
@@ -472,12 +636,12 @@ class GrowthHandler():
                     node_2_id = self.tree.segment_dict[keys].node_2_id
                     node_1_loc, node_2_loc = self.tree.get_segment_node_locations(keys)
 
-                    if np.array_equal(matching_point, node_1_loc):
+                    if np.allclose(matching_point, node_1_loc,1e-8):
                         if self.tree.check_node_in_junction(node_1_id) or not self.tree.check_node_internal(node_1_id):
                             component1 = [element * (1-a) for element in node_1_loc]
                             component2 = [element * a for element in node_2_loc]
                             matching_point = [x + y for x, y in zip(component1, component2)]
-                    elif np.array_equal(matching_point, node_2_loc):
+                    elif np.allclose(matching_point, node_2_loc,1e-8):
                         if self.tree.check_node_in_junction(node_2_id) or not self.tree.check_node_internal(node_2_id):
                             component1 = [element * (1-a) for element in node_2_loc]
                             component2 = [element * a for element in node_1_loc]
@@ -575,7 +739,7 @@ class GrowthHandler():
             self.phase2 = 1
             return False
 
-    def resolve_anastomosis_process(self,tip_info,verbose=False):
+    def resolve_anastomosis_process(self,tip_info,use_existing_radii=True,verbose=False):
         if self.phase2 != 2:
             raise ValueError("resolve_anastomosis_process is the third step in the secondary loop. Call the sprout growth methods in sequence.")
 
@@ -597,19 +761,45 @@ class GrowthHandler():
 
             # Check to make sure that the sprout hasnt already been used.
             if primary_sprout_id in self.sprout_dict.keys():
+                # self.logger.log(f"ATTACHING SPROUT THROUGH SPROUT")
+                # self.logger.log(self.sprout_dict[primary_sprout_id])
                 # Cut the target sprout to facilitate the anastomosis
                 dangling_points = self.sprout_dict[target_sprout_id].sever_sprout(matching_point)
 
                 # Attach the primary and target sprouts
-                tip_primary_id = self.tree.attach_sprout(self.sprout_dict[primary_sprout_id])
-                tip_target_id = self.tree.attach_sprout(self.sprout_dict[target_sprout_id])
+                tip_primary_id, primary_seg_ids = self.tree.attach_sprout(self.sprout_dict[primary_sprout_id],use_existing_radii)
+                tip_target_id, target_seg_ids = self.tree.attach_sprout(self.sprout_dict[target_sprout_id],use_existing_radii)
+
+                primary_seg = primary_seg_ids[-1]
+                self._add_new_segments_to_geometry_for_plotting(primary_seg_ids)
+                self._add_new_segments_to_geometry_for_vtk(primary_seg_ids)
+
+                if len(target_seg_ids) != 0:
+                    target_seg = target_seg_ids[-1]
+                    self._add_new_segments_to_geometry_for_plotting(target_seg_ids)
+                    self._add_new_segments_to_geometry_for_vtk(target_seg_ids)
+                else:
+                    target_seg = primary_seg
 
                 if verbose:
                     self.logger.log(f"TIP PRIMARY ID: {tip_primary_id}")
                     self.logger.log(f"TIP TARGET ID: {tip_target_id}")
 
                 # Add the final connecting segment
-                connecting_seg_id = self.tree.add_segment(tip_primary_id,tip_target_id)
+                if use_existing_radii:
+                    R1 = self.tree.segment_dict[primary_seg].radius
+                    R2 = self.tree.segment_dict[target_seg].radius
+                    anastomosis_id = self.tree.add_segment(tip_primary_id,tip_target_id,radius=(R1+R2)/2)
+                else:
+                    anastomosis_id = self.tree.add_segment(tip_primary_id,tip_target_id)
+
+                self._add_new_segments_to_geometry_for_plotting([anastomosis_id])
+                self._add_new_segments_to_geometry_for_vtk([anastomosis_id])
+
+                self.logger.log(f"NEWLY ADDED SEG_IDS SPROUT-SPROUT")
+                self.logger.log(primary_seg_ids)
+                self.logger.log(target_seg_ids)
+                self.logger.log(anastomosis_id)
 
                 # Remove the sprouts from the iteration process.
                 self.sprout_dict.pop(primary_sprout_id)
@@ -623,7 +813,7 @@ class GrowthHandler():
 
                 # Reintroduce any dangling sprouts to the system: IF YOU WANT TO CUT INSTEAD REMOVE BENEATH THIS
                 # if len(dangling_points) > 0:
-                #     dangling_sprout = Sprout(None,self.tree.node_dict[tip_target_id].location(),connecting_seg_id,self.tree,tip_target_id)
+                #     dangling_sprout = Sprout(None,self.tree.node_dict[tip_target_id].location(),anastomosis_id,self.tree,tip_target_id)
                 #     for point in dangling_points:
                 #         dangling_sprout.add_step(point)
                         
@@ -637,8 +827,15 @@ class GrowthHandler():
             matching_point = tip_info[0][1] 
             segment_id = tip_info[0][2]
 
+            # self.logger.log(f"ATTACHING SPROUT THROUGH SEGMENT")
+            # self.logger.log(self.sprout_dict[primary_sprout_id])
+
             # Attach the primary sprout
-            tip_primary_id = self.tree.attach_sprout(self.sprout_dict[primary_sprout_id])
+            tip_primary_id, primary_seg_ids = self.tree.attach_sprout(self.sprout_dict[primary_sprout_id])
+
+            primary_seg = primary_seg_ids[-1]
+            self._add_new_segments_to_geometry_for_plotting(primary_seg_ids)
+            self._add_new_segments_to_geometry_for_vtk(primary_seg_ids)
 
             # Add the final connecting segment
             if verbose:
@@ -646,8 +843,33 @@ class GrowthHandler():
                 self.logger.log(f"TIP PRIMARY ID: {tip_primary_id}")
                 self.logger.log(f"MATCHING POINT ID: {tuple(matching_point)}")
 
-            connecting_id = self.tree.break_segment(segment_id,tuple(matching_point))
-            self.tree.add_segment(tip_primary_id,connecting_id)
+            connecting_id, new_seg_ids = self.tree.break_segment(segment_id,tuple(matching_point))
+
+            if use_existing_radii:
+                R1 = self.tree.segment_dict[primary_seg].radius
+                R2 = self.tree.segment_dict[segment_id].radius
+                anastomosis_id = self.tree.add_segment(tip_primary_id,connecting_id,radius=(R1+R2)/2)
+            else:
+                anastomosis_id = self.tree.add_segment(tip_primary_id,connecting_id)
+
+            # Note the new junction information
+            new_junction_id = self.tree.get_junction_on_node(connecting_id)
+            if verbose:
+                self.logger.log(f"NODE BEING CONNECTED TO: {connecting_id}")
+                self.logger.log(f"ASSOCIATED JUNCTION ID: {new_junction_id}")
+
+            if new_junction_id != False:
+                self.tree.junction_dict[new_junction_id].segment_3_id = anastomosis_id
+            else:
+                raise ValueError("Attempt to modify a non existing junction")
+
+            self._add_new_segments_to_geometry_for_plotting([anastomosis_id])
+            self._add_new_segments_to_geometry_for_vtk([anastomosis_id])
+
+            self.logger.log(f"NEWLY ADDED SEG_IDS SPROUT-SEGMENT")
+            self.logger.log(primary_seg_ids)
+            self.logger.log(new_seg_ids)
+            self.logger.log(anastomosis_id)
 
             # Remove the sprouts from the iteration process.
             self.sprout_dict.pop(primary_sprout_id)
@@ -658,8 +880,132 @@ class GrowthHandler():
                 self.logger.log(f"REMAINING LEN OF SPROUT DICT: {len(self.sprout_dict)}")
 
         return
-    
-    def visualize_geometry_old(self):
+
+    def kill_out_of_bounds(self, verbose=True):
+        # Create a list of keys to remove
+        keys_to_remove = []
+
+        # Iterate over the dictionary and identify keys to remove
+        for keys in self.sprout_dict.keys():
+            tip_loc = self.sprout_dict[keys].get_tip_loc()
+            if not self.tissue.check_point_in_bounds(tip_loc):
+                keys_to_remove.append(keys)
+
+        for keys in keys_to_remove:
+            base_loc = self.sprout_dict[keys].get_base_loc()
+            self.sprout_dict.pop(keys)
+            
+            # Find the index of the entry with matching values
+            index_to_remove = None
+            for i, entry in enumerate(self.processed_samples):
+                self.logger.log(entry[:3])
+                self.logger.log(base_loc)
+                if np.isclose(entry[:3], base_loc).all():
+                    index_to_remove = i
+                    break
+
+            # Check if a matching entry was found
+            if index_to_remove is not None:
+                # Remove the entry at the identified index
+                np.delete(self.processed_samples,index_to_remove, axis=0)
+            else:
+                raise ValueError(f"No base inhibition point matching removed sprout {i}")
+
+            if verbose:
+                self.logger.log(f"Sprout {keys} killed for being out of bounds")
+                self.logger.log(f"Number of Sprouts remaining: {len(self.sprout_dict.keys())}")
+
+        return
+
+    def visualize_geometry(self,display=False,off_screen=True,first=False):
+        plotter = pv.Plotter(off_screen)
+        for geometry in self.initial_geo:
+            plotter.add_mesh(geometry, color='blue')
+
+        for geometry in self.fused_sprouts_geometry:
+            plotter.add_mesh(geometry, color='lightblue')
+
+        self._generate_sprout_geometry_for_plotting()
+        for geometry in self.sprout_geo:
+            plotter.add_mesh(geometry, color='lightgreen')
+
+        if display:
+            if first == True:
+                string = f'growth_original.png'
+            else:
+                string = f'growth_{self.age}.png'
+
+            plotter.view_vector([4,-2,-1.5])
+            plotter.camera.roll = -180
+            # plotter.show_axes()
+            plotter.show(screenshot=string)
+
+        return
+
+    def _initialize_geometry_constructs_for_plotting(self):
+        # Iterate through line segments and add them to the plotter with different line widths
+        for keys in self.tree.segment_dict.keys():
+            xyz1,xyz2 =self.tree.get_segment_node_locations(keys)
+            center = [(x+y)/2 for x,y in zip(xyz2,xyz1)]
+            direction = [x-y for x,y in zip(xyz2,xyz1)]
+            radius = self.tree.segment_dict[keys].radius
+            height = np.linalg.norm(direction)
+            self.initial_geo.append(pv.Cylinder(tuple(center),tuple(direction),radius,height))
+
+        return
+
+    def _add_new_segments_to_geometry_for_plotting(self,segment_ids:List):
+        # Iterate through line segments and add them to the plotter with different line widths
+        for keys in segment_ids:
+            xyz1,xyz2 =self.tree.get_segment_node_locations(keys)
+            center = [(x+y)/2 for x,y in zip(xyz2,xyz1)]
+            direction = [x-y for x,y in zip(xyz2,xyz1)]
+            radius = self.tree.segment_dict[keys].radius
+            height = np.linalg.norm(direction)
+            self.fused_sprouts_geometry.append(pv.Cylinder(tuple(center),tuple(direction),radius,height))
+
+        return
+
+    def _generate_sprout_geometry_for_plotting(self):
+        # Iterate through line segments and add them to the plotter with different line widths
+        self.sprout_geo = []
+        for keys in self.sprout_dict.keys():
+            sprout = self.sprout_dict[keys]
+            for i in range(sprout.tip_node):
+                xyz1 = sprout.shadow_node_dict[i]
+                xyz2 = sprout.shadow_node_dict[i+1]
+                center = [(x+y)/2 for x,y in zip(xyz2,xyz1)]
+                direction = [x-y for x,y in zip(xyz2,xyz1)]
+                radius = 6e-6
+                height = np.linalg.norm(direction)
+                self.sprout_geo.append(pv.Cylinder(tuple(center),tuple(direction),radius,height))
+        
+        return
+
+    def save_geo_to_vtk(self):
+        # set the save string
+        string = f'growth_{self.age}.vtk'
+        # combine the tree geo with the fused sprouts geo
+        final_vtk_mesh = self.vtk_mesh
+        for mesh in self.vtk_augment_mesh:
+            final_vtk_mesh += mesh
+
+        # get the unfused sprouts geo and add them to the mesh
+        self._generate_sprout_geometry_for_vtk()
+        for mesh in self.vtk_sprout_meshes:
+            final_vtk_mesh += mesh
+
+        final_vtk_mesh.save(string)
+        # plotter = pv.Plotter()
+        # plotter.add_mesh(final_vtk_mesh,)
+        # plotter.show()
+
+        return
+        
+
+
+    def _initialize_geometry_for_vtk(self):
+        # Iterate through newly added line segments and add them to a mesh
         point_list = []
         node_ids = []  # List to store node IDs
         for keys in self.tree.node_dict.keys():
@@ -668,96 +1014,107 @@ class GrowthHandler():
             node_ids.append(keys)  # Append node ID to the list
 
         line_connectivity = []
+        radii = []
+        segment_type = []
         for keys in self.tree.segment_dict.keys():
             line_connectivity.extend([2, self.tree.segment_dict[keys].node_1_id, self.tree.segment_dict[keys].node_2_id])
+            radii.append(self.tree.segment_dict[keys].radius)
+            segment_type.append("Original")
 
         number_of_lines = self.tree.count_segments()
-        current_point_id = self.tree.count_nodes()
-
-        for keys in self.sprout_dict.keys():
-            next_point_id = self.sprout_dict[keys].base_node_id
-            for i in range(self.sprout_dict[keys].tip_node):
-                next_point = self.sprout_dict[keys].shadow_node_dict[i+1]
-
-                last_point_id = next_point_id
-                next_point_id = current_point_id
-
-                point_list.append(next_point)
-                node_ids.append(next_point_id)
-                line_connectivity.extend([2, last_point_id, next_point_id])
-                number_of_lines += 1
-                current_point_id += 1
-
         mesh = pv.PolyData(point_list, lines=line_connectivity, n_lines=number_of_lines)
+        mesh.cell_data["Radius"] = radii
+        mesh.cell_data["Type"] = segment_type
 
-        # Add point data for node IDs
-        mesh.point_data["Node IDs"] = node_ids
+        self.vtk_mesh = mesh
+        self.vtk_augment_mesh = []
 
-        # Plot the mesh with annotations
-        plotter = pv.Plotter()
-        plotter.add_mesh(mesh, line_width=5, scalars="Node IDs", render_points_as_spheres=True)
-        
-        # Show the plot
-        plotter.show()
+        return
 
-    def visualize_geometry(self,plotter=None,last=False):
-        # Plot the mesh with annotations
-        if plotter is None:
-            plotter = pv.Plotter()
-        else:
-            self.first = False
+    def _add_new_segments_to_geometry_for_vtk(self,segment_ids:List):
+        # Iterate through newly added line segments and add them to an auxiallary mesh
+        point_list = []
+        node_list = []
+        id_positions = {}
+        line_connectivity = []
+        radii = []
+        segment_type = []
+        for keys in segment_ids:
+            node_1_id = self.tree.segment_dict[keys].node_1_id
+            node_2_id = self.tree.segment_dict[keys].node_2_id
+            node_iterator = [node_1_id,node_2_id]
+            for node_id in node_iterator:
+                if node_id not in node_list:
+                    node_list.append(node_id)
+                    # Update positions dictionary
+                    id_positions[node_id] = node_list.index(node_id)
+                    point = self.tree.node_dict[node_id].spatial_location
+                    point_list.append(point)
 
+            line_connectivity.extend([2, id_positions[node_1_id], id_positions[node_2_id]])
+            radii.append(self.tree.segment_dict[keys].radius)
+            segment_type.append("Newly Grown")
 
-        # Iterate through line segments and add them to the plotter with different line widths
-        for keys in self.tree.segment_dict.keys():
-            xyz1,xyz2 =self.tree.get_segment_node_locations(keys)
-            center = [(x+y)/2 for x,y in zip(xyz2,xyz1)]
-            direction = [x-y for x,y in zip(xyz2,xyz1)]
-            radius = self.tree.segment_dict[keys].radius
-            height = np.linalg.norm(direction)
-            if self.first: 
-                plotter.add_mesh(pv.Cylinder(tuple(center),tuple(direction),radius,height), color='blue')
-                self.inital_keys.append(keys)
-            elif not keys in self.inital_keys or not keys in self.inital_keys:
-                plotter.add_mesh(pv.Cylinder(tuple(center),tuple(direction),radius,height), color='lightblue')
+        number_of_lines = len(segment_ids)
+        mesh = pv.PolyData(point_list, lines=line_connectivity, n_lines=number_of_lines)
+        mesh.cell_data["Radius"] = radii
+        mesh.cell_data["Type"] = segment_type
 
+        self.vtk_augment_mesh.append(mesh)
+
+        return
+
+    def _generate_sprout_geometry_for_vtk(self):
+        # Iterate through sprouts and build mesh objects for vtk saving
+        self.vtk_sprout_meshes = []
         for keys in self.sprout_dict.keys():
+            point_list = []
+            line_connectivity = []
+            radii = []
+            segment_type = []
+            number_of_lines = 0
             sprout = self.sprout_dict[keys]
-            for i in range(sprout.tip_node):
-                xyz1 = sprout.shadow_node_dict[i]
-                xyz2 = sprout.shadow_node_dict[i+1]
-                center = [(x+y)/2 for x,y in zip(xyz2,xyz1)]
-                direction = [x-y for x,y in zip(xyz2,xyz1)]
-                radius = 2e-6
-                height = np.linalg.norm(direction)
-                plotter.add_mesh(pv.Cylinder(tuple(center),tuple(direction),radius,height), color='lightgreen')
-        # Show the plot
-        if last == True:
-            plotter.show(screenshot=(os.path.join(self.output_path,f"Geometry_Generation_{self.generation}.png")),window_size=(1200, 1200))
-        elif self.first:
-            plotter.show(screenshot=(os.path.join(self.output_path,f"Geometry_{self.age}.png")),window_size=(1200, 1200))
-        else:
-            plotter.show(creenshot=(os.path.join(self.output_path,f"Geometry_{self.age}.png")),window_size=(1200, 1200))
+            if sprout.tip_node > 0:
+                for i in range(sprout.tip_node):
+                    if i == 0:
+                        xyz = sprout.shadow_node_dict[i]
+                        point_list.append(xyz)
+                    xyz = sprout.shadow_node_dict[i+1]
+                    point_list.append(xyz)
+                    line_connectivity.extend([2, i, i+1])
+                    radii.append(6e-6)
+                    segment_type.append("Sprout")
+                    number_of_lines += 1
+                mesh = pv.PolyData(point_list, lines=line_connectivity, n_lines=number_of_lines)
+                mesh.cell_data["Radius"] = radii
+                mesh.cell_data["Type"] = segment_type
+                self.vtk_sprout_meshes.append(mesh)
 
-        return plotter
+        return
 
     def initialize_growth(self):
         self.reset_phase()
+        self._initialize_geometry_constructs_for_plotting()
+        self._initialize_geometry_for_vtk()
         self.sample_nodes()
         self.process_samples()
         self.make_sprout_bases()
         self.make_sprouts()
         self.past_first_growth = False
         self.l1 = 5e-5
+        # self.visualize_geometry(True)
 
     def take_growth_step(self,visualize=False):
         self.reset_phase2()
+        self.calculate_attraction_field(self.solver)
         for i in self.sprout_dict.keys():
             self.grow_sprout(i)
         self.phase2 += 1
         if visualize == True:
-            self.plotter = self.visualize_geometry(self.plotter)
+            self.visualize_geometry(True)
+            self.save_geo_to_vtk()
         if self.past_first_growth == True:
+            self.kill_out_of_bounds()
             resolve_anastomosis = self.run_anastomosis_candidate_checks()
             if resolve_anastomosis:
                 while len(self.anastomosis_pairs) > 0:
@@ -771,15 +1128,16 @@ class GrowthHandler():
             self.logger.log(F"MAXIMUM SPROUT GROWTH LIMIT REACHED")
             self.sprout_dict = {}
 
-
-
-    def run_growth_process(self):
+    def run_growth_process(self,visualize=True):
         self.initialize_growth()
+        self.visualize_geometry(visualize,True,True)
+        self.save_geo_to_vtk()
         while len(self.sprout_dict) > 0:
-            self.take_growth_step()
-            self.l1 += self.step_size/2
+            self.take_growth_step(visualize)
+            self.l1 += self.step_size/3
             self.age += 1
-        # self.visualize_geometry(last=True)
+        self.visualize_geometry(visualize,True)
+        self.save_geo_to_vtk()
         self.generation += 1
         
 

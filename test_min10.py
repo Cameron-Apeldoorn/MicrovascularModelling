@@ -1,82 +1,69 @@
 from classes.GeometryClasses import Node, Segment, Junction, Tree, TissueHandler
 from classes.ConfigClass import Config
-from classes.MatrixHandlerClasses import FenicsHandler1D, MatrixHandler1D, MatrixSolver1D, FenicsHandler3D, MatrixHandler3D, MatrixSolver3D, Iterator1D3D
+from classes.MatrixHandlerClasses import MatrixHandler, MatrixSolver
 from classes.GetFEMClasses import GetFEMHandler1D, GetFEMHandler3D
-import gmsh
-from mpi4py import MPI
-import json
-import time
+from classes.GrowthClasses import GrowthHandler
 import numpy as np
-from petsc4py import PETSc
 import getfem as gf
+import sys
+import os
+import math
+from pympler.classtracker import ClassTracker
 
-config = Config.load_config("./config/config.json")
+import pyvista as pv
+import matplotlib.pyplot as plt
+if len(sys.argv) < 2:
+    print("Usage: python test_picard.py <config_file_name>")
+    sys.exit(1)
 
-my_tree = Tree()
 
-N0 = my_tree.add_inlet([5e-5,5e-5,0])
-N1 = my_tree.add_node([5e-5,5e-5,5e-5])
-N2 = my_tree.add_outlet([5e-5,5e-5,1e-4])
+config_file = sys.argv[1]
 
-S0 = my_tree.add_segment(N0,N1)
-S1 = my_tree.add_segment(N1,N2)
+config_string = "./config/"+ config_file +".json"
+config = Config.load_config(config_string)
 
-my_tree.specify_radius(S0, 10e-6)
-my_tree.specify_radius(S1, 10e-6)
-# my_tree.visualize_geometry()
+# CONFIG PARSER #
+cylinder_test, new_mesh, mesh_path, output_path, test_name = config.parse_run()
 
-mesh_cells = 25
+my_tree = Tree().load_from_config(config)
+
+mesh_cells = config.config_access["3D_CONDITIONS"]["num_cells"]
 tissue_handler = TissueHandler()
-tissue_handler.add_tissue([0,1e-4],[0,1e-4],[0,1e-4],[mesh_cells,mesh_cells,mesh_cells])
+tissue_handler.add_tissue([0,5e-4],[0,5e-4],[0,5e-4],[mesh_cells,mesh_cells,mesh_cells])
+x,y,z = tissue_handler.current_tissue().tissue_limits()
+Node.set_limits(x,y,z)
+# cell_size = 8e-5
+# my_tree.apply_maximum_segment_length(cell_size)
 
-#my_tree.push_nodes(tissue_handler.tissue_dict[0])
+# initialize getfem handlers
+getfem_handler_1D = GetFEMHandler1D.load_config(config)
+getfem_handler_3D = GetFEMHandler3D.load_config(config)
 
-getfem_handler_1D = GetFEMHandler1D.load_config(config.return_filepath("fenics"))
-getfem_handler_1D.num_cells = 25
+# getfem_handler_1D.num_cells = 2
 
-fenics_handler = FenicsHandler1D.load_config(config.return_filepath("fenics"))
-fenics_handler.num_cells = 1
+# run solver handlers
+mat_handler = MatrixHandler(my_tree,tissue_handler.current_tissue(),getfem_handler_1D,getfem_handler_3D,mesh_path,config.logger,new_mesh)
+mat_handler.set_save_details(output_path, test_name)
+mat_handler.load_from_json(True,True,True,True)
 
-### BUILD MONOLITHIC ###
+# print(mat_handler.solution_haemodynamic)
+# print("hx" in mat_handler.solution_haematocrit.keys())
+solver = MatrixSolver(config.logger,mat_handler)
 
-start_time_1D = time.time()
-Av, bv, pvfem, uvfem_dict, mesh1D, x = getfem_handler_1D.build_monolithic_vessel(my_tree,output='Spmat')
-end_time_1D = time.time()
+tracker = ClassTracker()
+tracker.track_object(getfem_handler_1D)
+tracker.track_object(getfem_handler_3D)
+tracker.track_object(mat_handler)
+tracker.track_object(solver)
+tracker.create_snapshot()
 
-getfem_handler_3D = GetFEMHandler3D.load_config(config.return_filepath("fenics3D"))
 
-for i in range(20):
-    num_cells = 25*(i+1)
-    print(f"Beginning iteration: {i+1}, 3D refinement: {num_cells}")
+mat_handler.reset_system()
+solver.iterative_solve_fluid(tolerance=1e-6, tolerance_h=1e-8, alpha=0.8, beta=0.6, max_iterations=100, save_specific=[0,1])
+tracker.create_snapshot()
+norms, convergence_rates = solver.iterative_solve_oxygen(tolerance=1e-8, max_iterations=400,alpha=0.50)
+tracker.create_snapshot()
+solver.iterative_solve_vegf(alpha=1)
+tracker.create_snapshot()
 
-    start_time_mesh = time.time()
-    getfem_handler_3D.make_cylinder(num_cells)
-    end_time_mesh = time.time()
-
-    start_time_3D = time.time()
-    At, bt, mimt, ptfem, utfem, mesh3D = getfem_handler_3D.build_monolithic_tissue(my_tree,tissue_handler.current_tissue(),mesh='structured2.msh', boundary="ROBIN",cylinder_test=True)
-    end_time_3D = time.time()
-
-    #extract info from 1d handler
-    mimv = getfem_handler_1D.mim
-    pvfem = getfem_handler_1D.p_element
-
-    start_time_interpolation = time.time()
-    Mbar, Mlin = getfem_handler_3D._build_auxillary_matricies(mesh1D, pvfem, ptfem, my_tree,tissue_handler.current_tissue())
-    Bvv, Bvt, Btv, Btt = getfem_handler_3D._build_exchange_matricies(mimv, pvfem, Mbar, Mlin, mesh1D, my_tree)
-    end_time_interpolation = time.time()
-
-    FinalMat = getfem_handler_3D._build_final_MAT(At, Av, Bvv, Bvt, Btv, Btt)
-    FinalVec = getfem_handler_3D._build_final_VEC(bt,bv,Bvv,Btv)
-
-    start_time_solve = time.time()
-    ut_data, pt_data, uv_data, pv_data = getfem_handler_3D.solve(FinalMat, FinalVec, ptfem, utfem, pvfem, uvfem_dict, "out_stokes_3d/cylinder",i+1)
-    end_time_solve = time.time()
-
-    print("#################### TIME SUMMARY BEGINS ####################")
-    print(f"Time to create 1D matricies: {end_time_1D-start_time_1D} seconds")
-    print(f"Time to create cylinder meshes: {end_time_mesh-start_time_mesh} seconds")
-    print(f"Time to create 3D matricies: {end_time_3D-start_time_3D} seconds")
-    print(f"Time to create interpolation matricies: {end_time_interpolation-start_time_interpolation} seconds")
-    print(f"Time to solve matricies: {end_time_solve-start_time_solve} seconds")
-    print("################### TIME SUMMARY FINISHES ###################")
+tracker.stats.print_summary()

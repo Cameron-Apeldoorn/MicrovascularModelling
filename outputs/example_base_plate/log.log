@@ -1,0 +1,426 @@
+ENTERING GROWTH LOOP
+###############################################################
+Beginning Picard for Haemodynamics and Haematocrit:
+  Maximum Iterations = 100
+  Haemodynamic Tolerance = 1e-06
+  Haemodynamic Relaxation = 0.8
+  Haematocrit Tolerance = 1e-08
+  Haematocrit Relaxation = 0.6
+###############################################################
+###############################################################
+Iteration 1:
+  norm_diff_utx = 3.81154e-08
+  norm_diff_ptx = 3.31829e-07
+  norm_diff_uvx = 2.7726e-11
+  norm_diff_pvx = 9.70306e-15
+  Norm of Haemodynamic Update = 3.69972e-07
+  Convergence Rate Haemodynamic = inf
+  Norm of Haematocrit Update = 1.84072e-11
+  Convergence Rate Haematocrit = inf
+###############################################################
+###############################################################
+Summary:
+  Iterations: 1
+  Average Convergence Rate Haemodynamic: nan
+  Average Convergence Rate Haematocrit: nan
+  Total Computational Time: 7.54442 seconds
+###############################################################
+###############################################################
+Beginning Picard for Oxygen:
+  Maximum Iterations = 400
+  Oxygen Tolerance = 1e-08
+  Oxygen Relaxation Rate = 0.5
+###############################################################
+##############################  LOOPING  ####################################
+Entering O2 Solve Iteration: 0.0B
+Post Matrix Build: 12.7M
+Post Matrix Retrieval: 12.7M
+Post Solver Setting: 12.7M
+Post Solve: 12.7M
+Post Feedback of Solve: 12.7M
+Post Cleanup: 12.7M
+Post Exiting Function: 12.7M
+###############################################################
+Iteration 1:
+  norm_diff_otx = 6.65914e-09
+  norm_diff_ovx = 1.0755e-10
+  Norm of Oxygen Update = 6.76669e-09
+  Convergence Rate Oxygen = inf
+###############################################################
+###############################################################
+Summary:
+  Iterations: 1
+  Average Convergence Rate Oxygen: nan
+  Total Computational Time: 4.10954 seconds
+###############################################################
+###############################################################
+Beginning Picard for VEGF:
+  Maximum Iterations = 100
+  VEGF Tolerance = 1e-06
+  VEGF Relaxation Rate = 1
+###############################################################
+###############################################################
+Iteration 1:
+  norm_diff_vtx = 2.15476e-09
+  Norm of VEGF Update = 2.15476e-09
+  Convergence Rate VEGF = inf
+###############################################################
+###############################################################
+Summary:
+  Iterations: 1
+  Average Convergence Rate VEGF: nan
+  Total Computational Time: 2.00007 seconds
+###############################################################
+STARTING GROWTH STEP
+###############################################################
+Summary For Attractor Field:
+  Vessel Attraction [ Min: -0, Max: -0  ]
+  Total Number of Tips: 16
+  Tip 0 Attraction [ Min: 0.00265677, Max: 0.00285227  ]
+  Tip 1 Attraction [ Min: 0.00265707, Max: 0.00287717  ]
+  Tip 2 Attraction [ Min: 0.00265703, Max: 0.00285509  ]
+  Tip 3 Attraction [ Min: 0.00265732, Max: 0.00282473  ]
+  Tip 4 Attraction [ Min: 0.00265704, Max: 0.00286462  ]
+  Tip 5 Attraction [ Min: 0.00265833, Max: 0.00282973  ]
+  Tip 6 Attraction [ Min: 0.00265777, Max: 0.00285199  ]
+  Tip 7 Attraction [ Min: 0.00265809, Max: 0.00282663  ]
+  Tip 8 Attraction [ Min: 0.00265843, Max: 0.0028133  ]
+  Tip 9 Attraction [ Min: 0.00265763, Max: 0.00282865  ]
+  Tip 10 Attraction [ Min: 0.00265897, Max: 0.00285776  ]
+  Tip 11 Attraction [ Min: 0.00265887, Max: 0.0028323  ]
+  Tip 12 Attraction [ Min: 0.00265803, Max: 0.00282383  ]
+  Tip 13 Attraction [ Min: 0.00265792, Max: 0.00280135  ]
+  Tip 14 Attraction [ Min: 0.00265743, Max: 0.0028326  ]
+  Tip 15 Attraction [ Min: 0.0026573, Max: 0.00281232  ]
+  Total Computational Time: 1.84127 seconds
+###############################################################
+###############################################################
+Summary For Attractor Field:
+  Vessel Attraction [ Min: -0, Max: -0  ]
+  Total Number of Tips: 16
+  Tip 0 Attraction [ Min: 0.00265677, Max: 0.00285107  ]
+  Tip 1 Attraction [ Min: 0.00265702, Max: 0.00281185  ]
+  Tip 2 Attraction [ Min: 0.00265698, Max: 0.00285387  ]
+  Tip 3 Attraction [ Min: 0.00265737, Max: 0.00284211  ]
+  Tip 4 Attraction [ Min: 0.00265708, Max: 0.00281474  ]
+  Tip 5 Attraction [ Min: 0.00265832, Max: 0.00281693  ]
+  Tip 6 Attraction [ Min: 0.00265781, Max: 0.00284985  ]
+  Tip 7 Attraction [ Min: 0.00265822, Max: 0.00281454  ]
+  Tip 8 Attraction [ Min: 0.00265848, Max: 0.00278407  ]
+  Tip 9 Attraction [ Min: 0.00265767, Max: 0.00280769  ]
+  Tip 10 Attraction [ Min: 0.00265905, Max: 0.00282234  ]
+  Tip 11 Attraction [ Min: 0.00265892, Max: 0.00284119  ]
+  Tip 12 Attraction [ Min: 0.00265812, Max: 0.00279211  ]
+  Tip 13 Attraction [ Min: 0.00265799, Max: 0.00281278  ]
+  Tip 14 Attraction [ Min: 0.00265743, Max: 0.00280758  ]
+  Tip 15 Attraction [ Min: 0.0026573, Max: 0.00278822  ]
+  Total Computational Time: 1.81239 seconds
+###############################################################
+NEWLY ADDED SEG_IDS SPROUT-SPROUT
+[54, 55]
+[56]
+57
+###############################################################
+Summary For Attractor Field:
+  Vessel Attraction [ Min: 0.00113038, Max: 0.00117441  ]
+  Total Number of Tips: 14
+  Tip 0 Attraction [ Min: 0.00265675, Max: 0.00287558  ]
+  Tip 1 Attraction [ Min: 0.00265697, Max: 0.00283354  ]
+  Tip 2 Attraction [ Min: 0.00265695, Max: 0.00286624  ]
+  Tip 3 Attraction [ Min: 0.00265745, Max: 0.00284011  ]
+  Tip 4 Attraction [ Min: 0.00265705, Max: 0.00284413  ]
+  Tip 5 Attraction [ Min: 0.0026583, Max: 0.002789  ]
+  Tip 6 Attraction [ Min: 0.00265784, Max: 0.00281373  ]
+  Tip 9 Attraction [ Min: 0.00265767, Max: 0.00281493  ]
+  Tip 10 Attraction [ Min: 0.00265913, Max: 0.00281494  ]
+  Tip 11 Attraction [ Min: 0.00265898, Max: 0.00278001  ]
+  Tip 12 Attraction [ Min: 0.00265822, Max: 0.00278336  ]
+  Tip 13 Attraction [ Min: 0.00265805, Max: 0.00279071  ]
+  Tip 14 Attraction [ Min: 0.00265741, Max: 0.00282048  ]
+  Tip 15 Attraction [ Min: 0.00265728, Max: 0.00283531  ]
+  Total Computational Time: 1.76034 seconds
+###############################################################
+NEWLY ADDED SEG_IDS SPROUT-SPROUT
+[58, 59, 60]
+[61, 62]
+63
+###############################################################
+Summary For Attractor Field:
+  Vessel Attraction [ Min: 0.00322005, Max: 0.00329036  ]
+  Total Number of Tips: 12
+  Tip 0 Attraction [ Min: 0.00265678, Max: 0.0028854  ]
+  Tip 1 Attraction [ Min: 0.00265692, Max: 0.0028632  ]
+  Tip 2 Attraction [ Min: 0.00265693, Max: 0.00284309  ]
+  Tip 3 Attraction [ Min: 0.00265753, Max: 0.00282514  ]
+  Tip 5 Attraction [ Min: 0.00265833, Max: 0.00278356  ]
+  Tip 6 Attraction [ Min: 0.00265787, Max: 0.00283694  ]
+  Tip 10 Attraction [ Min: 0.00265925, Max: 0.00283927  ]
+  Tip 11 Attraction [ Min: 0.00265906, Max: 0.00282419  ]
+  Tip 12 Attraction [ Min: 0.00265828, Max: 0.00280714  ]
+  Tip 13 Attraction [ Min: 0.00265811, Max: 0.00279994  ]
+  Tip 14 Attraction [ Min: 0.00265742, Max: 0.00280391  ]
+  Tip 15 Attraction [ Min: 0.00265729, Max: 0.00282288  ]
+  Total Computational Time: 1.71887 seconds
+###############################################################
+NEWLY ADDED SEG_IDS SPROUT-SPROUT
+[64, 65, 66, 67]
+[68, 69, 70]
+71
+###############################################################
+Summary For Attractor Field:
+  Vessel Attraction [ Min: 0.00760093, Max: 0.00773985  ]
+  Total Number of Tips: 10
+  Tip 0 Attraction [ Min: 0.00265683, Max: 0.00287882  ]
+  Tip 1 Attraction [ Min: 0.00265694, Max: 0.00282416  ]
+  Tip 2 Attraction [ Min: 0.00265692, Max: 0.00289048  ]
+  Tip 5 Attraction [ Min: 0.00265838, Max: 0.00279522  ]
+  Tip 6 Attraction [ Min: 0.00265792, Max: 0.00279332  ]
+  Tip 10 Attraction [ Min: 0.0026594, Max: 0.00278721  ]
+  Tip 11 Attraction [ Min: 0.00265918, Max: 0.00280023  ]
+  Tip 13 Attraction [ Min: 0.00265819, Max: 0.00277658  ]
+  Tip 14 Attraction [ Min: 0.00265745, Max: 0.00281199  ]
+  Tip 15 Attraction [ Min: 0.00265728, Max: 0.00280492  ]
+  Total Computational Time: 1.80109 seconds
+###############################################################
+NEWLY ADDED SEG_IDS SPROUT-SPROUT
+[72, 73, 74, 75, 76]
+[77, 78, 79, 80]
+81
+###############################################################
+Summary For Attractor Field:
+  Vessel Attraction [ Min: 0.01347, Max: 0.013657  ]
+  Total Number of Tips: 8
+  Tip 0 Attraction [ Min: 0.00265689, Max: 0.00288308  ]
+  Tip 1 Attraction [ Min: 0.00265697, Max: 0.00281158  ]
+  Tip 2 Attraction [ Min: 0.00265694, Max: 0.00287151  ]
+  Tip 10 Attraction [ Min: 0.00265956, Max: 0.00282625  ]
+  Tip 11 Attraction [ Min: 0.0026593, Max: 0.00278262  ]
+  Tip 13 Attraction [ Min: 0.00265828, Max: 0.00278915  ]
+  Tip 14 Attraction [ Min: 0.00265749, Max: 0.00285391  ]
+  Tip 15 Attraction [ Min: 0.00265729, Max: 0.00282176  ]
+  Total Computational Time: 1.66214 seconds
+###############################################################
+###############################################################
+Summary For Attractor Field:
+  Vessel Attraction [ Min: 0.01347, Max: 0.013657  ]
+  Total Number of Tips: 8
+  Tip 0 Attraction [ Min: 0.00265696, Max: 0.0028428  ]
+  Tip 1 Attraction [ Min: 0.00265693, Max: 0.00282973  ]
+  Tip 2 Attraction [ Min: 0.00265695, Max: 0.00287439  ]
+  Tip 10 Attraction [ Min: 0.00265975, Max: 0.00281145  ]
+  Tip 11 Attraction [ Min: 0.00265945, Max: 0.00279504  ]
+  Tip 13 Attraction [ Min: 0.00265837, Max: 0.00276907  ]
+  Tip 14 Attraction [ Min: 0.00265749, Max: 0.00284602  ]
+  Tip 15 Attraction [ Min: 0.00265733, Max: 0.00283333  ]
+  Total Computational Time: 1.62296 seconds
+###############################################################
+###############################################################
+Summary For Attractor Field:
+  Vessel Attraction [ Min: 0.01347, Max: 0.013657  ]
+  Total Number of Tips: 8
+  Tip 0 Attraction [ Min: 0.00265704, Max: 0.00287018  ]
+  Tip 1 Attraction [ Min: 0.00265695, Max: 0.00288127  ]
+  Tip 2 Attraction [ Min: 0.00265699, Max: 0.00288006  ]
+  Tip 10 Attraction [ Min: 0.00265996, Max: 0.00279384  ]
+  Tip 11 Attraction [ Min: 0.00265964, Max: 0.00276601  ]
+  Tip 13 Attraction [ Min: 0.0026585, Max: 0.00279603  ]
+  Tip 14 Attraction [ Min: 0.00265755, Max: 0.00283467  ]
+  Tip 15 Attraction [ Min: 0.00265736, Max: 0.00281227  ]
+  Total Computational Time: 1.67319 seconds
+###############################################################
+###############################################################
+Summary For Attractor Field:
+  Vessel Attraction [ Min: 0.01347, Max: 0.013657  ]
+  Total Number of Tips: 8
+  Tip 0 Attraction [ Min: 0.002657, Max: 0.00290089  ]
+  Tip 1 Attraction [ Min: 0.00265698, Max: 0.00289984  ]
+  Tip 2 Attraction [ Min: 0.00265706, Max: 0.00292047  ]
+  Tip 10 Attraction [ Min: 0.00266018, Max: 0.00282342  ]
+  Tip 11 Attraction [ Min: 0.00265981, Max: 0.00278817  ]
+  Tip 13 Attraction [ Min: 0.00265862, Max: 0.00278774  ]
+  Tip 14 Attraction [ Min: 0.00265766, Max: 0.00291478  ]
+  Tip 15 Attraction [ Min: 0.00265737, Max: 0.00280296  ]
+  Total Computational Time: 1.61122 seconds
+###############################################################
+###############################################################
+Summary For Attractor Field:
+  Vessel Attraction [ Min: 0.01347, Max: 0.013657  ]
+  Total Number of Tips: 8
+  Tip 0 Attraction [ Min: 0.00265698, Max: 0.0029434  ]
+  Tip 1 Attraction [ Min: 0.00265701, Max: 0.00291983  ]
+  Tip 2 Attraction [ Min: 0.00265709, Max: 0.00290725  ]
+  Tip 10 Attraction [ Min: 0.00266043, Max: 0.00278064  ]
+  Tip 11 Attraction [ Min: 0.00266005, Max: 0.00278278  ]
+  Tip 13 Attraction [ Min: 0.00265878, Max: 0.00278366  ]
+  Tip 14 Attraction [ Min: 0.0026578, Max: 0.00290545  ]
+  Tip 15 Attraction [ Min: 0.00265741, Max: 0.00282391  ]
+  Total Computational Time: 1.62891 seconds
+###############################################################
+[3.00000000e-05 4.60000000e-04 4.11769145e-04]
+[3.00000000e-05 4.60000000e-04 4.11769145e-04]
+Sprout 0 killed for being out of bounds
+Number of Sprouts remaining: 7
+[3.00000000e-05 4.60000000e-04 4.11769145e-04]
+[3.00000000e-05 1.00000000e-04 3.42487113e-04]
+[3.00000000e-05 1.24000000e-04 4.25625552e-04]
+[3.00000000e-05 1.00000000e-04 3.42487113e-04]
+[3.00000000e-05 4.60000000e-04 1.34641016e-04]
+[3.00000000e-05 1.00000000e-04 3.42487113e-04]
+[3.00000000e-05 4.42000000e-04 3.32094808e-04]
+[3.00000000e-05 1.00000000e-04 3.42487113e-04]
+[3.00000000e-05 3.76000000e-04 4.32553755e-04]
+[3.00000000e-05 1.00000000e-04 3.42487113e-04]
+[3.0000000e-05 2.4400000e-04 1.2078461e-04]
+[3.00000000e-05 1.00000000e-04 3.42487113e-04]
+[3.00000000e-05 3.22000000e-04 1.24248711e-04]
+[3.00000000e-05 1.00000000e-04 3.42487113e-04]
+[3.00000000e-05 1.24000000e-04 2.17779455e-04]
+[3.00000000e-05 1.00000000e-04 3.42487113e-04]
+[3.00000000e-05 1.60000000e-04 2.87061487e-04]
+[3.00000000e-05 1.00000000e-04 3.42487113e-04]
+[3.00000000e-05 2.98000000e-04 4.36017857e-04]
+[3.00000000e-05 1.00000000e-04 3.42487113e-04]
+[3.00000000e-05 2.80000000e-04 3.00917894e-04]
+[3.00000000e-05 1.00000000e-04 3.42487113e-04]
+[3.00000000e-05 2.20000000e-04 1.96994845e-04]
+[3.00000000e-05 1.00000000e-04 3.42487113e-04]
+[3.00000000e-05 4.12000000e-04 2.31635861e-04]
+[3.00000000e-05 1.00000000e-04 3.42487113e-04]
+[3.00000000e-05 2.20000000e-04 4.11769145e-04]
+[3.00000000e-05 1.00000000e-04 3.42487113e-04]
+[3.00000000e-05 1.00000000e-04 3.42487113e-04]
+[3.00000000e-05 1.00000000e-04 3.42487113e-04]
+Sprout 14 killed for being out of bounds
+Number of Sprouts remaining: 6
+MAXIMUM SPROUT GROWTH LIMIT REACHED
+ENDING GROWTH STEP
+###############################################################
+Beginning Picard for Haemodynamics and Haematocrit:
+  Maximum Iterations = 100
+  Haemodynamic Tolerance = 1e-06
+  Haemodynamic Relaxation = 0.8
+  Haematocrit Tolerance = 1e-08
+  Haematocrit Relaxation = 0.6
+###############################################################
+NEW MESH HAS BEEN GENERATED
+###############################################################
+Iteration 1:
+  norm_diff_utx = 10000
+  norm_diff_ptx = 10000
+  norm_diff_uvx = 10000
+  norm_diff_pvx = 10000
+  Norm of Haemodynamic Update = 40000
+  Convergence Rate Haemodynamic = inf
+  Norm of Haematocrit Update = 10000
+  Convergence Rate Haematocrit = inf
+###############################################################
+###############################################################
+Iteration 2:
+  norm_diff_utx = 0.169209
+  norm_diff_ptx = 0.623972
+  norm_diff_uvx = 27.3956
+  norm_diff_pvx = 0.200001
+  Norm of Haemodynamic Update = 28.3888
+  Convergence Rate Haemodynamic = 0.00070972
+  Norm of Haematocrit Update = 3.89408
+  Convergence Rate Haematocrit = 0.000389408
+###############################################################
+###############################################################
+Iteration 3:
+  norm_diff_utx = 0.0840553
+  norm_diff_ptx = 0.964367
+  norm_diff_uvx = 5.67496
+  norm_diff_pvx = 0.0333322
+  Norm of Haemodynamic Update = 6.75671
+  Convergence Rate Haemodynamic = 0.238006
+  Norm of Haematocrit Update = 0.293313
+  Convergence Rate Haematocrit = 0.0753228
+###############################################################
+###############################################################
+Iteration 4:
+  norm_diff_utx = 0.0319107
+  norm_diff_ptx = 0.295967
+  norm_diff_uvx = 1.46572
+  norm_diff_pvx = 0.00645039
+  Norm of Haemodynamic Update = 1.80005
+  Convergence Rate Haemodynamic = 0.266409
+  Norm of Haematocrit Update = 0.667395
+  Convergence Rate Haematocrit = 2.27537
+###############################################################
+###############################################################
+Iteration 5:
+  norm_diff_utx = 0.0213369
+  norm_diff_ptx = 0.250004
+  norm_diff_uvx = 0.399196
+  norm_diff_pvx = 0.00128127
+  Norm of Haemodynamic Update = 0.671818
+  Convergence Rate Haemodynamic = 0.373222
+  Norm of Haematocrit Update = 0.44046
+  Convergence Rate Haematocrit = 0.659968
+###############################################################
+###############################################################
+Iteration 6:
+  norm_diff_utx = 0.0120317
+  norm_diff_ptx = 0.119735
+  norm_diff_uvx = 0.108515
+  norm_diff_pvx = 0.00025573
+  Norm of Haemodynamic Update = 0.240538
+  Convergence Rate Haemodynamic = 0.35804
+  Norm of Haematocrit Update = 0.218117
+  Convergence Rate Haematocrit = 0.495203
+###############################################################
+###############################################################
+Iteration 7:
+  norm_diff_utx = 0.00735507
+  norm_diff_ptx = 0.0811676
+  norm_diff_uvx = 0.0281263
+  norm_diff_pvx = 5.10665e-05
+  Norm of Haemodynamic Update = 0.1167
+  Convergence Rate Haemodynamic = 0.485163
+  Norm of Haematocrit Update = 0.0956084
+  Convergence Rate Haematocrit = 0.438336
+###############################################################
+###############################################################
+Iteration 8:
+  norm_diff_utx = 0.004378
+  norm_diff_ptx = 0.0448764
+  norm_diff_uvx = 0.00687144
+  norm_diff_pvx = 1.02066e-05
+  Norm of Haemodynamic Update = 0.0561361
+  Convergence Rate Haemodynamic = 0.481029
+  Norm of Haematocrit Update = 0.0392751
+  Convergence Rate Haematocrit = 0.410791
+###############################################################
+###############################################################
+Iteration 9:
+  norm_diff_utx = 0.00264491
+  norm_diff_ptx = 0.0280585
+  norm_diff_uvx = 0.00184664
+  norm_diff_pvx = 2.04685e-06
+  Norm of Haemodynamic Update = 0.0325521
+  Convergence Rate Haemodynamic = 0.579879
+  Norm of Haematocrit Update = 0.015675
+  Convergence Rate Haematocrit = 0.399108
+###############################################################
+###############################################################
+Iteration 10:
+  norm_diff_utx = 0.00158968
+  norm_diff_ptx = 0.0163077
+  norm_diff_uvx = 0.000691361
+  norm_diff_pvx = 4.2072e-07
+  Norm of Haemodynamic Update = 0.0185891
+  Convergence Rate Haemodynamic = 0.571057
+  Norm of Haematocrit Update = 0.00622239
+  Convergence Rate Haematocrit = 0.396963
+###############################################################
+###############################################################
+Iteration 11:
+  norm_diff_utx = 0.000958934
+  norm_diff_ptx = 0.00990232
+  norm_diff_uvx = 0.000336854
+  norm_diff_pvx = 9.30869e-08
+  Norm of Haemodynamic Update = 0.0111982
+  Convergence Rate Haemodynamic = 0.602406
+  Norm of Haematocrit Update = 0.00250504
+  Convergence Rate Haematocrit = 0.402585
+###############################################################

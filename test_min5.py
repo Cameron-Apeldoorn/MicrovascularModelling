@@ -9,6 +9,8 @@ import os
 import math
 import pyvista as pv
 import matplotlib.pyplot as plt
+import numpy as np
+from matplotlib.patches import RegularPolygon
 
 if len(sys.argv) < 2:
     print("Usage: python test_picard.py <config_file_name>")
@@ -254,6 +256,47 @@ def add_complexity(alpha=0.1):
 
         my_tree.add_segment(node_1,node_2,radius=mid_r)
 
+def base_plate(x_layers,y_layers,x_max,y_max,z_max):
+    z_pos = 0.1*z_max
+
+    # Calculate the maximum size of hexagons based on available space
+    hexagon_size_x = x_max / (x_layers + 0.5)
+    hexagon_size_y = y_max / ((y_layers + 1) * np.sqrt(3) / 2)
+    # Choose the smaller of the two sizes to ensure hexagons fit within the space
+    hexagon_size = min(hexagon_size_x, hexagon_size_y)
+    dx = 3 / 2 * hexagon_size
+    dy = np.sqrt(3) * hexagon_size
+
+    hexagon_vertices = []
+    connectivity_list = []
+
+    for i in range(y_layers):
+        for j in range(x_layers):
+            x = j * dx
+            y = i * dy
+            if j % 2 == 1:
+                y += dy / 2
+
+            # Calculate hexagon vertices
+            vertices = []
+            for k in range(6):
+                angle = k * (2 * np.pi / 6)
+                vertices.append((x + hexagon_size * np.cos(angle), y + hexagon_size * np.sin(angle)))
+            hexagon_vertices.extend(vertices[:-1])  # Exclude the last vertex to avoid duplication
+
+            # Connectivity list
+            current_index = i * x_layers + j
+            if j < x_layers - 1:
+                connectivity_list.append((current_index, current_index + 1))
+            if i < y_layers - 1:
+                connectivity_list.append((current_index, current_index + x_layers))
+            if j % 2 == 0 and i < y_layers - 1:
+                connectivity_list.append((current_index, current_index + x_layers + 1))
+            elif j % 2 == 1 and j < x_layers - 1 and i < y_layers - 1:
+                connectivity_list.append((current_index, current_index + x_layers - 1))
+
+    return hexagon_vertices, connectivity_list
+
 
 
 # Define the bounding box dimensions
@@ -261,24 +304,15 @@ b1 = 5e-4
 b2 = 5e-4
 b3 = 5e-4
 
-# Generate points and segments
-# generate_bifurcating_tree(5, 4, b1, b2, b3)
-# add_complexity(0.15)
-# my_tree.populate_junctions()
+vertices, connections = base_plate(4,4,b1,b2,b3)
 
-N0 = my_tree.add_inlet([25e-5,25e-5,0])
-N1 = my_tree.add_node([25e-5,25e-5,15e-5])
-N2 = my_tree.add_node([25e-5,15e-5,25e-5])
-N3 = my_tree.add_node([25e-5,35e-5,25e-5])
-N4 = my_tree.add_node([25e-5,25e-5,35e-5])
-N5 = my_tree.add_outlet([25e-5,25e-5,50e-5])
+for vertex in vertices:
+    print(vertex)
+    my_tree.add_node([vertex[0],vertex[1],b3/10])
 
-S0 = my_tree.add_segment(N0,N1,radius=10e-6)
-S1 = my_tree.add_segment(N1,N2,radius=10e-6)
-S2 = my_tree.add_segment(N2,N4,radius=10e-6)
-S3 = my_tree.add_segment(N1,N3,radius=10e-6)
-S4 = my_tree.add_segment(N3,N4,radius=10e-6)
-S5 = my_tree.add_segment(N4,N5,radius=10e-6)
+for edge in connections:
+    print(edge)
+    my_tree.add_segment(edge[0],edge[1],radius=10-6)
 
 my_tree.populate_junctions()
 my_tree.visualize_geometry()

@@ -1,4 +1,4 @@
-WARNING:matplotlib:Matplotlib created a temporary cache directory at /tmp/matplotlib-0r8ldtcv because the default path (/tmp/matplotlib) is not a writable directory; it is highly recommended to set the MPLCONFIGDIR environment variable to a writable directory, in particular to speed up the import of Matplotlib and to better support multiprocessing.
+WARNING:matplotlib:Matplotlib created a temporary cache directory at /tmp/matplotlib-56sqnolx because the default path (/tmp/matplotlib) is not a writable directory; it is highly recommended to set the MPLCONFIGDIR environment variable to a writable directory, in particular to speed up the import of Matplotlib and to better support multiprocessing.
 INFO:log:###############################################################
 INFO:log:Beginning Picard for Haemodynamics and Haematocrit:
 INFO:log:  Maximum Iterations = 500
@@ -7,17 +7,1097 @@ INFO:log:  Haemodynamic Relaxation = 0.8
 INFO:log:  Haematocrit Tolerance = 1e-08
 INFO:log:  Haematocrit Relaxation = 0.6
 INFO:log:###############################################################
-Traceback (most recent call last):
-  File "/hpc/cape764/Git-for-project/MicrovascularModelling/test_min2.py", line 48, in <module>
-    solver.iterative_solve_fluid(tolerance=1e-6, tolerance_h=1e-8, alpha=0.8, beta=0.6, max_iterations=500)
-  File "/hpc/cape764/Git-for-project/MicrovascularModelling/classes/MatrixHandlerClasses.py", line 1361, in iterative_solve_fluid
-    norm_diff_utx, norm_diff_ptx, norm_diff_uvx, norm_diff_pvx = self.solve_haemodynamic(alpha)
-  File "/hpc/cape764/Git-for-project/MicrovascularModelling/classes/MatrixHandlerClasses.py", line 1142, in solve_haemodynamic
-    self._mat_handler.build()
-  File "/hpc/cape764/Git-for-project/MicrovascularModelling/classes/MatrixHandlerClasses.py", line 151, in build
-    Av, bv, self.pvfem, self.uvfem_dict, self.mesh1D, x = self.getfem_handler_1D.build_monolithic_vessel(\
-  File "/hpc/cape764/Git-for-project/MicrovascularModelling/classes/GetFEMClasses.py", line 325, in build_monolithic_vessel
-    self.inlet, self.outlet, self.junc = self._mark_junctions_in_mesh(mesh1D,tree,self.node_point_ref)
-  File "/hpc/cape764/Git-for-project/MicrovascularModelling/classes/GetFEMClasses.py", line 506, in _mark_junctions_in_mesh
-    junction_pids[p0]["branches"].append(-branch_region)
-KeyError: 54
+INFO:log:###############################################################
+INFO:log:Iteration 1:
+INFO:log:  norm_diff_utx = 10000
+INFO:log:  norm_diff_ptx = 10000
+INFO:log:  norm_diff_uvx = 10000
+INFO:log:  norm_diff_pvx = 10000
+INFO:log:  Norm of Haemodynamic Update = 40000
+INFO:log:  Convergence Rate Haemodynamic = inf
+INFO:log:  Norm of Haematocrit Update = 10000
+INFO:log:  Convergence Rate Haematocrit = inf
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 2:
+INFO:log:  norm_diff_utx = 0.12653300734011946
+INFO:log:  norm_diff_ptx = 0.7460137923062692
+INFO:log:  norm_diff_uvx = 35.862228295684055
+INFO:log:  norm_diff_pvx = 0.19994450748199258
+INFO:log:  Norm of Haemodynamic Update = 36.934719602812436
+INFO:log:  Convergence Rate Haemodynamic = 0.0009233679900703109
+INFO:log:  Norm of Haematocrit Update = 3.110921815812701
+INFO:log:  Convergence Rate Haematocrit = 0.0003110921815812701
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 3:
+INFO:log:  norm_diff_utx = 0.0774855169938083
+INFO:log:  norm_diff_ptx = 1.2654270440392508
+INFO:log:  norm_diff_uvx = 6.694051273701472
+INFO:log:  norm_diff_pvx = 0.03336964256722926
+INFO:log:  Norm of Haemodynamic Update = 8.07033347730176
+INFO:log:  Convergence Rate Haemodynamic = 0.2185026328638281
+INFO:log:  Norm of Haematocrit Update = 1.7588357528675571
+INFO:log:  Convergence Rate Haematocrit = 0.5653744635842212
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 4:
+INFO:log:  norm_diff_utx = 0.02298196239584924
+INFO:log:  norm_diff_ptx = 0.36475019245267115
+INFO:log:  norm_diff_uvx = 1.8009597842225216
+INFO:log:  norm_diff_pvx = 0.006500988328797519
+INFO:log:  Norm of Haemodynamic Update = 2.195192927399839
+INFO:log:  Convergence Rate Haemodynamic = 0.27200770991359097
+INFO:log:  Norm of Haematocrit Update = 0.7871065485109642
+INFO:log:  Convergence Rate Haematocrit = 0.4475156632605901
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 5:
+INFO:log:  norm_diff_utx = 0.01747932783254544
+INFO:log:  norm_diff_ptx = 0.3213371788555855
+INFO:log:  norm_diff_uvx = 0.5545600332236584
+INFO:log:  norm_diff_pvx = 0.001315935724636049
+INFO:log:  Norm of Haemodynamic Update = 0.8946924756364255
+INFO:log:  Convergence Rate Haemodynamic = 0.4075689496212847
+INFO:log:  Norm of Haematocrit Update = 0.7461163826667052
+INFO:log:  Convergence Rate Haematocrit = 0.9479229769822097
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 6:
+INFO:log:  norm_diff_utx = 0.009316623404220384
+INFO:log:  norm_diff_ptx = 0.14875382675037369
+INFO:log:  norm_diff_uvx = 0.20641342551667421
+INFO:log:  norm_diff_pvx = 0.00027552160100725816
+INFO:log:  Norm of Haemodynamic Update = 0.3647593972722755
+INFO:log:  Convergence Rate Haemodynamic = 0.4076924834008575
+INFO:log:  Norm of Haematocrit Update = 0.4235259621484236
+INFO:log:  Convergence Rate Haematocrit = 0.5676406147720459
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 7:
+INFO:log:  norm_diff_utx = 0.005767427398656637
+INFO:log:  norm_diff_ptx = 0.10203317641408503
+INFO:log:  norm_diff_uvx = 0.10060505779284262
+INFO:log:  norm_diff_pvx = 6.21475575394247e-05
+INFO:log:  Norm of Haemodynamic Update = 0.2084678091631237
+INFO:log:  Convergence Rate Haemodynamic = 0.571521421304226
+INFO:log:  Norm of Haematocrit Update = 0.19652815399273937
+INFO:log:  Convergence Rate Haematocrit = 0.4640285875175383
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 8:
+INFO:log:  norm_diff_utx = 0.0033502596331649094
+INFO:log:  norm_diff_ptx = 0.055559955534370355
+INFO:log:  norm_diff_uvx = 0.043644187220693985
+INFO:log:  norm_diff_pvx = 1.6602692511597337e-05
+INFO:log:  Norm of Haemodynamic Update = 0.10257100508074084
+INFO:log:  Convergence Rate Haemodynamic = 0.49202323127250874
+INFO:log:  Norm of Haematocrit Update = 0.08779363409935392
+INFO:log:  Convergence Rate Haematocrit = 0.4467229367177459
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 9:
+INFO:log:  norm_diff_utx = 0.00201239490143671
+INFO:log:  norm_diff_ptx = 0.034748816908934776
+INFO:log:  norm_diff_uvx = 0.017461977480559443
+INFO:log:  norm_diff_pvx = 5.619485352737853e-06
+INFO:log:  Norm of Haemodynamic Update = 0.054228808776283666
+INFO:log:  Convergence Rate Haemodynamic = 0.5286953046194328
+INFO:log:  Norm of Haematocrit Update = 0.039868852855257306
+INFO:log:  Convergence Rate Haematocrit = 0.45412008813917754
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 10:
+INFO:log:  norm_diff_utx = 0.0011874886341238493
+INFO:log:  norm_diff_ptx = 0.020023941704728734
+INFO:log:  norm_diff_uvx = 0.0074230180111218395
+INFO:log:  norm_diff_pvx = 2.3058223689965303e-06
+INFO:log:  Norm of Haemodynamic Update = 0.028636754172343418
+INFO:log:  Convergence Rate Haemodynamic = 0.5280727129832763
+INFO:log:  Norm of Haematocrit Update = 0.018327487307293524
+INFO:log:  Convergence Rate Haematocrit = 0.45969437279349185
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 11:
+INFO:log:  norm_diff_utx = 0.0007090277371836298
+INFO:log:  norm_diff_ptx = 0.012115427425871763
+INFO:log:  norm_diff_uvx = 0.003258140242940973
+INFO:log:  norm_diff_pvx = 1.0306310495521918e-06
+INFO:log:  Norm of Haemodynamic Update = 0.01608362603704592
+INFO:log:  Convergence Rate Haemodynamic = 0.5616427734878919
+INFO:log:  Norm of Haematocrit Update = 0.008481671463278205
+INFO:log:  Convergence Rate Haematocrit = 0.46278419518549485
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 12:
+INFO:log:  norm_diff_utx = 0.0004202088015211597
+INFO:log:  norm_diff_ptx = 0.0071216778851423005
+INFO:log:  norm_diff_uvx = 0.0014199227461999283
+INFO:log:  norm_diff_pvx = 4.775291653290261e-07
+INFO:log:  Norm of Haemodynamic Update = 0.008962286962028717
+INFO:log:  Convergence Rate Haemodynamic = 0.5572304989798694
+INFO:log:  Norm of Haematocrit Update = 0.003921490609996717
+INFO:log:  Convergence Rate Haematocrit = 0.4623487984620714
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 13:
+INFO:log:  norm_diff_utx = 0.0002503990146722652
+INFO:log:  norm_diff_ptx = 0.004258650389790452
+INFO:log:  norm_diff_uvx = 0.0006265487535636018
+INFO:log:  norm_diff_pvx = 2.2111317841225185e-07
+INFO:log:  Norm of Haemodynamic Update = 0.00513581927120473
+INFO:log:  Convergence Rate Haemodynamic = 0.5730478496129495
+INFO:log:  Norm of Haematocrit Update = 0.0018154485730721387
+INFO:log:  Convergence Rate Haematocrit = 0.46294859624148343
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 14:
+INFO:log:  norm_diff_utx = 0.00014865348949776519
+INFO:log:  norm_diff_ptx = 0.002520889864641357
+INFO:log:  norm_diff_uvx = 0.0002884084149376136
+INFO:log:  norm_diff_pvx = 1.0301831245446008e-07
+INFO:log:  Norm of Haemodynamic Update = 0.00295805478738919
+INFO:log:  Convergence Rate Haemodynamic = 0.575965514202237
+INFO:log:  Norm of Haematocrit Update = 0.0008379866121686017
+INFO:log:  Convergence Rate Haematocrit = 0.4615865327160129
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 15:
+INFO:log:  norm_diff_utx = 8.849446005888706e-05
+INFO:log:  norm_diff_ptx = 0.001501233698918921
+INFO:log:  norm_diff_uvx = 0.00013406586188105594
+INFO:log:  norm_diff_pvx = 4.752582676810337e-08
+INFO:log:  Norm of Haemodynamic Update = 0.0017238415466856321
+INFO:log:  Convergence Rate Haemodynamic = 0.5827618724422318
+INFO:log:  Norm of Haematocrit Update = 0.0003911475075171205
+INFO:log:  Convergence Rate Haematocrit = 0.4667705925574169
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 16:
+INFO:log:  norm_diff_utx = 5.2576106650497223e-05
+INFO:log:  norm_diff_ptx = 0.0008908419611407584
+INFO:log:  norm_diff_uvx = 6.257083871832823e-05
+INFO:log:  norm_diff_pvx = 2.2257228642763688e-08
+INFO:log:  Norm of Haemodynamic Update = 0.0010060111637382266
+INFO:log:  Convergence Rate Haemodynamic = 0.5835867952437089
+INFO:log:  Norm of Haematocrit Update = 0.00018294867384435794
+INFO:log:  Convergence Rate Haematocrit = 0.46772296979637606
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 17:
+INFO:log:  norm_diff_utx = 3.1281502246479094e-05
+INFO:log:  norm_diff_ptx = 0.0005297450845024607
+INFO:log:  norm_diff_uvx = 2.9049240150169894e-05
+INFO:log:  norm_diff_pvx = 1.0345997432644218e-08
+INFO:log:  Norm of Haemodynamic Update = 0.0005900861728965423
+INFO:log:  Convergence Rate Haemodynamic = 0.586560263112635
+INFO:log:  Norm of Haematocrit Update = 8.688766100701109e-05
+INFO:log:  Convergence Rate Haematocrit = 0.47492916554798337
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 18:
+INFO:log:  norm_diff_utx = 1.8591001700022707e-05
+INFO:log:  norm_diff_ptx = 0.0003146281327004409
+INFO:log:  norm_diff_uvx = 1.366603310914671e-05
+INFO:log:  norm_diff_pvx = 4.922814542485684e-09
+INFO:log:  Norm of Haemodynamic Update = 0.00034689009032415287
+INFO:log:  Convergence Rate Haemodynamic = 0.5878634447938028
+INFO:log:  Norm of Haematocrit Update = 4.10123478193612e-05
+INFO:log:  Convergence Rate Haematocrit = 0.47201578847946957
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 19:
+INFO:log:  norm_diff_utx = 1.1057453806087268e-05
+INFO:log:  norm_diff_ptx = 0.00018700200112825038
+INFO:log:  norm_diff_uvx = 6.279814800488666e-06
+INFO:log:  norm_diff_pvx = 2.3053524392779183e-09
+INFO:log:  Norm of Haemodynamic Update = 0.0002043415750872656
+INFO:log:  Convergence Rate Haemodynamic = 0.5890672025145423
+INFO:log:  Norm of Haematocrit Update = 1.9619238012854827e-05
+INFO:log:  Convergence Rate Haematocrit = 0.47837393019457747
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 20:
+INFO:log:  norm_diff_utx = 6.5724262624767615e-06
+INFO:log:  norm_diff_ptx = 0.00011109934595306095
+INFO:log:  norm_diff_uvx = 2.970681029800049e-06
+INFO:log:  norm_diff_pvx = 1.1093172331811004e-09
+INFO:log:  Norm of Haemodynamic Update = 0.00012064356256257094
+INFO:log:  Convergence Rate Haemodynamic = 0.5904014516431578
+INFO:log:  Norm of Haematocrit Update = 9.23518490953131e-06
+INFO:log:  Convergence Rate Haematocrit = 0.4707208762888892
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 21:
+INFO:log:  norm_diff_utx = 3.908248347008916e-06
+INFO:log:  norm_diff_ptx = 6.602167731540116e-05
+INFO:log:  norm_diff_uvx = 1.3636534252042509e-06
+INFO:log:  norm_diff_pvx = 5.187217970718778e-10
+INFO:log:  Norm of Haemodynamic Update = 7.12940978094114e-05
+INFO:log:  Convergence Rate Haemodynamic = 0.5909482138546366
+INFO:log:  Norm of Haematocrit Update = 4.431661184208239e-06
+INFO:log:  Convergence Rate Haematocrit = 0.4798670765795363
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 22:
+INFO:log:  norm_diff_utx = 2.3231013886331345e-06
+INFO:log:  norm_diff_ptx = 3.9228397179564646e-05
+INFO:log:  norm_diff_uvx = 6.576877250272327e-07
+INFO:log:  norm_diff_pvx = 2.5158792924133656e-10
+INFO:log:  Norm of Haemodynamic Update = 4.220943788115426e-05
+INFO:log:  Convergence Rate Haemodynamic = 0.5920467356777782
+INFO:log:  Norm of Haematocrit Update = 2.075299179935309e-06
+INFO:log:  Convergence Rate Haematocrit = 0.4682892246660057
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 23:
+INFO:log:  norm_diff_utx = 1.3812043958627217e-06
+INFO:log:  norm_diff_ptx = 2.331052360191609e-05
+INFO:log:  norm_diff_uvx = 3.0018729813353896e-07
+INFO:log:  norm_diff_pvx = 1.1695944093724086e-10
+INFO:log:  Norm of Haemodynamic Update = 2.499203225535329e-05
+INFO:log:  Convergence Rate Haemodynamic = 0.5920958323520289
+INFO:log:  Norm of Haematocrit Update = 1.002355648665006e-06
+INFO:log:  Convergence Rate Haematocrit = 0.48299332373670156
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 24:
+INFO:log:  norm_diff_utx = 8.209967270210175e-07
+INFO:log:  norm_diff_ptx = 1.3851105457359418e-05
+INFO:log:  norm_diff_uvx = 1.4712940814032275e-07
+INFO:log:  norm_diff_pvx = 5.7325596780181614e-11
+INFO:log:  Norm of Haemodynamic Update = 1.481928891811754e-05
+INFO:log:  Convergence Rate Haemodynamic = 0.592960539051131
+INFO:log:  Norm of Haematocrit Update = 4.680151174732433e-07
+INFO:log:  Convergence Rate Haematocrit = 0.4669152292368206
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 25:
+INFO:log:  norm_diff_utx = 4.88070483853534e-07
+INFO:log:  norm_diff_ptx = 8.230561115892458e-06
+INFO:log:  norm_diff_uvx = 6.688547230807855e-08
+INFO:log:  norm_diff_pvx = 2.641129609747956e-11
+INFO:log:  Norm of Haemodynamic Update = 8.785543483350166e-06
+INFO:log:  Convergence Rate Haemodynamic = 0.5928451447227856
+INFO:log:  Norm of Haematocrit Update = 2.2820808911526721e-07
+INFO:log:  Convergence Rate Haematocrit = 0.4876083711725701
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 26:
+INFO:log:  norm_diff_utx = 2.9010537077625046e-07
+INFO:log:  norm_diff_ptx = 4.890681898166115e-06
+INFO:log:  norm_diff_uvx = 3.301403013922784e-08
+INFO:log:  norm_diff_pvx = 1.3170837725370148e-11
+INFO:log:  Norm of Haemodynamic Update = 5.213814469919318e-06
+INFO:log:  Convergence Rate Haemodynamic = 0.5934538346774135
+INFO:log:  Norm of Haematocrit Update = 1.0602429410229526e-07
+INFO:log:  Convergence Rate Haematocrit = 0.4645948113116302
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 27:
+INFO:log:  norm_diff_utx = 1.7244914935550076e-07
+INFO:log:  norm_diff_ptx = 2.9061201248991815e-06
+INFO:log:  norm_diff_uvx = 1.5005212964019026e-08
+INFO:log:  norm_diff_pvx = 5.965563078665403e-12
+INFO:log:  Norm of Haemodynamic Update = 3.09358045278178e-06
+INFO:log:  Convergence Rate Haemodynamic = 0.5933430256542389
+INFO:log:  Norm of Haematocrit Update = 5.294737959764104e-08
+INFO:log:  Convergence Rate Haematocrit = 0.49938912629360116
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 28:
+INFO:log:  norm_diff_utx = 1.0249938138746626e-07
+INFO:log:  norm_diff_ptx = 1.7268599895691692e-06
+INFO:log:  norm_diff_uvx = 8.19603567003664e-09
+INFO:log:  norm_diff_pvx = 3.0455288224514165e-12
+INFO:log:  Norm of Haemodynamic Update = 1.8375584521554945e-06
+INFO:log:  Convergence Rate Haemodynamic = 0.593990840129321
+INFO:log:  Norm of Haematocrit Update = 2.4273905841002098e-08
+INFO:log:  Convergence Rate Haematocrit = 0.45845339326450013
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 29:
+INFO:log:  norm_diff_utx = 6.09255571852638e-08
+INFO:log:  norm_diff_ptx = 1.0261292301334561e-06
+INFO:log:  norm_diff_uvx = 3.5842193514534346e-09
+INFO:log:  norm_diff_pvx = 1.3706593334580526e-12
+INFO:log:  Norm of Haemodynamic Update = 1.0906403773295068e-06
+INFO:log:  Convergence Rate Haemodynamic = 0.5935269030762874
+INFO:log:  Norm of Haematocrit Update = 1.2175450759320263e-08
+INFO:log:  Convergence Rate Haematocrit = 0.5015859762772163
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 30:
+INFO:log:  norm_diff_utx = 3.621149872552747e-08
+INFO:log:  norm_diff_ptx = 6.097441795597943e-07
+INFO:log:  norm_diff_uvx = 1.9232084098118828e-09
+INFO:log:  norm_diff_pvx = 7.057877058435652e-13
+INFO:log:  Norm of Haemodynamic Update = 6.478795924828394e-07
+INFO:log:  Convergence Rate Haemodynamic = 0.5940359498418795
+INFO:log:  Norm of Haematocrit Update = 5.657630905189368e-09
+INFO:log:  Convergence Rate Haematocrit = 0.46467527297570255
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Summary:
+INFO:log:  Iterations: 30
+INFO:log:  Average Convergence Rate Haemodynamic: 0.5222200861737794
+INFO:log:  Average Convergence Rate Haematocrit: 0.4761346223080227
+INFO:log:  Total Computational Time: 2265.6330015659332 seconds
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Beginning Picard for Oxygen:
+INFO:log:  Maximum Iterations = 10000
+INFO:log:  Oxygen Tolerance = 1e-08
+INFO:log:  Oxygen Relaxation Rate = 0.5
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 1:
+INFO:log:  norm_diff_otx = 10000
+INFO:log:  norm_diff_ovx = 10000
+INFO:log:  Norm of Oxygen Update = 20000
+INFO:log:  Convergence Rate Oxygen = inf
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 2:
+INFO:log:  norm_diff_otx = 1.6172735709746975
+INFO:log:  norm_diff_ovx = 0.7429672354246318
+INFO:log:  Norm of Oxygen Update = 2.360240806399329
+INFO:log:  Convergence Rate Oxygen = 0.00011801204031996646
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 3:
+INFO:log:  norm_diff_otx = 0.9537341712328513
+INFO:log:  norm_diff_ovx = 0.3020557989373441
+INFO:log:  Norm of Oxygen Update = 1.2557899701701953
+INFO:log:  Convergence Rate Oxygen = 0.5320601045305918
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 4:
+INFO:log:  norm_diff_otx = 0.3702939841568087
+INFO:log:  norm_diff_ovx = 0.1264039805922066
+INFO:log:  Norm of Oxygen Update = 0.4966979647490153
+INFO:log:  Convergence Rate Oxygen = 0.3955263034006384
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 5:
+INFO:log:  norm_diff_otx = 0.3458471792605311
+INFO:log:  norm_diff_ovx = 0.06228435298183018
+INFO:log:  Norm of Oxygen Update = 0.40813153224236126
+INFO:log:  Convergence Rate Oxygen = 0.8216895602714877
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 6:
+INFO:log:  norm_diff_otx = 0.20198629622620123
+INFO:log:  norm_diff_ovx = 0.033738263889766196
+INFO:log:  Norm of Oxygen Update = 0.23572456011596743
+INFO:log:  Convergence Rate Oxygen = 0.5775700760508424
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 7:
+INFO:log:  norm_diff_otx = 0.1856844560235511
+INFO:log:  norm_diff_ovx = 0.021550251711684135
+INFO:log:  Norm of Oxygen Update = 0.20723470773523522
+INFO:log:  Convergence Rate Oxygen = 0.8791392277210475
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 8:
+INFO:log:  norm_diff_otx = 0.14531852613770027
+INFO:log:  norm_diff_ovx = 0.01681979590671455
+INFO:log:  Norm of Oxygen Update = 0.1621383220444148
+INFO:log:  Convergence Rate Oxygen = 0.782389802443537
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 9:
+INFO:log:  norm_diff_otx = 0.4280222390415983
+INFO:log:  norm_diff_ovx = 0.015692099955670332
+INFO:log:  Norm of Oxygen Update = 0.44371433899726864
+INFO:log:  Convergence Rate Oxygen = 2.736640748482159
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 10:
+INFO:log:  norm_diff_otx = 0.3026900897228773
+INFO:log:  norm_diff_ovx = 0.012329414727020607
+INFO:log:  Norm of Oxygen Update = 0.3150195044498979
+INFO:log:  Convergence Rate Oxygen = 0.7099601630224465
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 11:
+INFO:log:  norm_diff_otx = 0.17019390629445583
+INFO:log:  norm_diff_ovx = 0.011375071232215959
+INFO:log:  Norm of Oxygen Update = 0.18156897752667178
+INFO:log:  Convergence Rate Oxygen = 0.5763737640427573
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 12:
+INFO:log:  norm_diff_otx = 0.2872272139719282
+INFO:log:  norm_diff_ovx = 0.010901417399357502
+INFO:log:  Norm of Oxygen Update = 0.2981286313712857
+INFO:log:  Convergence Rate Oxygen = 1.6419579789035919
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 13:
+INFO:log:  norm_diff_otx = 0.17223225751807825
+INFO:log:  norm_diff_ovx = 0.009367118338283287
+INFO:log:  Norm of Oxygen Update = 0.18159937585636154
+INFO:log:  Convergence Rate Oxygen = 0.6091309480108267
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 14:
+INFO:log:  norm_diff_otx = 0.17188996373157472
+INFO:log:  norm_diff_ovx = 0.009266249539499288
+INFO:log:  Norm of Oxygen Update = 0.181156213271074
+INFO:log:  Convergence Rate Oxygen = 0.9975596690065826
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 15:
+INFO:log:  norm_diff_otx = 0.05530818118950139
+INFO:log:  norm_diff_ovx = 0.008599823901654754
+INFO:log:  Norm of Oxygen Update = 0.06390800509115614
+INFO:log:  Convergence Rate Oxygen = 0.35277843324935854
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 16:
+INFO:log:  norm_diff_otx = 0.07433963297349036
+INFO:log:  norm_diff_ovx = 0.008096570848115396
+INFO:log:  Norm of Oxygen Update = 0.08243620382160576
+INFO:log:  Convergence Rate Oxygen = 1.2899198418730429
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 17:
+INFO:log:  norm_diff_otx = 0.048814013662587905
+INFO:log:  norm_diff_ovx = 0.007901037708638762
+INFO:log:  Norm of Oxygen Update = 0.05671505137122666
+INFO:log:  Convergence Rate Oxygen = 0.6879871796857557
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 18:
+INFO:log:  norm_diff_otx = 0.038081469433665256
+INFO:log:  norm_diff_ovx = 0.007515087183834541
+INFO:log:  Norm of Oxygen Update = 0.0455965566174998
+INFO:log:  Convergence Rate Oxygen = 0.8039586585058155
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 19:
+INFO:log:  norm_diff_otx = 0.028629525426488805
+INFO:log:  norm_diff_ovx = 0.007273634776313373
+INFO:log:  Norm of Oxygen Update = 0.03590316020280218
+INFO:log:  Convergence Rate Oxygen = 0.7874094639204109
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 20:
+INFO:log:  norm_diff_otx = 0.015886377320647342
+INFO:log:  norm_diff_ovx = 0.007025365086222104
+INFO:log:  Norm of Oxygen Update = 0.022911742406869447
+INFO:log:  Convergence Rate Oxygen = 0.6381539195282655
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 21:
+INFO:log:  norm_diff_otx = 0.01891352708420127
+INFO:log:  norm_diff_ovx = 0.006796024813734059
+INFO:log:  Norm of Oxygen Update = 0.025709551897935327
+INFO:log:  Convergence Rate Oxygen = 1.12211247147345
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 22:
+INFO:log:  norm_diff_otx = 0.009596226289295896
+INFO:log:  norm_diff_ovx = 0.006430425236976346
+INFO:log:  Norm of Oxygen Update = 0.01602665152627224
+INFO:log:  Convergence Rate Oxygen = 0.623373429062344
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 23:
+INFO:log:  norm_diff_otx = 0.005883356794909467
+INFO:log:  norm_diff_ovx = 0.006163651874411948
+INFO:log:  Norm of Oxygen Update = 0.012047008669321416
+INFO:log:  Convergence Rate Oxygen = 0.7516859432285616
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 24:
+INFO:log:  norm_diff_otx = 0.004048756795514627
+INFO:log:  norm_diff_ovx = 0.0059133619755589945
+INFO:log:  Norm of Oxygen Update = 0.00996211877107362
+INFO:log:  Convergence Rate Oxygen = 0.8269371297493029
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 25:
+INFO:log:  norm_diff_otx = 0.003404237182736299
+INFO:log:  norm_diff_ovx = 0.005715893590422686
+INFO:log:  Norm of Oxygen Update = 0.009120130773158985
+INFO:log:  Convergence Rate Oxygen = 0.9154810319708833
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 26:
+INFO:log:  norm_diff_otx = 0.002735903638211656
+INFO:log:  norm_diff_ovx = 0.005511921292744746
+INFO:log:  Norm of Oxygen Update = 0.008247824930956403
+INFO:log:  Convergence Rate Oxygen = 0.9043538010694075
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 27:
+INFO:log:  norm_diff_otx = 0.002528303604823053
+INFO:log:  norm_diff_ovx = 0.005400352744190111
+INFO:log:  Norm of Oxygen Update = 0.007928656349013165
+INFO:log:  Convergence Rate Oxygen = 0.9613026968182473
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 28:
+INFO:log:  norm_diff_otx = 0.00227277379532196
+INFO:log:  norm_diff_ovx = 0.00523644095916354
+INFO:log:  Norm of Oxygen Update = 0.007509214754485499
+INFO:log:  Convergence Rate Oxygen = 0.9470980231625412
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 29:
+INFO:log:  norm_diff_otx = 0.002247697459219337
+INFO:log:  norm_diff_ovx = 0.005196554496202527
+INFO:log:  Norm of Oxygen Update = 0.007444251955421864
+INFO:log:  Convergence Rate Oxygen = 0.9913489224655839
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 30:
+INFO:log:  norm_diff_otx = 0.002052116419958008
+INFO:log:  norm_diff_ovx = 0.004980960675651585
+INFO:log:  Norm of Oxygen Update = 0.007033077095609593
+INFO:log:  Convergence Rate Oxygen = 0.9447661279770628
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 31:
+INFO:log:  norm_diff_otx = 0.0021379371262644276
+INFO:log:  norm_diff_ovx = 0.004982776936778391
+INFO:log:  Norm of Oxygen Update = 0.0071207140630428194
+INFO:log:  Convergence Rate Oxygen = 1.012460686303003
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 32:
+INFO:log:  norm_diff_otx = 0.0018293517170668834
+INFO:log:  norm_diff_ovx = 0.00460766333351749
+INFO:log:  Norm of Oxygen Update = 0.006437015050584373
+INFO:log:  Convergence Rate Oxygen = 0.9039844871728653
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 33:
+INFO:log:  norm_diff_otx = 0.0019765818082788217
+INFO:log:  norm_diff_ovx = 0.00461721917230282
+INFO:log:  Norm of Oxygen Update = 0.006593800980581642
+INFO:log:  Convergence Rate Oxygen = 1.02435693077695
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 34:
+INFO:log:  norm_diff_otx = 0.0015198658277950862
+INFO:log:  norm_diff_ovx = 0.004046942279793921
+INFO:log:  Norm of Oxygen Update = 0.0055668081075890075
+INFO:log:  Convergence Rate Oxygen = 0.8442487305854288
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 35:
+INFO:log:  norm_diff_otx = 0.0016580665161142717
+INFO:log:  norm_diff_ovx = 0.0039703130977400925
+INFO:log:  Norm of Oxygen Update = 0.005628379613854364
+INFO:log:  Convergence Rate Oxygen = 1.0110604685980498
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 36:
+INFO:log:  norm_diff_otx = 0.001153982651708066
+INFO:log:  norm_diff_ovx = 0.0033165655205196066
+INFO:log:  Norm of Oxygen Update = 0.004470548172227673
+INFO:log:  Convergence Rate Oxygen = 0.7942868958631242
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 37:
+INFO:log:  norm_diff_otx = 0.001245779955651236
+INFO:log:  norm_diff_ovx = 0.0031369541325595223
+INFO:log:  Norm of Oxygen Update = 0.004382734088210758
+INFO:log:  Convergence Rate Oxygen = 0.9803571999151154
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 38:
+INFO:log:  norm_diff_otx = 0.0008275616553097755
+INFO:log:  norm_diff_ovx = 0.0025503633678349005
+INFO:log:  Norm of Oxygen Update = 0.003377925023144676
+INFO:log:  Convergence Rate Oxygen = 0.7707346499143202
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 39:
+INFO:log:  norm_diff_otx = 0.0008764203465593785
+INFO:log:  norm_diff_ovx = 0.002325618711860913
+INFO:log:  Norm of Oxygen Update = 0.0032020390584202914
+INFO:log:  Convergence Rate Oxygen = 0.9479307671072452
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 40:
+INFO:log:  norm_diff_otx = 0.0005799463851124902
+INFO:log:  norm_diff_ovx = 0.001871202004649023
+INFO:log:  Norm of Oxygen Update = 0.002451148389761513
+INFO:log:  Convergence Rate Oxygen = 0.7654960932833761
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 41:
+INFO:log:  norm_diff_otx = 0.0005978065905205735
+INFO:log:  norm_diff_ovx = 0.0016554874209400929
+INFO:log:  Norm of Oxygen Update = 0.0022532940114606665
+INFO:log:  Convergence Rate Oxygen = 0.9192809463811789
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 42:
+INFO:log:  norm_diff_otx = 0.0004016872902797895
+INFO:log:  norm_diff_ovx = 0.001328879242127732
+INFO:log:  Norm of Oxygen Update = 0.0017305665324075215
+INFO:log:  Convergence Rate Oxygen = 0.7680163012929262
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 43:
+INFO:log:  norm_diff_otx = 0.00040193863780405085
+INFO:log:  norm_diff_ovx = 0.0011491105584914485
+INFO:log:  Norm of Oxygen Update = 0.0015510491962954993
+INFO:log:  Convergence Rate Oxygen = 0.8962667237865266
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 44:
+INFO:log:  norm_diff_otx = 0.00027570712676362166
+INFO:log:  norm_diff_ovx = 0.0009229990144039017
+INFO:log:  Norm of Oxygen Update = 0.0011987061411675233
+INFO:log:  Convergence Rate Oxygen = 0.772835667643872
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 45:
+INFO:log:  norm_diff_otx = 0.0002682854334192158
+INFO:log:  norm_diff_ovx = 0.0007850848368961218
+INFO:log:  Norm of Oxygen Update = 0.0010533702703153375
+INFO:log:  Convergence Rate Oxygen = 0.87875604715712
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 46:
+INFO:log:  norm_diff_otx = 0.00018779871554122974
+INFO:log:  norm_diff_ovx = 0.0006315849883183163
+INFO:log:  Norm of Oxygen Update = 0.0008193837038595461
+INFO:log:  Convergence Rate Oxygen = 0.7778686440564294
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 47:
+INFO:log:  norm_diff_otx = 0.0001783801680378084
+INFO:log:  norm_diff_ovx = 0.0005310652584434654
+INFO:log:  Norm of Oxygen Update = 0.0007094454264812738
+INFO:log:  Convergence Rate Oxygen = 0.8658280890132063
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 48:
+INFO:log:  norm_diff_otx = 0.00012715714522656718
+INFO:log:  norm_diff_ovx = 0.0004279632547083109
+INFO:log:  Norm of Oxygen Update = 0.0005551203999348781
+INFO:log:  Convergence Rate Oxygen = 0.7824708979916594
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 49:
+INFO:log:  norm_diff_otx = 0.0001183691548594471
+INFO:log:  norm_diff_ovx = 0.00035703751656641106
+INFO:log:  Norm of Oxygen Update = 0.00047540667142585816
+INFO:log:  Convergence Rate Oxygen = 0.8564028118614065
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 50:
+INFO:log:  norm_diff_otx = 8.572589425901602e-05
+INFO:log:  norm_diff_ovx = 0.0002881850449513594
+INFO:log:  Norm of Oxygen Update = 0.00037391093921037546
+INFO:log:  Convergence Rate Oxygen = 0.7865075559182357
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 51:
+INFO:log:  norm_diff_otx = 7.848414076771454e-05
+INFO:log:  norm_diff_ovx = 0.0002391581482008793
+INFO:log:  Norm of Oxygen Update = 0.0003176422889685939
+INFO:log:  Convergence Rate Oxygen = 0.8495132280413896
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 52:
+INFO:log:  norm_diff_otx = 5.762403703256495e-05
+INFO:log:  norm_diff_ovx = 0.00019331362290722826
+INFO:log:  Norm of Oxygen Update = 0.0002509376599397932
+INFO:log:  Convergence Rate Oxygen = 0.7900007922578723
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 53:
+INFO:log:  norm_diff_otx = 5.2033537075800094e-05
+INFO:log:  norm_diff_ovx = 0.00015985838319341992
+INFO:log:  Norm of Oxygen Update = 0.00021189192026922
+INFO:log:  Convergence Rate Oxygen = 0.8444006384695651
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 54:
+INFO:log:  norm_diff_otx = 3.865920414165642e-05
+INFO:log:  norm_diff_ovx = 0.00012937395409918625
+INFO:log:  Norm of Oxygen Update = 0.00016803315824084268
+INFO:log:  Convergence Rate Oxygen = 0.7930135232497189
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 55:
+INFO:log:  norm_diff_otx = 3.450748440512076e-05
+INFO:log:  norm_diff_ovx = 0.00010672701594645932
+INFO:log:  Norm of Oxygen Update = 0.00014123450035158008
+INFO:log:  Convergence Rate Oxygen = 0.8405156567321554
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 56:
+INFO:log:  norm_diff_otx = 2.5903271405453412e-05
+INFO:log:  norm_diff_ovx = 8.646487910759587e-05
+INFO:log:  Norm of Oxygen Update = 0.00011236815051304928
+INFO:log:  Convergence Rate Oxygen = 0.7956140336343261
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 57:
+INFO:log:  norm_diff_otx = 2.289567685963826e-05
+INFO:log:  norm_diff_ovx = 7.121033115952987e-05
+INFO:log:  Norm of Oxygen Update = 9.410600801916813e-05
+INFO:log:  Convergence Rate Oxygen = 0.8374793710628852
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 58:
+INFO:log:  norm_diff_otx = 1.7341929189411858e-05
+INFO:log:  norm_diff_ovx = 5.774201786097809e-05
+INFO:log:  Norm of Oxygen Update = 7.508394705038995e-05
+INFO:log:  Convergence Rate Oxygen = 0.7978656052979779
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 59:
+INFO:log:  norm_diff_otx = 1.5199586235881867e-05
+INFO:log:  norm_diff_ovx = 4.749831486880551e-05
+INFO:log:  Norm of Oxygen Update = 6.269790110468738e-05
+INFO:log:  Convergence Rate Oxygen = 0.8350373624152962
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 60:
+INFO:log:  norm_diff_otx = 1.1603736229086566e-05
+INFO:log:  norm_diff_ovx = 3.854352658725383e-05
+INFO:log:  Norm of Oxygen Update = 5.014726281634039e-05
+INFO:log:  Convergence Rate Oxygen = 0.7998236293844821
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 61:
+INFO:log:  norm_diff_otx = 1.0095921834057392e-05
+INFO:log:  norm_diff_ovx = 3.1677785581538136e-05
+INFO:log:  Norm of Oxygen Update = 4.1773707415595525e-05
+INFO:log:  Convergence Rate Oxygen = 0.8330206888576905
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 62:
+INFO:log:  norm_diff_otx = 7.761159232204376e-06
+INFO:log:  norm_diff_ovx = 2.5721935649815208e-05
+INFO:log:  Norm of Oxygen Update = 3.3483094882019584e-05
+INFO:log:  Convergence Rate Oxygen = 0.8015351510198786
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 63:
+INFO:log:  norm_diff_otx = 6.70932929251552e-06
+INFO:log:  norm_diff_ovx = 2.1125739969977093e-05
+INFO:log:  Norm of Oxygen Update = 2.7835069262492613e-05
+INFO:log:  Convergence Rate Oxygen = 0.8313170977943273
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 64:
+INFO:log:  norm_diff_otx = 5.189509167680208e-06
+INFO:log:  norm_diff_ovx = 1.7163147060747563e-05
+INFO:log:  Norm of Oxygen Update = 2.235265622842777e-05
+INFO:log:  Convergence Rate Oxygen = 0.8030393608018672
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 65:
+INFO:log:  norm_diff_otx = 4.460753430244523e-06
+INFO:log:  norm_diff_ovx = 1.4088626595880318e-05
+INFO:log:  Norm of Oxygen Update = 1.854938002612484e-05
+INFO:log:  Convergence Rate Oxygen = 0.8298512640539795
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 66:
+INFO:log:  norm_diff_otx = 3.4691492162220228e-06
+INFO:log:  norm_diff_ovx = 1.1451387708391007e-05
+INFO:log:  Norm of Oxygen Update = 1.492053692461303e-05
+INFO:log:  Convergence Rate Oxygen = 0.8043684966073815
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 67:
+INFO:log:  norm_diff_otx = 2.9669441697661468e-06
+INFO:log:  norm_diff_ovx = 9.395791292962023e-06
+INFO:log:  Norm of Oxygen Update = 1.236273546272817e-05
+INFO:log:  Convergence Rate Oxygen = 0.8285717548364168
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 68:
+INFO:log:  norm_diff_otx = 2.3186392034279517e-06
+INFO:log:  norm_diff_ovx = 7.640148563908698e-06
+INFO:log:  Norm of Oxygen Update = 9.958787767336649e-06
+INFO:log:  Convergence Rate Oxygen = 0.805548884982691
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 69:
+INFO:log:  norm_diff_otx = 1.974058702597808e-06
+INFO:log:  norm_diff_ovx = 6.2662667067083006e-06
+INFO:log:  Norm of Oxygen Update = 8.240325409306108e-06
+INFO:log:  Convergence Rate Oxygen = 0.8274426166940877
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 70:
+INFO:log:  norm_diff_otx = 1.5494156119500876e-06
+INFO:log:  norm_diff_ovx = 5.0972471095661735e-06
+INFO:log:  Norm of Oxygen Update = 6.646662721516261e-06
+INFO:log:  Convergence Rate Oxygen = 0.806601971568979
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 71:
+INFO:log:  norm_diff_otx = 1.3138331350195606e-06
+INFO:log:  norm_diff_ovx = 4.179221528096138e-06
+INFO:log:  Norm of Oxygen Update = 5.493054663115698e-06
+INFO:log:  Convergence Rate Oxygen = 0.8264380025383028
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 72:
+INFO:log:  norm_diff_otx = 1.0352261780258908e-06
+INFO:log:  norm_diff_ovx = 3.4006640227591546e-06
+INFO:log:  Norm of Oxygen Update = 4.435890200785046e-06
+INFO:log:  Convergence Rate Oxygen = 0.8075452499263822
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 73:
+INFO:log:  norm_diff_otx = 8.746462254523974e-07
+INFO:log:  norm_diff_ovx = 2.787353042979482e-06
+INFO:log:  Norm of Oxygen Update = 3.6619992684318794e-06
+INFO:log:  Convergence Rate Oxygen = 0.8255387538185219
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 74:
+INFO:log:  norm_diff_otx = 6.915783755816299e-07
+INFO:log:  norm_diff_ovx = 2.2687564052925892e-06
+INFO:log:  Norm of Oxygen Update = 2.960334780874219e-06
+INFO:log:  Convergence Rate Oxygen = 0.8083930563268181
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 75:
+INFO:log:  norm_diff_otx = 5.824006761447411e-07
+INFO:log:  norm_diff_ovx = 1.8590768706466858e-06
+INFO:log:  Norm of Oxygen Update = 2.441477546791427e-06
+INFO:log:  Convergence Rate Oxygen = 0.8247302171920001
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 76:
+INFO:log:  norm_diff_otx = 4.619464967691309e-07
+INFO:log:  norm_diff_ovx = 1.5135927071393512e-06
+INFO:log:  Norm of Oxygen Update = 1.975539203908482e-06
+INFO:log:  Convergence Rate Oxygen = 0.8091572279682532
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 77:
+INFO:log:  norm_diff_otx = 3.878787372577051e-07
+INFO:log:  norm_diff_ovx = 1.239967237604149e-06
+INFO:log:  Norm of Oxygen Update = 1.6278459748618541e-06
+INFO:log:  Convergence Rate Oxygen = 0.8240008457646709
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 78:
+INFO:log:  norm_diff_otx = 3.085252432925905e-07
+INFO:log:  norm_diff_ovx = 1.0097819487807278e-06
+INFO:log:  Norm of Oxygen Update = 1.3183071920733183e-06
+INFO:log:  Convergence Rate Oxygen = 0.8098476222145006
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 79:
+INFO:log:  norm_diff_otx = 2.5837120079290565e-07
+INFO:log:  norm_diff_ovx = 8.270455488906645e-07
+INFO:log:  Norm of Oxygen Update = 1.08541674968357e-06
+INFO:log:  Convergence Rate Oxygen = 0.823341294206642
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 80:
+INFO:log:  norm_diff_otx = 2.060358091360078e-07
+INFO:log:  norm_diff_ovx = 6.736646601527394e-07
+INFO:log:  Norm of Oxygen Update = 8.797004692887472e-07
+INFO:log:  Convergence Rate Oxygen = 0.8104725392760016
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 81:
+INFO:log:  norm_diff_otx = 1.7213027334878866e-07
+INFO:log:  norm_diff_ovx = 5.516378411027132e-07
+INFO:log:  Norm of Oxygen Update = 7.237681144515019e-07
+INFO:log:  Convergence Rate Oxygen = 0.8227438085109592
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 82:
+INFO:log:  norm_diff_otx = 1.3757880935551557e-07
+INFO:log:  norm_diff_ovx = 4.494253714051943e-07
+INFO:log:  Norm of Oxygen Update = 5.870041807607099e-07
+INFO:log:  Convergence Rate Oxygen = 0.8110390179395555
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 83:
+INFO:log:  norm_diff_otx = 1.1469058524916609e-07
+INFO:log:  norm_diff_ovx = 3.6794533600841684e-07
+INFO:log:  Norm of Oxygen Update = 4.826359212575829e-07
+INFO:log:  Convergence Rate Oxygen = 0.8222018463857036
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 84:
+INFO:log:  norm_diff_otx = 9.185881641535986e-08
+INFO:log:  norm_diff_ovx = 2.9982587669390223e-07
+INFO:log:  Norm of Oxygen Update = 3.916846931092621e-07
+INFO:log:  Convergence Rate Oxygen = 0.8115531311649301
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 85:
+INFO:log:  norm_diff_otx = 7.64273975576936e-08
+INFO:log:  norm_diff_ovx = 2.4542373830005395e-07
+INFO:log:  Norm of Oxygen Update = 3.218511358577475e-07
+INFO:log:  Convergence Rate Oxygen = 0.821709761754631
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 86:
+INFO:log:  norm_diff_otx = 6.132731015116492e-08
+INFO:log:  norm_diff_ovx = 2.0002228803721733e-07
+INFO:log:  Norm of Oxygen Update = 2.6134959818838226e-07
+INFO:log:  Convergence Rate Oxygen = 0.8120201207054125
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 87:
+INFO:log:  norm_diff_otx = 5.093491198325616e-08
+INFO:log:  norm_diff_ovx = 1.6370175946373706e-07
+INFO:log:  Norm of Oxygen Update = 2.1463667144699323e-07
+INFO:log:  Convergence Rate Oxygen = 0.8212626800837165
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 88:
+INFO:log:  norm_diff_otx = 4.0940565097287206e-08
+INFO:log:  norm_diff_ovx = 1.3343982974675205e-07
+INFO:log:  Norm of Oxygen Update = 1.7438039484403927e-07
+INFO:log:  Convergence Rate Oxygen = 0.8124445541781724
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 89:
+INFO:log:  norm_diff_otx = 3.394863848035621e-08
+INFO:log:  norm_diff_ovx = 1.0919260974007512e-07
+INFO:log:  Norm of Oxygen Update = 1.4314124822043132e-07
+INFO:log:  Convergence Rate Oxygen = 0.8208563144294556
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 90:
+INFO:log:  norm_diff_otx = 2.7328985394598664e-08
+INFO:log:  norm_diff_ovx = 8.902058743940392e-08
+INFO:log:  Norm of Oxygen Update = 1.1634957283400259e-07
+INFO:log:  Convergence Rate Oxygen = 0.8128305032999942
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 91:
+INFO:log:  norm_diff_otx = 2.2628987622009883e-08
+INFO:log:  norm_diff_ovx = 7.283429731716983e-08
+INFO:log:  Norm of Oxygen Update = 9.546328493917971e-08
+INFO:log:  Convergence Rate Oxygen = 0.8204867677114586
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 92:
+INFO:log:  norm_diff_otx = 1.8241711698796728e-08
+INFO:log:  norm_diff_ovx = 5.938727594377425e-08
+INFO:log:  Norm of Oxygen Update = 7.762898764257098e-08
+INFO:log:  Convergence Rate Oxygen = 0.8131816089508015
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 93:
+INFO:log:  norm_diff_otx = 1.508482403878274e-08
+INFO:log:  norm_diff_ovx = 4.858264475378292e-08
+INFO:log:  Norm of Oxygen Update = 6.366746879256566e-08
+INFO:log:  Convergence Rate Oxygen = 0.8201507030558136
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 94:
+INFO:log:  norm_diff_otx = 1.217537559130902e-08
+INFO:log:  norm_diff_ovx = 3.9618170332191505e-08
+INFO:log:  Norm of Oxygen Update = 5.1793545923500525e-08
+INFO:log:  Convergence Rate Oxygen = 0.8135009433506546
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 95:
+INFO:log:  norm_diff_otx = 1.0056441835825005e-08
+INFO:log:  norm_diff_ovx = 3.240624143953398e-08
+INFO:log:  Norm of Oxygen Update = 4.2462683275358985e-08
+INFO:log:  Convergence Rate Oxygen = 0.8198450698486005
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 96:
+INFO:log:  norm_diff_otx = 8.125988760296394e-09
+INFO:log:  norm_diff_ovx = 2.6429782226700215e-08
+INFO:log:  Norm of Oxygen Update = 3.4555770986996607e-08
+INFO:log:  Convergence Rate Oxygen = 0.8137915063659967
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 97:
+INFO:log:  norm_diff_otx = 6.7046241284036075e-09
+INFO:log:  norm_diff_ovx = 2.16161457527462e-08
+INFO:log:  Norm of Oxygen Update = 2.8320769881149808e-08
+INFO:log:  Convergence Rate Oxygen = 0.8195670092792015
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 98:
+INFO:log:  norm_diff_otx = 5.423117000580221e-09
+INFO:log:  norm_diff_ovx = 1.7631570304693385e-08
+INFO:log:  Norm of Oxygen Update = 2.3054687305273606e-08
+INFO:log:  Convergence Rate Oxygen = 0.8140558114071155
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 99:
+INFO:log:  norm_diff_otx = 4.470213533652058e-09
+INFO:log:  norm_diff_ovx = 1.4418821945754251e-08
+INFO:log:  Norm of Oxygen Update = 1.8889035479406307e-08
+INFO:log:  Convergence Rate Oxygen = 0.8193143211743135
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 100:
+INFO:log:  norm_diff_otx = 3.6191218057974078e-09
+INFO:log:  norm_diff_ovx = 1.1762151930134701e-08
+INFO:log:  Norm of Oxygen Update = 1.538127373593211e-08
+INFO:log:  Convergence Rate Oxygen = 0.8142964077070786
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 101:
+INFO:log:  norm_diff_otx = 2.9805991421717583e-09
+INFO:log:  norm_diff_ovx = 9.617963212412115e-09
+INFO:log:  Norm of Oxygen Update = 1.2598562354583874e-08
+INFO:log:  Convergence Rate Oxygen = 0.8190844640618052
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 102:
+INFO:log:  norm_diff_otx = 2.415127387552682e-09
+INFO:log:  norm_diff_ovx = 7.84659193616811e-09
+INFO:log:  Norm of Oxygen Update = 1.0261719323720791e-08
+INFO:log:  Convergence Rate Oxygen = 0.8145151037798497
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 103:
+INFO:log:  norm_diff_otx = 1.9874535158263735e-09
+INFO:log:  norm_diff_ovx = 6.415611760379968e-09
+INFO:log:  Norm of Oxygen Update = 8.403065276206342e-09
+INFO:log:  Convergence Rate Oxygen = 0.8188749868437718
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Summary:
+INFO:log:  Iterations: 103
+INFO:log:  Average Convergence Rate Oxygen: 0.838051827502676
+INFO:log:  Total Computational Time: 648.1251718997955 seconds
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Beginning Picard for VEGF:
+INFO:log:  Maximum Iterations = 100
+INFO:log:  VEGF Tolerance = 1e-06
+INFO:log:  VEGF Relaxation Rate = 1
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 1:
+INFO:log:  norm_diff_vtx = 10000
+INFO:log:  Norm of VEGF Update = 10000
+INFO:log:  Convergence Rate VEGF = inf
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Iteration 2:
+INFO:log:  norm_diff_vtx = 0.0
+INFO:log:  Norm of VEGF Update = 0.0
+INFO:log:  Convergence Rate VEGF = 0.0
+INFO:log:###############################################################
+INFO:log:###############################################################
+INFO:log:Summary:
+INFO:log:  Iterations: 2
+INFO:log:  Average Convergence Rate VEGF: 0.0
+INFO:log:  Total Computational Time: 5.821300029754639 seconds
+INFO:log:###############################################################

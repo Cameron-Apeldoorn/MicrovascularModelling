@@ -1,5 +1,5 @@
 from classes.GeometryClasses import Node, Segment, Junction, Tree, TissueHandler
-from classes.ConfigClass import Config
+from classes.ConfigClass import Config, MemoryHandler
 from classes.MatrixHandlerClasses import MatrixHandler, MatrixSolver
 from classes.GetFEMClasses import GetFEMHandler1D, GetFEMHandler3D
 from classes.GrowthClasses import GrowthHandler
@@ -8,7 +8,7 @@ import getfem as gf
 import sys
 import os
 import math
-
+from pympler.classtracker import ClassTracker
 import pyvista as pv
 import matplotlib.pyplot as plt
 if len(sys.argv) < 2:
@@ -28,7 +28,8 @@ my_tree = Tree().load_from_config(config)
 mesh_cells = config.config_access["3D_CONDITIONS"]["num_cells"]
 tissue_handler = TissueHandler()
 tissue_handler.add_tissue([0,5e-4],[0,5e-4],[0,5e-4],[mesh_cells,mesh_cells,mesh_cells])
-
+x,y,z = tissue_handler.current_tissue().tissue_limits()
+Node.set_limits(x,y,z)
 # cell_size = 8e-5
 # my_tree.apply_maximum_segment_length(cell_size)
 
@@ -47,21 +48,35 @@ mat_handler.load_from_json(True,True,True,True)
 # print("hx" in mat_handler.solution_haematocrit.keys())
 solver = MatrixSolver(config.logger,mat_handler)
 
+# tracker = ClassTracker()
+# tracker.track_object(getfem_handler_1D)
+# tracker.track_object(getfem_handler_3D)
+# tracker.track_object(mat_handler)
+# tracker.track_object(solver)
+# tracker.create_snapshot()
+
 max_iter = 10
+config.logger.log("ENTERING GROWTH LOOP")
+
 for i in range(max_iter):
     if i != 0:
-        solver.iterative_solve_fluid(tolerance=1e-6, tolerance_h=1e-8, alpha=0.8, beta=0.6, max_iterations=100)
-        mat_handler.save_to_vtk(oxygen=False)
-        norms, convergence_rates = solver.iterative_solve_oxygen(tolerance=1e-8, max_iterations=200,alpha=0.50)
+        solver.iterative_solve_fluid(tolerance=1e-6, tolerance_h=1e-8, alpha=0.9, beta=0.8, max_iterations=100, save_specific=[0,1])
+        norms, convergence_rates = solver.iterative_solve_oxygen(tolerance=1e-8, max_iterations=400,alpha=0.7)
         solver.iterative_solve_vegf(alpha=1)
         mat_handler.save_to_vtk(vegf=True)
+        # tracker.create_snapshot()
+        # tracker.stats.print_summary()
 
-    growth_handler = GrowthHandler(my_tree, mat_handler, config)
-    if i == max_iter-1:
-        growth_handler.run_growth_process(True)
-    else:
-        growth_handler.run_growth_process()
+    # mat_handler.save_to_json(True,True,True,True)
 
+    config.logger.log("STARTING GROWTH STEP")
+    growth_handler = GrowthHandler(my_tree, mat_handler, solver, tissue_handler.current_tissue(), config)
+    if i != 0:
+        growth_handler.age = age
+    # tracker.track_object(growth_handler)
+    growth_handler.run_growth_process(True)
+    age = growth_handler.age
+    config.logger.log("ENDING GROWTH STEP")
     mat_handler.reset_system()
 
 

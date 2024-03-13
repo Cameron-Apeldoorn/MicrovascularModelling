@@ -46,6 +46,7 @@
   "RUN_PARAMETERS": {
     "cylinder_test": 0,
     "predefined_mesh": 0,
+    "growth_type": 1,
     "mesh_path": "./box.msh",
     "output_path": "./outputs",
     "test_name": "vegf_bifurcation",

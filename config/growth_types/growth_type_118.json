@@ -1,0 +1,1 @@
+{"GROWTH_PARAMETERS": {"growth_step_length": 1.5e-05, "growth_limit": 0.00015, "search_radius_1": 5e-05, "search_radius_2": 2e-05, "attractor_source": 1e-15, "attractor_diffusion": 1e-08, "attractor_decay": 0.4515, "inhibition_radius": 0.0001, "max_angle": 80, "stochastic": 0, "stochastic_angle": 5}}

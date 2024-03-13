@@ -94,11 +94,16 @@ class Config:
             settings = json.load(f)
             return cls(settings)
 
-    def set_age_to_load(self, age):
-        if type(age) == int:
-            self.age_to_load = age
-        else:
-            raise ValueError("Input 'age' must be an integer.")
+    def set_age_to_load(self, age:int):
+        self.age_to_load = age
+        return
+
+    def set_growth_type(self, type:int):
+        self.growth_type = type
+        path = Path(f"./config/growth_types/growth_type_{type}.json")
+        with open(path, "r") as f:
+            self.growth_params = json.load(f)
+        return
 
     def toggle_initial_geo(self):
         self.initial_geo = not self.initial_geo
@@ -202,29 +207,74 @@ class Logger:
     def setup_logger(self):
         # Create a logger with a unique name
         logger = logging.getLogger('log')
-        logger.setLevel(logging.DEBUG)
+        # logger.setLevel(logging.DEBUG)
 
-        # Create a file handler if the log file doesn't exist
-        if not os.path.exists(self.log_file_path):
-            with open(self.log_file_path, 'w'):
-                pass
+        # # Create a file handler if the log file doesn't exist
+        # if not os.path.exists(self.log_file_path):
+        #     with open(self.log_file_path, 'w'):
+        #         pass
 
-        # Create a formatter
-        formatter = logging.Formatter('%(message)s')  # Removed %(asctime)s - %(levelname)s
+        # # Create a formatter
+        # formatter = logging.Formatter('%(message)s')  # Removed %(asctime)s - %(levelname)s
 
-        # Create a file handler
-        file_handler = logging.FileHandler(self.log_file_path,'w')
-        file_handler.setLevel(logging.DEBUG)
-        file_handler.setFormatter(formatter)
+        # # Create a file handler
+        # file_handler = logging.FileHandler(self.log_file_path,'w')
+        # file_handler.setLevel(logging.DEBUG)
+        # file_handler.setFormatter(formatter)
 
-        # Add the file handler to the logger
-        logger.addHandler(file_handler)
+        # # Add the file handler to the logger
+        # logger.addHandler(file_handler)
 
-        # Redirect stdout to the log file handler's stream
-        sys.stdout = file_handler.stream
+        # # Redirect stdout to the log file handler's stream
+        # sys.stdout = file_handler.stream
 
         return logger
 
     def log(self, message):
-        # Log the message
-        self.logger.info(message)
+        # # Log the message
+        # self.logger.info(message)
+        return
+
+import psutil
+from psutil._common import bytes2human   
+import inspect
+class MemoryHandler():
+    def __init__(self):
+        self._initialize_memory_value()
+
+    def _initialize_memory_value(self):
+        self.base_used = psutil.virtual_memory().used
+
+    def print_mem(self,string=None,human=True):
+        mem_used = psutil.virtual_memory().used
+        if string is None:
+            string = f"Memory used"
+        if not type(string) is str:
+            raise ValueError(f"string must be a string not {type(string)}")
+        if human:
+            print(string + f": {bytes2human(mem_used-self.base_used)}")
+        else:
+            print(string + f": {mem_used-self.base_used}")
+        return
+
+    def full_summary(self):
+        print(psutil.virtual_memory())
+
+    def count_loop(self):
+        print(f"Loop count is: {self.loop_count}")
+        self.loop_count += 1
+
+
+    def mem_by_lines_wrapper(func):
+        def wrapper(*args, **kwargs):
+            # Get the source code of the wrapped function
+            source_lines, _ = inspect.getsourcelines(func)
+            
+            print(f"Source code of {func.__name__}:")
+            for line in source_lines:
+                print(line.strip())
+
+
+            result = func(*args, **kwargs)
+            return result
+        return wrapper

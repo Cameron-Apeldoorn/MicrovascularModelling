@@ -1,10 +1,9 @@
 from cmath import nan
-from classes.ConfigClass import Config, Logger
-from classes.GeometryClasses import TissueHandler, Tree, Segment, Node, Junction, Tissue
+from classes.ConfigClass import Config, Logger, MemoryHandler
+from classes.GeometryClasses import TissueHandler, Tree, Segment, Node, Junction, Tissue, DirectedGraph
 import numpy as np
 from scipy.special import logit, expit
 from petsc4py import PETSc
-from mpi4py import MPI
 import getfem as gf
 import gmsh
 import pyvista as pyvista
@@ -95,6 +94,7 @@ class GetFEMHandler1D(Tree):
         self.beta_ov = beta_ov
         self.kappa2 = (solubility_O2 * half_saturation)**hill_exponent
         self.logger = logger
+        new_static = True
 
     @classmethod
     def load_config(cls, config:Config):
@@ -159,7 +159,7 @@ class GetFEMHandler1D(Tree):
 
         return gf.Mesh("import","gmsh",f_string)
 
-    def build_1D_mesh(self, tree:Tree, verbose=False) -> Tuple[any,Dict]:
+    def build_1D_mesh_old(self, tree:Tree, verbose=False) -> Tuple[any,Dict]:
         points_to_add = []
         pair_list = []
         node_point_ref = {}
@@ -190,20 +190,31 @@ class GetFEMHandler1D(Tree):
                 adjusted_cell_size = base_cell_size / self.num_cells
                 length = tree.length(keys)
 
-                num_intervals = int(length // adjusted_cell_size)
+                if length >= adjusted_cell_size:
+                    num_intervals = int(length // adjusted_cell_size)
 
-                psuedo_points = np.linspace(node_1_pos,node_2_pos, num_intervals+1)[1:-1]
+                    psuedo_points = np.linspace(node_1_pos,node_2_pos, num_intervals+1)[1:-1]
+                else:
+                    psuedo_points = np.array([node_1_pos,node_2_pos])[1:-1]
                 if verbose:
                     self.logger.log(psuedo_points)
 
+                points_in_seg = 1
                 for i in range(len(psuedo_points)):
-                    points_to_add.append(psuedo_points[i])
-                    pair_list.append([first_pair,points]) 
-                    first_pair = points
-                    points += 1
+                    already_exists, idx = self._point_already_exists(psuedo_points[i],points_to_add)
+                    if already_exists:
+                        if first_pair != idx:
+                            pair_list.append([first_pair,idx]) 
+                            first_pair = idx
+                    else:
+                        points_to_add.append(psuedo_points[i])
+                        pair_list.append([first_pair,points]) 
+                        first_pair = points
+                        points_in_seg += 1
+                        points += 1
 
                 pair_list.append([first_pair,node_point_ref[node_2_id]])
-                segment_point_num_ref.update({keys:len(psuedo_points)+1})
+                segment_point_num_ref.update({keys:points_in_seg})
 
             else:
                 pair_list.append([node_1_id,node_2_id])
@@ -217,7 +228,16 @@ class GetFEMHandler1D(Tree):
 
         mesh = gf.Mesh('ptND', points_to_add, pair_list)
 
-        offset = 0
+        sum_points = 0
+        for keys in tree.segment_dict.keys():
+            sum_points += segment_point_num_ref[keys]
+
+        if verbose:
+            self.logger.log(f"TOTAL CONVEXES IN MESH: {len(mesh.cvid())}")
+            self.logger.log(f"TOTAL POINTS IN SEGMENT REF: {sum_points}")
+            self.logger.log(f"CVID: {mesh.cvid()}")
+
+        offset = 0  
         for keys in tree.segment_dict.keys():
             first = True
             for i in range(segment_point_num_ref[keys]):
@@ -226,17 +246,78 @@ class GetFEMHandler1D(Tree):
                     mesh.set_region(keys+1, convex_id)
                     first = False
                 else:
-                    mesh.set_region(keys+10000, convex_id)
-                    mesh.region_merge(keys+1, keys+10000)
-                    mesh.delete_region(keys+10000)
+                    mesh.set_region(keys+100000, convex_id)
+                    mesh.region_merge(keys+1, keys+100000)
+                    mesh.delete_region(keys+100000)
             offset += segment_point_num_ref[keys]
 
         if verbose:
             mesh.display()
             self.logger.log(mesh)
+
         mesh.save("mesh1D.txt")
 
         return mesh, node_point_ref
+
+    def build_1D_mesh(self, tree:Tree, verbose=False) -> Tuple[any,Dict]:
+        node_point_ref = {}
+        GT = gf.GeoTrans("GT_PK(1,1)")
+        mesh = gf.Mesh('empty', 3)
+
+        # Iterate through the segments of the tree and make connectivity maps
+        for keys in tree.segment_dict.keys():
+            node_1_id = tree.segment_dict[keys].node_1_id
+            node_2_id = tree.segment_dict[keys].node_2_id
+
+            # Generate pusedo nodes in order to increase the cell count in 1D
+            # adjusting the connectivity as appropriate
+            if self.num_cells > 1:
+                node_1_pos = tree.node_dict[node_1_id].location()
+                node_2_pos = tree.node_dict[node_2_id].location()
+
+                base_cell_size = 10e-5
+                adjusted_cell_size = base_cell_size / self.num_cells
+                length = tree.length(keys)
+
+                # If the length of the segment is shorter than the interval, ensure first and second point
+                num_intervals = max([int(length // adjusted_cell_size),1])
+                points_in_seg = np.linspace(node_1_pos,node_2_pos, num_intervals+1)
+
+            else:
+                points_in_seg = np.array([node_1_pos,node_2_pos])
+            
+            # Add the points to the mesh and create convexes between them.
+            convexes_in_seg = []
+            for i in range(len(points_in_seg)-1):
+                convex_id = mesh.add_convex(GT,np.transpose([points_in_seg[i],points_in_seg[i+1]]))
+                convexes_in_seg.append(convex_id)
+                if i == 0:
+                    first_pid = min(mesh.pid_from_cvid(convex_id)[0])
+                    node_point_ref.update({node_1_id:first_pid})
+            second_pid = max(mesh.pid_from_cvid(convex_id)[0])
+            node_point_ref.update({node_2_id:second_pid})
+
+            mesh.set_region(keys+1, np.transpose(convexes_in_seg))
+
+        if verbose:
+            self.logger.log(f"TOTAL CONVEXES IN MESH: {len(mesh.cvid())}")
+            self.logger.log(f"CVID: {mesh.cvid()}")
+
+        if verbose:
+            mesh.display()
+            self.logger.log(mesh)
+            self.logger.log(node_point_ref)
+
+        mesh.save("mesh1D.txt")
+
+        return mesh, node_point_ref
+
+    @staticmethod
+    def _point_already_exists(new_point, existing_points, tolerance=1e-10):
+        for idx, point in enumerate(existing_points):
+            if np.linalg.norm(point - new_point) < tolerance:
+                return True, idx
+        return False, -1
 
 
     def build_fluid_elements(self, mesh):
@@ -294,6 +375,8 @@ class GetFEMHandler1D(Tree):
             self.mim, self.p_element, self.v_element_dict = self.build_fluid_elements(mesh1D)
             # Create the h_elements in advance
             self.make_haematocrit_elements(tree, mesh1D)
+            self.logger.log("NEW MESH HAS BEEN GENERATED")
+            self.new_static = True
         # self.logger.log(self.p_element)
         
         
@@ -303,41 +386,49 @@ class GetFEMHandler1D(Tree):
         self.u_tot = u_tot
         p_dofs = self.p_element.nbdof()
         Full_MAT = gf.Spmat("empty", dof_total, dof_total)
-        Full_VEC = np.zeros(dof_total)
+        if h_solution is None:
+            self.Static_MAT = gf.Spmat("empty", dof_total, dof_total)
+            self.Full_VEC = np.zeros(dof_total)
         x = np.zeros(dof_total)
 
         # Iterate through each segment to obtain its local self contribution
         shift = 0
         for keys in tree.segment_dict.keys():
-            Mvvi, Dvvi = self._build_Mvvi_and_Dvvi(keys, tree, h_solution=h_solution)
             u_dofs = self.v_element_dict[keys+1].nbdof()
 
+            Mvvi = self._build_Mvvi(keys, tree, h_solution=h_solution)
             # Add the Mvvi component to the monolithic matrix
             Full_MAT.add(range(shift,shift+u_dofs),range(shift,shift+u_dofs),Mvvi)
-            # Add the Dvvi component to the monolithic matrix
-            Full_MAT.add(range(shift,shift+u_dofs),range(u_tot,u_tot+p_dofs),-Dvvi)
-            # Add the DvviT component to the monolithic matrix
-            Dvvi.transpose()
-            Full_MAT.add(range(u_tot,u_tot+p_dofs),range(shift,shift+u_dofs),Dvvi)
+
+            if self.new_static is True:
+                Dvvi = self._build_Dvvi(keys, tree)
+                # Add the Dvvi component to the monolithic matrix
+                self.Static_MAT.add(range(shift,shift+u_dofs),range(u_tot,u_tot+p_dofs),-Dvvi)
+                # Add the DvviT component to the monolithic matrix
+                Dvvi.transpose()
+                self.Static_MAT.add(range(u_tot,u_tot+p_dofs),range(shift,shift+u_dofs),Dvvi)
             
             shift += u_dofs
-            
-        self.inlet, self.outlet, self.junc = self._mark_junctions_in_mesh(mesh1D,tree,self.node_point_ref)
         
-        Jvv_empty = gf.Spmat("empty", p_dofs, u_tot)
-        Jvv = self._build_Jvv_contributions(tree,Jvv_empty)
+        if self.new_static is True:
+            self.inlet, self.outlet, self.junc = self._mark_junctions_in_mesh(mesh1D,tree,self.node_point_ref)
+            
+            Jvv_empty = gf.Spmat("empty", p_dofs, u_tot)
+            Jvv = self._build_Jvv_contributions(tree,Jvv_empty)
 
-        Full_MAT.add(range(u_tot,u_tot+p_dofs),range(0,u_tot), Jvv)
-        Jvv.transpose()
-        Full_MAT.add(range(0,u_tot),range(u_tot,u_tot+p_dofs), -Jvv)
+            self.Static_MAT.add(range(u_tot,u_tot+p_dofs),range(0,u_tot), Jvv)
+            Jvv.transpose()
+            self.Static_MAT.add(range(0,u_tot),range(u_tot,u_tot+p_dofs), -Jvv)
 
-        Bu_vector = np.zeros(u_tot)
-        Bu_vector = self._build_boundary_contributions(tree,Bu_vector)
+            Bu_vector = np.zeros(u_tot)
+            Bu_vector = self._build_boundary_contributions(tree,Bu_vector)
 
-        Full_VEC[:u_tot] = Bu_vector
+            self.Full_VEC[:u_tot] = Bu_vector
 
         px = np.empty(p_dofs)
         ux = np.empty(u_tot)   
+
+        Full_MAT.add(range(0,dof_total), range(0,dof_total), self.Static_MAT)
 
         if verbose:
             self.logger.log(mesh1D)
@@ -345,69 +436,54 @@ class GetFEMHandler1D(Tree):
                 self.logger.log(self.v_element_dict[key])
 
         if output == 'PETSc':
-            b = self._Numpy_to_Petsc(Full_VEC)
+            b = self._Numpy_to_Petsc(self.Full_VEC)
             A = self._Spmat_to_Petsc(Full_MAT)
             return A, b, ux, px, mesh1D, x
         elif output == 'Spmat':
-            return Full_MAT, Full_VEC, self.p_element, self.v_element_dict, mesh1D, x
+            return Full_MAT, self.Full_VEC, self.p_element, self.v_element_dict, mesh1D, x
 
-    def _build_Mvvi_and_Dvvi(self, segment_id:int, tree:Tree, h_solution:Dict=None, verbose=False):
+    def _build_Mvvi(self, segment_id:int, tree:Tree, h_solution:Dict=None, verbose=False):
         R = tree.segment_dict[segment_id].radius
         area = tree.segment_dict[segment_id].area()
-        lx, ly, lz = tree.get_tangent_versor(segment_id)
 
         if h_solution == None:
             # Use inlet haematocrit eveywhere
-            mu_v = BloodflowHelper.pries_viscosity(self.haematocrit_inlet, R*1e6) * 1e-3
-            h_mean = self.haematocrit_inlet
+            mu_v = self.pries_viscosity(self.haematocrit_inlet, R*1e6) * 1e-3
         else:
             # Use previous solution everywhere
             segment_solution = h_solution[segment_id+1]
             self.fluid_viscosity = {}
             self.fluid_viscosity.update({segment_id+1:np.empty_like(segment_solution)})
-            h_mean = np.mean(segment_solution)
 
             for i, h_val in enumerate(segment_solution):
-                self.fluid_viscosity[segment_id+1][i] = BloodflowHelper.pries_viscosity(h_val, R*1e6) * 1e-3
+                self.fluid_viscosity[segment_id+1][i] = self.pries_viscosity(h_val, R*1e6) * 1e-3
             mu_v = np.mean(self.fluid_viscosity[segment_id+1])
 
         if verbose:
             self.logger.log(f"Presumed solution:")
             self.logger.log(f"Segment {segment_id}")
-            self.logger.log(f"Hval mean {h_mean}")
             self.logger.log(f"Viscosity {mu_v}")
+
+        scale_term = 8*(mu_v/(R*R)*area)
+
+        Mvvi = gf.asm_mass_matrix(self.mim, self.v_element_dict[segment_id+1],self.v_element_dict[segment_id+1],segment_id+1)
+        Mvvi.scale(scale_term)
+        
+        return Mvvi
+
+    def _build_Dvvi(self, segment_id:int, tree:Tree):
+        area = tree.segment_dict[segment_id].area()
+        lx, ly, lz = tree.get_tangent_versor(segment_id)
 
         # Establish the FEM model, and assign variables to it
         model=gf.Model('real') # real or complex space.
         model.add_fem_variable("p", self.p_element)
         model.add_fem_variable("u", self.v_element_dict[segment_id+1])
 
-        if h_solution == None:
-            model.add_initialized_data("mu_v", [mu_v])
-        else:
-            model.add_fem_variable("mu_v", self.h_element_dict[segment_id+1])
-            model.set_variable("mu_v", self.fluid_viscosity[segment_id+1])
-            model.disable_variable("mu_v")
-
-        scale_term = 8*(mu_v/(R*R)*area)
-
-        model.add_initialized_data("radius", [R])
         model.add_initialized_data("area", [area])
-        
-        model.add_initialized_data("alpha", [8])
-        model.add_initialized_data("zero", [0])
         model.add_initialized_data("lx", [lx])
         model.add_initialized_data("ly", [ly])
         model.add_initialized_data("lz", [lz])
-
-
-        Mvvi = gf.asm_mass_matrix(self.mim, self.v_element_dict[segment_id+1],self.v_element_dict[segment_id+1],segment_id+1)
-        Mvvi.scale(scale_term)
-
-        # model.add_nonlinear_term(self.mim, "alpha*(mu_v/sqr(radius))*area*u.Test_u",segment_id+1)
-        # model.assembly("build_matrix")
-        # Mvvi = model.tangent_matrix()
-        #self.logger.log(Mvvi)
 
         duTest_ds = "(Grad_Test_u(1).[lx,ly,lz](1)+Grad_Test_u(2).[lx,ly,lz](2)+Grad_Test_u(3).[lx,ly,lz](3))"
         pv_expression = f"area*p.{duTest_ds}"
@@ -415,10 +491,34 @@ class GetFEMHandler1D(Tree):
         #self.logger.log(Dvvi)
 
         model.clear()
+
+        return Dvvi
+
+    def pries_viscosity(self, haematocrit_discharge, radius, temperature=37):
+        #basic establishing coefficients
+        H = haematocrit_discharge
+        diameter = 2 * radius
+        #chain of viscosity calculations
+        viscosity_water_0 = 1.808 #centipoise viscosity at 0 degrees celcius
+        viscosity_ref = 1.8*viscosity_water_0/(1+0.0337*temperature+0.00022*temperature*temperature) #reference viscosity adjusting from water to blood
+        #viscosity_nominal = viscosity_ref*(6*np.exp(-0.085*diameter)+3.2-2.44*np.exp(-0.06*np.power(diameter, 0.645))) #value of a nominal viscosity with H=0.45
+        viscosity_nominal_ref = (6*np.exp(-0.085*diameter)+3.2-2.44*np.exp(-0.06*np.power(diameter, 0.645)))
+        C11 = (0.8+np.exp(-0.075*diameter)) #C is a diameter dependent parameter
+        C12 = (-1+1/(1+np.power(diameter, 12)*1e-11))
+        C1 = C11*C12
+        C2 = 1/(1+np.power(diameter, 12)*1e-11)
+        C = C1 + C2
         
+        #V1 = (viscosity_nominal/viscosity_ref)-1
+        V1 = (viscosity_nominal_ref)-1
+        # self.logger.log(f"H: {H}, C: {C}")
+        V2 = (np.power(1-H,C)-1)/(np.power(1-0.45,C)-1)
+        V3 = np.power((diameter/(diameter-1.1)),2)
+        
+        relative_viscosity = ((1+V1*V2*V3)*V3)
+        viscosity_vessel = viscosity_ref*relative_viscosity
 
-        return Mvvi, Dvvi
-
+        return viscosity_vessel
     
     def _mark_junctions_in_mesh(self, mesh1D, tree:Tree, node_point_ref:Dict, verbose=False):
         gf.util_trace_level(level=1)
@@ -493,7 +593,7 @@ class GetFEMHandler1D(Tree):
 
                 is_trivial = first_cv in mesh1D.region(branch_region) and other_cv not in mesh1D.region(branch_region)
                 if verbose:
-                    self.logger.log(f"PID = {p1}")
+                    self.logger.log(f"PID = {p0}")
                     self.logger.log(f"First cv = {first_cv}, other cv = {other_cv}, trivial? = {is_trivial}")
                 if is_trivial:
                     if verbose:
@@ -501,7 +601,7 @@ class GetFEMHandler1D(Tree):
                     if not p0 in junction_pids.keys():
                         nb_trivial += 1
                         mesh1D.set_region(fer, [cvid,1])
-                        junction_pids.update({p1:{"region":fer, "branches":[]}})
+                        junction_pids.update({p0:{"region":fer, "branches":[]}})
                         fer += 1
                     junction_pids[p0]["branches"].append(-branch_region)
 
@@ -770,7 +870,7 @@ class GetFEMHandler1D(Tree):
 
         return self.h_element_dict
 
-    def algorithmic_haematocrit(self, tree:Tree, mesh1D, u_solution:Dict=None, h_solution:dict=None, verbose=False) -> np.ndarray:
+    def algorithmic_haematocrit_recursive(self, tree:Tree, mesh1D, u_solution:Dict=None, h_solution:dict=None, verbose=False) -> np.ndarray:
         # Check if a u_solution was supplied
         if u_solution == None:
             raise ValueError("You must pass a velocity solution to this function")
@@ -791,20 +891,17 @@ class GetFEMHandler1D(Tree):
                 h_solution.update({keys:temp_h_sol_vec})
 
         num_segments = tree.count_segments()
-        self.fluxes_start = np.zeros(num_segments)
-        self.fluxes_end = np.zeros(num_segments)
-        self.direction = np.zeros(num_segments)
-        self.H_segment_start = np.zeros(num_segments)
-        self.H_segment_end = np.zeros(num_segments)
-        self.H_populated = np.zeros(num_segments)
+        self.fluxes_start = np.zeros(num_segments) #
+        self.fluxes_end = np.zeros(num_segments) #
+        direction = np.zeros(num_segments)
+        self.H_segment_start = np.zeros(num_segments) #
+        self.H_segment_end = np.zeros(num_segments) #
+        self.H_populated = np.zeros(num_segments) #
 
         num_nodes = tree.count_nodes()
-        self.num_segments_into_node = np.zeros(num_nodes)
-        self.num_segments_outof_node = np.zeros(num_nodes)
-        self.inlet_marker = np.zeros(num_nodes)
-
-        self.fluid_into_node = np.zeros(num_nodes)
-        self.fluid_outof_node = np.zeros(num_nodes)
+        self.num_segments_into_node = np.zeros(num_nodes) #
+        self.num_segments_outof_node = np.zeros(num_nodes) #
+        inlet_marker = np.zeros(num_nodes)
 
         for keys in tree.segment_dict.keys():
             area = tree.area(keys)
@@ -817,7 +914,7 @@ class GetFEMHandler1D(Tree):
             node_2_id = tree.segment_dict[keys].node_2_id
 
             if velocity > 0:
-                self.direction[keys] += 1
+                direction[keys] += 1
                 velocity_start = np.abs(u_solution[keys+1][0])
                 velocity_end = np.abs(u_solution[keys+1][-1])
 
@@ -828,11 +925,9 @@ class GetFEMHandler1D(Tree):
                 self.fluxes_end[keys] = flux_end
 
                 self.num_segments_into_node[node_2_id] += 1
-                self.fluid_into_node[node_2_id] += flux_end
                 self.num_segments_outof_node[node_1_id] += 1
-                self.fluid_outof_node[node_1_id] += flux_start
             else:
-                self.direction[keys] -= 1
+                direction[keys] -= 1
                 velocity_start = np.abs(u_solution[keys+1][-1])
                 velocity_end = np.abs(u_solution[keys+1][0])
 
@@ -843,11 +938,22 @@ class GetFEMHandler1D(Tree):
                 self.fluxes_end[keys] = flux_end
 
                 self.num_segments_into_node[node_1_id] += 1
-                self.fluid_into_node[node_1_id] += flux_start
                 self.num_segments_outof_node[node_2_id] += 1
-                self.fluid_outof_node[node_2_id] += flux_end
 
-        
+        # for keys in tree.node_dict.keys():
+        #     if self.num_segments_outof_node[keys] == 2 and self.num_segments_into_node[keys] == 0:
+        #         self.logger.log("ERROR IN FLOW DIRECTIONS USING LAST H SOLUTION")
+        #         x_output = []
+        #         for keys in h_solution.keys():
+        #             x_output.extend(np.array(h_solution[keys]))
+        #         return x_output, self.h_element_dict
+        #     if self.num_segments_outof_node[keys] == 0 and self.num_segments_into_node[keys] == 2:
+        #         self.logger.log("ERROR IN FLOW DIRECTIONS USING LAST H SOLUTION")
+        #         x_output = []
+        #         for keys in h_solution.keys():
+        #             x_output.extend(np.array(h_solution[keys]))
+        #         return x_output, self.h_element_dict
+
         self.split_frac = np.ones(num_segments)
 
         for keys in tree.node_dict.keys():
@@ -857,7 +963,7 @@ class GetFEMHandler1D(Tree):
                     out_seg_ids = []
                     seg_ids, node_side = tree.check_node_segment_ids(keys)
                     for i in range(len(seg_ids)):
-                        if self.direction[seg_ids[i]] > 0:
+                        if direction[seg_ids[i]] > 0:
                             if node_side[i] == 2:
                                 in_seg_ids.append(seg_ids[i])
                             else:
@@ -868,19 +974,27 @@ class GetFEMHandler1D(Tree):
                             else:
                                 out_seg_ids.append(seg_ids[i])
 
+                    if verbose:
+                        self.logger.log(f"SEG_IDS = {seg_ids}, NODE_SIDE = {node_side}")
+                        self.logger.log(f"IN_SEG_IDS = {in_seg_ids}, OUT_SEG_IDS = {out_seg_ids}")
+                        for seg_ids in in_seg_ids:
+                            self.logger.log(f"INLET VELOCITY = {self.fluxes_end[seg_ids]}")
+                        for seg_ids in out_seg_ids:
+                            self.logger.log(f"OUTLET VELOCITY = {self.fluxes_start[seg_ids]}")
+
                     D_parent = 2*tree.segment_dict[in_seg_ids[0]].radius * 10**6
                     D_1 = 2*tree.segment_dict[out_seg_ids[0]].radius * 10**6
                     D_2 = 2*tree.segment_dict[out_seg_ids[1]].radius * 10**6
 
-                    if self.direction[in_seg_ids[0]] > 0:
+                    if direction[in_seg_ids[0]] > 0:
                         parent_flux = self.fluxes_end[in_seg_ids[0]]
                     else:
                         parent_flux = self.fluxes_start[in_seg_ids[0]]
-                    if self.direction[out_seg_ids[0]] > 0:    
+                    if direction[out_seg_ids[0]] > 0:    
                         child_flux_1 = self.fluxes_end[out_seg_ids[0]]
                     else:
                         child_flux_1 = self.fluxes_start[out_seg_ids[0]]
-                    if self.direction[out_seg_ids[1]] > 0:    
+                    if direction[out_seg_ids[1]] > 0:    
                         child_flux_2 = self.fluxes_end[out_seg_ids[1]]
                     else:
                         child_flux_2 = self.fluxes_start[out_seg_ids[1]]
@@ -896,13 +1010,17 @@ class GetFEMHandler1D(Tree):
                     self.split_frac[out_seg_ids[0]] = FQE1#*(parent_flux/child_flux_1)
                     self.split_frac[out_seg_ids[1]] = FQE2#*(parent_flux/child_flux_2)
                 else:
-                    self.inlet_marker[keys] = 1
+                    inlet_marker[keys] = 1
 
-        for i in range(len(self.inlet_marker)):
-            if self.inlet_marker[i] == 1:
+        if verbose:
+            self.logger.log("SPLIT FRAC FINAL:")
+            self.logger.log(self.split_frac)
+
+        for i in range(len(inlet_marker)):
+            if inlet_marker[i] == 1:
                 seg_id, node_side = tree.check_node_segment_ids(i)
                 self.H_populated[seg_id[0]] = 1
-                if self.direction[seg_id[0]] > 0:
+                if direction[seg_id[0]] > 0:
                     self.H_segment_start[seg_id[0]] = self.haematocrit_inlet
                     self.H_segment_end[seg_id[0]] = self.H_segment_start[seg_id[0]]*self.fluxes_start[seg_id[0]]/self.fluxes_end[seg_id[0]]
                 self._populate_haematocrit_recursive(tree,seg_id[0],i,verbose)
@@ -921,7 +1039,7 @@ class GetFEMHandler1D(Tree):
             
             # Process the array
             for current_segment in zero_positions:
-                if self.direction[current_segment] > 0:
+                if direction[current_segment] > 0:
                     starting_node = tree.segment_dict[current_segment].node_1_id
                 else:
                     starting_node = tree.segment_dict[current_segment].node_2_id
@@ -944,7 +1062,7 @@ class GetFEMHandler1D(Tree):
                         self.H_segment_start[current_segment] = H_in_child
                         self.H_segment_end[current_segment] = self.H_segment_start[current_segment] * self.fluxes_start[current_segment] / self.fluxes_end[current_segment]
                         if verbose:
-                            self.logger.log(f"Segment {current_segment} populated with H_value: {self.H_segment_start[current_segment]}")
+                            self.logger.log(f"Segment {current_segment} populated with H_value through Anastomosis: {self.H_segment_start[current_segment]}")
                         self._populate_haematocrit_recursive(tree,current_segment,starting_node,verbose)
             
             # Check if the number of zeros is decreasing
@@ -955,15 +1073,19 @@ class GetFEMHandler1D(Tree):
         
         if verbose:
             self.logger.log("All segments populated with H values")
-            self.logger.log(self.direction)
+            self.logger.log(direction)
 
         x_output = []
         for keys in self.h_element_dict.keys():
             # temp_h_sol_vec = np.full(self.h_element_dict[keys].nbdof(),self.H_segment[keys-1])
-            if self.direction[keys-1] > 0:
+            if direction[keys-1] > 0:
                 temp_h_sol_vec = np.linspace(self.H_segment_start[keys-1],self.H_segment_end[keys-1],self.h_element_dict[keys].nbdof())
             else:
                 temp_h_sol_vec = np.linspace(self.H_segment_end[keys-1],self.H_segment_start[keys-1],self.h_element_dict[keys].nbdof())
+
+            if verbose:
+                self.logger.log(f"Segment {keys-1}")
+                self.logger.log(temp_h_sol_vec)
             x_output.extend(temp_h_sol_vec)
 
         x_output = np.array(x_output)
@@ -974,8 +1096,296 @@ class GetFEMHandler1D(Tree):
             self.logger.log("Final Vector")
             self.logger.log(x_output)
 
+        # cleanup
+        self.fluxes_start = None #
+        self.fluxes_end = None #
+        self.H_segment_start = None #
+        self.H_segment_end = None #
+        self.H_populated = None #
+        self.num_segments_into_node = None #
+        self.num_segments_outof_node = None #
+
 
         return x_output, self.h_element_dict
+
+    def algorithmic_haematocrit(self, tree:Tree, mesh1D, u_solution:Dict=None, h_solution:dict=None, verbose=False) -> np.ndarray:
+        # Check if a u_solution was supplied
+        if u_solution == None:
+            raise ValueError("You must pass a velocity solution to this function")
+
+        # Check if v_elements exist
+        if type(self.v_element_dict) != dict:
+            raise ValueError("This function can only be called after build_monolithic_vessel as it requires some internal components")
+        
+        # Create the h_elements if necessary
+        if not hasattr(self, 'h_element_dict'):
+            self.make_haematocrit_elements(tree, mesh1D)
+
+        # check if h_solution was supplied and set it to initial if it is not
+        if h_solution == None:
+            h_solution = {}
+            for keys in self.h_element_dict.keys():
+                temp_h_sol_vec = np.full(self.h_element_dict[keys].nbdof(),self.haematocrit_inlet)
+                h_solution.update({keys:temp_h_sol_vec})
+
+        num_segments = tree.count_segments()
+        self.fluxes_start = np.zeros(num_segments) #
+        self.fluxes_end = np.zeros(num_segments) #
+        direction = np.zeros(num_segments)
+        self.H_segment_start = np.zeros(num_segments) #
+        self.H_segment_end = np.zeros(num_segments) #
+        self.H_populated = np.zeros(num_segments) #
+
+        num_nodes = tree.count_nodes()
+        self.num_segments_into_node = np.zeros(num_nodes) #
+        self.num_segments_outof_node = np.zeros(num_nodes) #
+        inlet_marker = np.zeros(num_nodes)
+
+        for keys in tree.segment_dict.keys():
+            area = tree.area(keys)
+            velocity = np.mean(u_solution[keys+1])
+
+            self.H_segment_start[keys] = h_solution[keys+1][0]
+            self.H_segment_end[keys] = h_solution[keys+1][-1]
+
+            node_1_id = tree.segment_dict[keys].node_1_id
+            node_2_id = tree.segment_dict[keys].node_2_id
+
+            if velocity > 0:
+                direction[keys] += 1
+                velocity_start = np.abs(u_solution[keys+1][0])
+                velocity_end = np.abs(u_solution[keys+1][-1])
+
+                flux_start = area*velocity_start
+                self.fluxes_start[keys] = flux_start
+            
+                flux_end = area*velocity_end
+                self.fluxes_end[keys] = flux_end
+
+                self.num_segments_into_node[node_2_id] += 1
+                self.num_segments_outof_node[node_1_id] += 1
+            else:
+                direction[keys] -= 1
+                velocity_start = np.abs(u_solution[keys+1][-1])
+                velocity_end = np.abs(u_solution[keys+1][0])
+
+                flux_start = area*velocity_start
+                self.fluxes_start[keys] = flux_start
+            
+                flux_end = area*velocity_end
+                self.fluxes_end[keys] = flux_end
+
+                self.num_segments_into_node[node_1_id] += 1
+                self.num_segments_outof_node[node_2_id] += 1
+
+        self.split_frac = np.ones(num_segments)
+
+        for keys in tree.node_dict.keys():
+            if self.num_segments_outof_node[keys] > self.num_segments_into_node[keys]:
+                if tree.check_node_internal(keys):
+                    in_seg_ids = []
+                    out_seg_ids = []
+                    seg_ids, node_side = tree.check_node_segment_ids(keys)
+                    for i in range(len(seg_ids)):
+                        if direction[seg_ids[i]] > 0:
+                            if node_side[i] == 2:
+                                in_seg_ids.append(seg_ids[i])
+                            else:
+                                out_seg_ids.append(seg_ids[i])
+                        else:
+                            if node_side[i] == 1:
+                                in_seg_ids.append(seg_ids[i])
+                            else:
+                                out_seg_ids.append(seg_ids[i])
+
+                    if verbose:
+                        self.logger.log(f"SEG_IDS = {seg_ids}, NODE_SIDE = {node_side}")
+                        self.logger.log(f"IN_SEG_IDS = {in_seg_ids}, OUT_SEG_IDS = {out_seg_ids}")
+                        for seg_ids in in_seg_ids:
+                            self.logger.log(f"INLET VELOCITY = {self.fluxes_end[seg_ids]}")
+                        for seg_ids in out_seg_ids:
+                            self.logger.log(f"OUTLET VELOCITY = {self.fluxes_start[seg_ids]}")
+
+                    D_parent = 2*tree.segment_dict[in_seg_ids[0]].radius * 10**6
+                    D_1 = 2*tree.segment_dict[out_seg_ids[0]].radius * 10**6
+                    D_2 = 2*tree.segment_dict[out_seg_ids[1]].radius * 10**6
+
+                    if direction[in_seg_ids[0]] > 0:
+                        parent_flux = self.fluxes_end[in_seg_ids[0]]
+                    else:
+                        parent_flux = self.fluxes_start[in_seg_ids[0]]
+                    if direction[out_seg_ids[0]] > 0:    
+                        child_flux_1 = self.fluxes_end[out_seg_ids[0]]
+                    else:
+                        child_flux_1 = self.fluxes_start[out_seg_ids[0]]
+                    if direction[out_seg_ids[1]] > 0:    
+                        child_flux_2 = self.fluxes_end[out_seg_ids[1]]
+                    else:
+                        child_flux_2 = self.fluxes_start[out_seg_ids[1]]
+
+                    FQB = child_flux_1/parent_flux
+
+                    H_parent = self.H_segment_end[in_seg_ids[0]]
+
+                    
+                    FQE1 = self._fractional_Erythrocytes(FQB, D_parent, D_1, D_2, H_parent)
+                    FQE2 = 1-FQE1
+
+                    self.split_frac[out_seg_ids[0]] = FQE1#*(parent_flux/child_flux_1)
+                    self.split_frac[out_seg_ids[1]] = FQE2#*(parent_flux/child_flux_2)
+                else:
+                    inlet_marker[keys] = 1
+
+        if verbose:
+            self.logger.log("SPLIT FRAC FINAL:")
+            self.logger.log(self.split_frac)
+
+        graph = self._make_directed_graph(tree,direction)
+        self._populate_haematocrit_directed_dfs(tree,graph,self.haematocrit_inlet)
+
+        x_output = []
+        for keys in self.h_element_dict.keys():
+            # temp_h_sol_vec = np.full(self.h_element_dict[keys].nbdof(),self.H_segment[keys-1])
+            if direction[keys-1] > 0:
+                temp_h_sol_vec = np.linspace(self.H_segment_start[keys-1],self.H_segment_end[keys-1],self.h_element_dict[keys].nbdof())
+            else:
+                temp_h_sol_vec = np.linspace(self.H_segment_end[keys-1],self.H_segment_start[keys-1],self.h_element_dict[keys].nbdof())
+
+            if verbose:
+                self.logger.log(f"Segment {keys-1}")
+                self.logger.log(temp_h_sol_vec)
+            x_output.extend(temp_h_sol_vec)
+
+        x_output = np.array(x_output)
+
+        if verbose:
+            self.logger.log("Initial Vector")
+            self.logger.log(h_solution)
+            self.logger.log("Final Vector")
+            self.logger.log(x_output)
+
+        # cleanup
+        self.fluxes_start = None #
+        self.fluxes_end = None #
+        self.H_segment_start = None #
+        self.H_segment_end = None #
+        self.H_populated = None #
+        self.num_segments_into_node = None #
+        self.num_segments_outof_node = None #
+
+
+        return x_output, self.h_element_dict
+
+    def _make_directed_graph(self,tree:Tree,direction:np.ndarray) -> DirectedGraph:
+        graph = DirectedGraph()
+        for seg_id in tree.segment_dict.keys():
+            node_1_id = tree.segment_dict[seg_id].node_1_id
+            node_2_id = tree.segment_dict[seg_id].node_2_id
+            if direction[seg_id] > 0:
+                graph.add_edge(node_1_id,node_2_id,seg_id)
+            elif direction[seg_id] < 0:
+                graph.add_edge(node_2_id,node_1_id,seg_id)
+            else:
+                raise ValueError("Undetermined vessel flow direction in directional graph building.")
+        return graph
+
+
+    def _populate_haematocrit_directed_dfs(self, tree:Tree, graph:DirectedGraph, h_value:float, verbose=False):
+        start_nodes = tree.get_node_ids_inlet()
+        stack = [(start_node, 0) for start_node in start_nodes]  # List of tuples: [(node, incoming_edges_remaining), ...]
+        buffer = []
+        visited = set()
+        # self.logger.log(graph)
+        
+
+        while stack:
+            # self.logger.log(f"stack = {stack}")
+            current_node, incoming_edges_remaining = stack.pop()
+
+            # Check if all incoming edges are processed
+            if incoming_edges_remaining == 0:
+                # Your logic to populate values for a specific node goes here
+                # Case where current node is an inlet 
+                if graph.incoming_edges_count[current_node] == 0:
+                    for neighbor in graph.adjacency_list[current_node]:
+                        downstream_seg_id = graph.edge_list[current_node][neighbor]
+                        self.H_populated[downstream_seg_id] = 1
+                        self.H_segment_start[downstream_seg_id] = h_value
+                        self.H_segment_end[downstream_seg_id] = h_value
+                        if verbose:
+                            self.logger.log(f"Segment {downstream_seg_id} populated with H = {self.H_segment_start[downstream_seg_id]:.2g} and {self.H_segment_end[downstream_seg_id]:.2g} via case 1")
+
+                # Case where the current node has 1 upstream vessel
+                if graph.incoming_edges_count[current_node] == 1:
+                    # Identify the segment ID associated with the upstream vessel
+                    local_seg_ids, _ = tree.check_node_segment_ids(current_node)
+                    for downstream_node in graph.adjacency_list[current_node]:
+                        remove_seg_id = graph.edge_list[current_node][downstream_node]
+                        local_seg_ids.remove(remove_seg_id)
+                    # Case where the current node has 1 or 2 downstream vessels
+                    for neighbor in graph.adjacency_list[current_node]:
+                        downstream_seg_id = graph.edge_list[current_node][neighbor]
+                        # self.logger.log(f"Downstream seg IDs: {downstream_seg_id}")
+                        # self.logger.log(f"Local seg IDs: {local_seg_ids}")
+                        for upstream_seg_id in local_seg_ids:
+                            self.H_populated[downstream_seg_id] = 1
+                            self.H_segment_start[downstream_seg_id] = self.H_segment_end[upstream_seg_id] * self.split_frac[downstream_seg_id] * self.fluxes_end[upstream_seg_id] / self.fluxes_start[downstream_seg_id]
+                            self.H_segment_end[downstream_seg_id] = self.H_segment_start[downstream_seg_id] * self.fluxes_start[downstream_seg_id] / self.fluxes_end[downstream_seg_id]
+                        if verbose:
+                            self.logger.log(f"Segment {downstream_seg_id} populated with H = {self.H_segment_start[downstream_seg_id]:.2g} and {self.H_segment_end[downstream_seg_id]:.2g} via case 2 with split frac {self.split_frac[downstream_seg_id]:.2g}")
+                            # self.logger.log(f"Upstream H {self.H_segment_end[upstream_seg_id]}, Split frac {self.split_frac[downstream_seg_id]}, Upstream Flux {self.fluxes_end[upstream_seg_id]}, Local Flux {self.fluxes_start[downstream_seg_id]}")
+
+                # Case where the current node has 2 upstream vessels
+                if graph.incoming_edges_count[current_node] == 2:
+                    # Case where the current node has 1 downstream vessels
+                    for neighbor in graph.adjacency_list[current_node]:
+                        downstream_seg_id = graph.edge_list[current_node][neighbor]
+                        local_seg_ids, _ = tree.check_node_segment_ids(current_node)
+                        local_seg_ids.remove(downstream_seg_id)
+                        self.H_segment_start[downstream_seg_id] = 0
+                        for upstream_seg_id in local_seg_ids:
+                            self.H_populated[downstream_seg_id] = 1
+                            self.H_segment_start[downstream_seg_id] += self.H_segment_end[upstream_seg_id] * self.split_frac[downstream_seg_id] * self.fluxes_end[upstream_seg_id] / self.fluxes_start[downstream_seg_id]
+                        self.H_segment_end[downstream_seg_id] = self.H_segment_start[downstream_seg_id] * self.fluxes_start[downstream_seg_id] / self.fluxes_end[downstream_seg_id]
+                        if verbose:
+                            self.logger.log(f"Segment {downstream_seg_id} populated with H = {self.H_segment_start[downstream_seg_id]} and {self.H_segment_end[downstream_seg_id]} via case 2")
+                # Mark the node as visited
+                visited.add(current_node)
+
+                # Add unvisited neighbors to the stack with updated incoming edges count
+                stack.extend((neighbor, graph.incoming_edges_count[neighbor] - 1) for neighbor in graph.adjacency_list[current_node] if neighbor not in visited)
+                for neighbor in graph.adjacency_list[current_node]:
+                    if neighbor in visited:
+                        # self.logger.log(f"visited neighbor {neighbor}")
+                        for i, (node_id, incoming_edges_remaining) in enumerate(buffer):
+                            if node_id == neighbor:
+                                # Decrement the incoming_edges_remaining by 1
+                                # self.logger.log("Process to decrement buffer")
+                                buffer[i] = (node_id, incoming_edges_remaining - 1)
+                                break  # Stop searching once the ID is found
+            else:
+                # Push the current node back onto the stack with decreased incoming edges count
+                buffer.append((current_node, incoming_edges_remaining))
+                # Mark the node as visited
+                visited.add(current_node)
+
+            # self.logger.log(f"buffer = {buffer}")
+
+            # Check if any two entries in the stack are the same
+            for i in range(len(stack)):
+                for j in range(i + 1, len(stack)):
+                    if stack[i] == stack[j]:
+                        # self.logger.log("Matching stack entries.")
+                        a,b = stack.pop(j)
+                        stack[i] = (a,b-1)
+
+            for i, (node_id, incoming_edges_remaining) in enumerate(buffer):
+                if incoming_edges_remaining == 0:
+                    # pop the id and edges in no more incoming info needed
+                    node_id, incoming_edges_remaining = buffer.pop(i)
+                    stack.extend([(node_id, incoming_edges_remaining)])
+
+        return
 
     def _populate_haematocrit_recursive(self,tree:Tree,seg_id:int,starting_node:int,verbose=True):
         node_1_id = tree.segment_dict[seg_id].node_1_id
@@ -983,7 +1393,7 @@ class GetFEMHandler1D(Tree):
 
         if node_1_id == starting_node:
             next_node = node_2_id
-        if node_2_id == starting_node:
+        elif node_2_id == starting_node:
             next_node = node_1_id
 
         if self.num_segments_outof_node[next_node] >= self.num_segments_into_node[next_node]:
@@ -994,15 +1404,10 @@ class GetFEMHandler1D(Tree):
                 self.H_segment_start[next_segment] = self.H_segment_end[seg_id] * self.split_frac[next_segment] * self.fluxes_end[seg_id] / self.fluxes_start[next_segment]
                 self.H_segment_end[next_segment] = self.H_segment_start[next_segment] * self.fluxes_start[next_segment] / self.fluxes_end[next_segment]
                 if verbose:
-                    self.logger.log(f"Segment {next_segment} populated with H_value: {self.H_segment_start[next_segment]}")
+                    self.logger.log(f"Segment {next_segment} populated with H_value through Recursion: {self.H_segment_start[next_segment]}")
                 self._populate_haematocrit_recursive(tree,next_segment,next_node,verbose)
 
-
-
-
-
-
-        
+        return
 
 
     def build_monolithic_haematocrit(self, tree:Tree, mesh1D, u_solution:Dict=None, h_solution:Dict=None, tolerance_scale:float=1, output="PETSc", verbose = False) -> Tuple[gf.Spmat,np.ndarray,Dict,np.ndarray]:
@@ -1283,8 +1688,8 @@ class GetFEMHandler1D(Tree):
 
         return Mat
     
-    @staticmethod
-    def _fractional_Erythrocytes(FQB, D_f, D, D_2, H_f):
+    # @staticmethod
+    def _fractional_Erythrocytes(self, FQB, D_f, D, D_2, H_f):
         scale = (1-H_f)/D_f
         A = -13.29*((((D)**2 / (D_2)**2) - 1) / (((D)**2 / (D_2)**2) + 1) ) * scale
         B = 1 + 6.98 * scale
@@ -1299,6 +1704,9 @@ class GetFEMHandler1D(Tree):
             FQE = step_3
         elif FQB >= (1-X0):
             FQE = 1
+        else:
+            FQE = 0.5
+            self.logger.log(f"Error in haematocrit distribution function, relative flow not numeric.")
         
         return FQE
 
@@ -1979,13 +2387,7 @@ class GetFEMHandler3D(Tissue,Tree):
 
         return self.p_element,self.v_element,self.mim, mesh3D
 
-
-    def build_monolithic_tissue(self, tree:Tree=None, tissue:Tissue=None, new_mesh=False, mesh="tissue.msh", boundary="ROBIN", p_data=None, cylinder_test=False, verbose=False) -> Tuple[gf.Spmat, np.ndarray, gf.MeshIm, gf.MeshFem, gf.MeshFem, gf.Mesh]:
-        if not (boundary == "ROBIN" or boundary == "DIR"):
-            raise ValueError("Supported boundary strings are only 'ROBIN' and 'DIR'")
-        
-        # Suppress getfem text outputs
-        gf.util_trace_level(level=1)
+    def make_mesh(self, new_mesh=False, mesh="tissue.msh", tissue:Tissue=None, cylinder_test=False, verbose=False) -> gf.Mesh:
         # Make/Import mesh
         if new_mesh:
             if verbose:
@@ -1995,6 +2397,17 @@ class GetFEMHandler3D(Tissue,Tree):
             if verbose:
                 self.logger.log("Loading Mesh...")
             mesh3D = gf.Mesh('load', mesh)
+        
+        return mesh3D
+
+    def build_monolithic_tissue(self, tree:Tree=None, tissue:Tissue=None, mesh3D:gf.Mesh=None, boundary="ROBIN", p_data=None, cylinder_test=False, verbose=False,mem_handler=None) -> Tuple[gf.Spmat, np.ndarray, gf.MeshIm, gf.MeshFem, gf.MeshFem]:
+        # self.memory_tracker = mem_handler
+        # self.memory_tracker.print_mem("Starting 3D Haemodynamics")
+        if not (boundary == "ROBIN" or boundary == "DIR"):
+            raise ValueError("Supported boundary strings are only 'ROBIN' and 'DIR'")
+        
+        # Suppress getfem text outputs
+        gf.util_trace_level(level=1)
 
         if cylinder_test:
             tol = 1e-8
@@ -2025,8 +2438,10 @@ class GetFEMHandler3D(Tissue,Tree):
             
             tissue_boundaries = [1,2,3,4,5,6]
         # self.logger.log(mesh3D)
+        # self.memory_tracker.print_mem("Post Boundary Regions")
 
         self.make_haemodynamic_elements(mesh3D=mesh3D)
+        # self.memory_tracker.print_mem("Post FE creation")
 
         ut_dofs = self.v_element.nbdof()
         pt_dofs = self.p_element.nbdof()
@@ -2036,14 +2451,19 @@ class GetFEMHandler3D(Tissue,Tree):
         Full_MAT = gf.Spmat("empty", dof_total, dof_total)
         Full_VEC = np.zeros(dof_total)
 
+        # self.memory_tracker.print_mem("Post MAT Initialization")
+
         Mtt = self._build_Mtt()
+        # self.memory_tracker.print_mem("Post Mtt")
         Dtt = self._build_Dtt()
+        # self.memory_tracker.print_mem("Post Dtt")
 
         Full_MAT.add(range(0,ut_dofs),range(0,ut_dofs), Mtt)
 
         Full_MAT.add(range(0,ut_dofs),range(ut_dofs,ut_dofs+pt_dofs), -Dtt)
         Dtt.transpose()
         Full_MAT.add(range(ut_dofs,ut_dofs+pt_dofs),range(0,ut_dofs),Dtt)
+        # self.memory_tracker.print_mem("Post Full MAT")
 
         if boundary == "ROBIN":
             Mtt_aug, RHS = self._build_tissue_bc_robin(p_data, tissue_boundaries, cylinder_test)
@@ -2063,7 +2483,7 @@ class GetFEMHandler3D(Tissue,Tree):
         #     Full_MAT.add(pos, pos, identity)
         #     Full_VEC[pos] = 0
 
-        return Full_MAT, Full_VEC, self.mim, self.p_element, self.v_element, mesh3D#A, b, ux, px, domain, x, offset
+        return Full_MAT, Full_VEC, self.mim, self.p_element, self.v_element#A, b, ux, px, domain, x, offset
 
     def _build_Mtt(self) -> gf.Spmat:
         scale_term = self.interstitial_viscosity/self.tissue_hydraulic_conductivity
@@ -2845,10 +3265,162 @@ class GetFEMHandler3D(Tissue,Tree):
 
         return LHS, RHS
 
+    def make_attractor_elements(self, mesh3D:gf.Mesh):
+        self.attractor_element = gf.MeshFem(mesh3D,1)
+        self.attractor_element.set_fem(gf.Fem('FEM_PK(3,1)'))
 
-    
+        return self.attractor_element
 
-    def _build_final_MAT(self, Mat3D:gf.Spmat, Mat1D:gf.Spmat, Bvv:gf.Spmat, Bvt:gf.Spmat, Btv:gf.Spmat, Btt:gf.Spmat, verbose=False) -> gf.Spmat:
+    def build_base_attractor_field(self, mesh3D:gf.Mesh, verbose=False) -> Tuple[gf.Spmat, np.ndarray, gf.MeshIm, gf.MeshFem]:
+        # Suppress getfem text outputs
+        gf.util_trace_level(level=1)
+
+        cvfid1 = mesh3D.outer_faces_with_direction([0,0,-1],1)
+        cvfid2 = mesh3D.outer_faces_with_direction([0,0,1],1)
+        cvfid3 = mesh3D.outer_faces_with_direction([0,-1,0],1)
+        cvfid4 = mesh3D.outer_faces_with_direction([0,1,0],1)
+        cvfid5 = mesh3D.outer_faces_with_direction([-1,0,0],1)
+        cvfid6 = mesh3D.outer_faces_with_direction([1,0,0],1)
+
+        BOTTOM = mesh3D.set_region(1,cvfid1)
+        TOP = mesh3D.set_region(2,cvfid2)
+        LEFT = mesh3D.set_region(3,cvfid3)
+        RIGHT = mesh3D.set_region(4,cvfid4)
+        BACK = mesh3D.set_region(5,cvfid5)
+        FRONT = mesh3D.set_region(6,cvfid6)
+        
+        tissue_boundaries = [1,2,3,4,5,6]
+
+        self.make_attractor_elements(mesh3D)
+
+        dof_total = self.attractor_element.nbdof()
+
+        Full_MAT = gf.Spmat("empty", dof_total, dof_total)
+        Full_VEC = np.zeros(dof_total)
+
+        Dat = self._build_Dat()
+        Kat = self._build_Kat()
+        Full_MAT.add(range(0,dof_total),range(0,dof_total), -Dat)
+        Full_MAT.add(range(0,dof_total),range(0,dof_total), -Kat)
+
+        Dat_aug, RHS = self._build_attractor_bc_robin(tissue_boundaries)
+        Full_MAT.add(range(0,dof_total),range(0,dof_total), Dat_aug)
+        Full_VEC += RHS
+
+        # RHS = self._build_attractor_signal(mesh1D, tree, tissue)
+        # Full_VEC += RHS
+
+        return Full_MAT, Full_VEC, self.mim, self.attractor_element
+
+    def _build_Dat(self)-> gf.Spmat:
+        attractor_diffusion_coef = 1e-8
+        scale_term = attractor_diffusion_coef
+        dof_total = self.attractor_element.nbdof()
+        scale = np.ones(dof_total)
+        scale = scale*scale_term
+        Dat = gf.asm_laplacian(self.mim, self.attractor_element, self.attractor_element, scale)
+
+        return Dat
+
+    def _build_Kat(self) -> gf.Spmat:
+        degradation_rate_constant = 6e-2 #×10−3 s−1
+        Ka = degradation_rate_constant
+
+        # Establish the FEM model, and assign variables to it
+        model=gf.Model('real') # real or complex space.
+        model.add_fem_variable("a", self.vegf_element)
+        model.add_initialized_data("Ka", [Ka])
+
+        model.add_linear_term(self.mim, "Ka*a.Test_a")
+
+        model.assembly("build_matrix")
+        Kat = model.tangent_matrix()
+
+        return Kat
+
+    def _build_attractor_bc_robin(self, tissue_boundaries:List[int]) -> Tuple[gf.Spmat, np.ndarray]:
+        beta_at = 0
+        far_field_attractor = 0
+        # Establish the FEM model, and assign variables to it
+        model=gf.Model('real') # real or complex space.
+        model.add_fem_variable("a", self.attractor_element)
+
+        model.add_initialized_data("beta_at", [beta_at])
+        model.add_initialized_data("cat", [far_field_attractor])
+
+        for boundary in tissue_boundaries:
+            model.add_source_term(self.mim, "-beta_at*cat.Test_a", boundary)
+            model.add_linear_term(self.mim, "beta_at*a.Test_a", boundary)
+
+        model.assembly()
+        LHS = model.tangent_matrix()
+        RHS = model.rhs()
+
+        return LHS, RHS
+        
+    def _build_vessel_inhibition_signal(self, mesh1D:gf.Mesh, tree:Tree, tissue:Tissue, signal_intensity:float=1) -> np.ndarray:
+        attractor_element_1d = gf.MeshFem(mesh1D,1)
+        attractor_element_1d.set_fem(gf.Fem('FEM_PK(1,1)'))
+        mimv = gf.MeshIm(mesh1D, gf.Integ('IM_GAUSS1D(6)')) 
+
+        Mbar, Mlin = self._build_auxillary_matricies(mesh1D,attractor_element_1d,self.attractor_element,tree,tissue)
+
+        model=gf.Model('real') # real or complex space.
+        model.add_fem_variable("a", attractor_element_1d)
+        model.add_linear_term(mimv, "a.Test_a")
+        model.assembly("build_matrix")
+        Bvv = model.tangent_matrix()
+        model.clear()
+
+        Btv = gf.Spmat('mult', Mlin, Bvv)
+
+        signal_points = None
+        used_dofs = []
+        for keys in tree.segment_dict.keys():
+            dof_ids = attractor_element_1d.basic_dof_on_region(keys+1)
+            # Iterate through the subset and check if an ID has been used
+            filtered_subset = [id for id in dof_ids if id not in used_dofs]
+            # Record the retrieved IDs in the used_ids list
+            used_dofs.extend(filtered_subset)
+            signal_points_on_region = attractor_element_1d.basic_dof_nodes(filtered_subset)
+            # Create a row filled with the segment_id
+            new_row1 = np.zeros_like(signal_points_on_region[0, :])
+            new_row2 = np.full_like(signal_points_on_region[0, :], keys)
+            # Stack the original array with the new row
+            signal_points_on_region = np.vstack([signal_points_on_region, new_row1, new_row2])
+            if signal_points is None:
+                signal_points = signal_points_on_region
+            else:
+                signal_points = np.hstack([signal_points,signal_points_on_region])
+
+        signal_points = np.transpose(signal_points)
+        signal_vector = tree.measure_inhibition_signal(signal_points)
+        #Inhibited regions have a binary signal where true is inhibited. We want non-inhibited regions to attract.
+        signal_vector = np.ones_like(signal_vector)-signal_vector
+        signal_vector *= signal_intensity
+        signal_vector = signal_vector*1e-10
+        
+
+        RHS_segment_signal = Btv.mult(signal_vector)
+        return RHS_segment_signal
+
+    def _build_tip_cell_signal(self, sprout:dict, signal_intensity:float=2) -> np.ndarray:
+        temp_point_mesh = gf.Mesh("empty", 3)
+        tip_loc = sprout.get_tip_loc()
+        temp_point_mesh.add_point(np.transpose(tip_loc))
+        
+        pts = temp_point_mesh.pts()
+        Mlin = gf.asm_interpolation_matrix(self.attractor_element,pts)
+        signal_vector = np.full(1,signal_intensity)*1e-14
+
+        Mlin.transpose()
+        RHS_tip_signal = Mlin.mult(signal_vector)
+
+        return RHS_tip_signal
+
+
+    def _build_final_MAT(self, Mat3D:gf.Spmat, Mat1D:gf.Spmat, Bvv:gf.Spmat, Bvt:gf.Spmat, Btv:gf.Spmat, Btt:gf.Spmat, mem_tracker) -> gf.Spmat:
+        mem_tracker.print_mem("###### Enter MAT assembly")
         # Get sizes necessary for matrix arrangement
         tissue_size = Mat3D.size()
         Btt_size = Btt.size()
@@ -2865,22 +3437,23 @@ class GetFEMHandler3D(Tissue,Tree):
         #Pv = Bvv_size[0]
 
         FinalMat = gf.Spmat('empty',Tt+Tv, Tt+Tv)
-
+        mem_tracker.print_mem("###### Initialize MAT assembly")
+        
         # Assign 3D contributions to the matrix
         FinalMat.add(range(0,Tt),range(0,Tt),Mat3D)
-        # Assign 1D contributions to the matrix
-        FinalMat.add(range(Tt,Tt+Tv),range(Tt,Tt+Tv),Mat1D)
+        mem_tracker.print_mem("###### Step 1")
         # Assign 1D-3D exchange contributions to the matrix
         FinalMat.add(range(Tt+Uv,Tt+Tv),range(Tt+Uv,Tt+Tv),Bvv)
+        mem_tracker.print_mem("###### Step 2")
         FinalMat.add(range(Ut,Tt),range(Ut,Tt),Btt)
+        mem_tracker.print_mem("###### Step 3")
         FinalMat.add(range(Tt+Uv,Tt+Tv),range(Ut,Tt),-Bvt)
+        mem_tracker.print_mem("###### Step 4")
         FinalMat.add(range(Ut,Tt),range(Tt+Uv,Tt+Tv),-Btv)
+        mem_tracker.print_mem("###### Step 5")
 
-        if verbose:
-            self.logger.log("########################################################")
-            self.logger.log("1D exchange matrix for pressure:")
-            self.logger.log(Bvv.full())
-            self.logger.log("########################################################")
+        FinalMat.add(range(Tt,Tt+Tv),range(Tt,Tt+Tv),Mat1D)
+        mem_tracker.print_mem("###### Step 6")
 
         return FinalMat
 
@@ -3117,6 +3690,29 @@ class GetFEMHandler3D(Tissue,Tree):
         
         pvfem.export_to_vtk(save_string+"/full_vessel_pressure_and_oxygen_"+run_string+".vtk",\
             pvfem, model.variable("pv"), "Pressure Vessel",ovfem, model.variable("ov"), "Oxygen Vessel")
+
+    def save_attraction_field(self,save_string:str,run_string:str,afem:gf.MeshFem,x_tree:np.ndarray,x_sprouts:dict,iteration:int=None):
+        if not iteration is None:
+            run_string = f"{run_string}_{iteration}"
+
+        model=gf.Model('real') # real or complex space.
+        model.add_fem_variable("a_vessel", afem)
+
+        model.set_variable("a_vessel",x_tree)
+
+        afem.export_to_vtk(save_string+"/attractor_field_vessel_"+run_string+".vtk",\
+            afem,model.variable("a_vessel"),"Vessel Attractor Field")
+
+        for key in x_sprouts.keys():
+            x_sprout = x_sprouts[key]
+            string = f"a_sprout_{key}"
+            model.add_fem_variable(string, afem)
+            model.set_variable(string,x_sprout)
+
+            afem.export_to_vtk(save_string+f"/attractor_field_sprout_{key}_"+run_string+".vtk",\
+                afem,model.variable(string),f"Sprout {key} Attractor Field")
+        
+
 
 
     def __str__(self):

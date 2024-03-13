@@ -1,7 +1,7 @@
 from cmath import nan
 from classes.GeometryClasses import TissueHandler, Tree, Segment, Node, Junction, Tissue
 from classes.GetFEMClasses import GetFEMHandler1D,GetFEMHandler3D
-from classes.ConfigClass import Config, Logger
+from classes.ConfigClass import Config, Logger, MemoryHandler
 import json
 import numpy as np
 from petsc4py import PETSc
@@ -14,6 +14,7 @@ import pyvista as pv
 import time
 import os
 import matplotlib.pyplot as plt
+import gc
 from typing import List, Dict, Tuple, Union
 
 
@@ -134,6 +135,11 @@ class MatrixHandler(Tree):
         self.mesh_path = mesh_path
         self.new_mesh = new_mesh
         self.cylinder_test = cylinder_test
+        self.mesh3D = self.getfem_handler_3D.make_mesh(new_mesh,mesh_path,tissue,cylinder_test)
+        if self.new_mesh == True:
+            self.new_mesh = False
+
+        self.initial_3D_haemodynamic_completed = False
 
         self.reset_system()
 
@@ -141,51 +147,77 @@ class MatrixHandler(Tree):
 
         self.logger = logger
 
-    def build(self):
+
+    def build(self,memory_tracker=None,track_mem=True):
+        if track_mem is True:
+            if not hasattr(self,"memory_tracker"):
+                self.memory_tracker = MemoryHandler()
+            self.memory_tracker.print_mem("Entering Build Function")
+
         if self.matrix_type == "Haemodynamic":
             if self.fedback_haematocrit:
                 hx = self.solution_haematocrit["hx"]
-                Av, bv, self.pvfem, self.uvfem_dict, self.mesh1D, x = self.getfem_handler_1D.build_monolithic_vessel(\
+                self.Av, self.bv, self.pvfem, self.uvfem_dict, self.mesh1D, x = self.getfem_handler_1D.build_monolithic_vessel(\
                     self.tree,hx,output='Spmat',mesh1D=self.mesh1D)
+                if track_mem is True:
+                    self.memory_tracker.print_mem("### Post Haemodynamic 1D")
             else:
-                Av, bv, self.pvfem, self.uvfem_dict, self.mesh1D, x = self.getfem_handler_1D.build_monolithic_vessel(\
+                self.Av, self.bv, self.pvfem, self.uvfem_dict, self.mesh1D, x = self.getfem_handler_1D.build_monolithic_vessel(\
                     self.tree,output='Spmat')
+                if track_mem is True:
+                    self.memory_tracker.print_mem("### Post Haemodynamic 1D")
             
-            if self.fedback_haemodynamic:
-                ptx = self.solution_haemodynamic["ptx"]
-                At, bt, mimt, self.ptfem, self.utfem, self.mesh3D = self.getfem_handler_3D.build_monolithic_tissue(\
-                    self.tree,self.tissue,self.new_mesh,self.mesh_path,"ROBIN",ptx,self.cylinder_test)
+            if not self.initial_3D_haemodynamic_completed:
+                if self.fedback_haemodynamic:
+                    ptx = self.solution_haemodynamic["ptx"]
+                    At, bt, mimt, self.ptfem, self.utfem = self.getfem_handler_3D.build_monolithic_tissue(\
+                        self.tree,self.tissue,self.mesh3D,"ROBIN",ptx,self.cylinder_test)
+                    if track_mem is True:
+                        self.memory_tracker.print_mem("### Post Haemodynamic 3D")
+                
+                else:
+                    At, bt, mimt, self.ptfem, self.utfem = self.getfem_handler_3D.build_monolithic_tissue(\
+                        self.tree,self.tissue,self.mesh3D,"ROBIN",None,self.cylinder_test)
+                    if track_mem is True:
+                        self.memory_tracker.print_mem("### Post Haemodynamic 3D")
             
-            else:
-                At, bt, mimt, self.ptfem, self.utfem, self.mesh3D = self.getfem_handler_3D.build_monolithic_tissue(\
-                    self.tree,self.tissue,self.new_mesh,self.mesh_path,"ROBIN",None,self.cylinder_test)
+                self.At = At
+                self.bt = bt
+                self.initial_3D_haemodynamic_completed = True
 
-            if self.new_mesh == True:
-                self.new_mesh = False
-            
+
             mimv = self.getfem_handler_1D.mim
-            if not self.fedback_haemodynamic:
+            if not self.fedback_haemodynamic or not hasattr(self, 'Bvv'):
                 Mbar, Mlin = self.getfem_handler_3D._build_auxillary_matricies(self.mesh1D, self.pvfem, self.ptfem, self.tree,self.tissue)
                 self.Bvv, self.Bvt, self.Btv, self.Btt = self.getfem_handler_3D._build_exchange_matricies(\
                     mimv, self.pvfem, Mbar, Mlin, self.mesh1D, self.tree)
+                if track_mem is True:
+                    self.memory_tracker.print_mem("### Post First Auxillary MAT Build")
 
-            self.A = self.getfem_handler_3D._build_final_MAT(At, Av, self.Bvv, self.Bvt, self.Btv, self.Btt)
-            self.b = self.getfem_handler_3D._build_final_VEC(bt, bv, self.Bvv, self.Btv)
+            self.memory_tracker.print_mem("### Pre Haemodynamic MAT Assembly")
+            if self.fedback_haemodynamic and hasattr(self, 'A'):
+                del self.A
+                self.A = self.getfem_handler_3D._build_final_MAT(self.At, self.Av, self.Bvv, self.Bvt, self.Btv, self.Btt, self.memory_tracker)
+            else:
+                self.A = self.getfem_handler_3D._build_final_MAT(self.At, self.Av, self.Bvv, self.Bvt, self.Btv, self.Btt, self.memory_tracker)
+            if track_mem is True:
+                self.memory_tracker.print_mem("### Post Haemodynamic MAT Assembly")
+
+            self.b = self.getfem_handler_3D._build_final_VEC(self.bt, self.bv, self.Bvv, self.Btv)
+            if track_mem is True:
+                self.memory_tracker.print_mem("### Post Haemodynamic VEC Assembly")
+
+            return
 
         if self.matrix_type == "Haematocrit":
             if self.fedback_haemodynamic:
-                if self.fedback_haematocrit:
-                    uvx = self.solution_haemodynamic["uvx"]
-                    hx = self.solution_haematocrit["hx"]
-                    self.Ah, self.bh, self.hvfem_dict, xh = self.getfem_handler_1D.build_monolithic_haematocrit(\
-                        self.tree,self.mesh1D,uvx,hx,self.tolerance_scale,output='Spmat',verbose=False)
-                else:
-                    uvx = self.solution_haemodynamic["uvx"]
-                    self.Ah, self.bh, self.hvfem_dict, xh = self.getfem_handler_1D.build_monolithic_haematocrit(\
-                        self.tree,self.mesh1D,uvx,tolerance_scale=self.tolerance_scale,output='Spmat',verbose=False)
+                h_vector = self.algorithmic_haematocrit()
+                self.memory_tracker.print_mem("### Post Haematocrit Solution")
             else:
                 raise ValueError("A 1D velocity solution must be fed back to the handler before the haematocrit system can be built")
         
+            return h_vector
+
         if self.matrix_type == "Oxygen":
             if self.fedback_haematocrit and self.fedback_haemodynamic:
                 hx = self.solution_haematocrit["hx"]
@@ -198,27 +230,43 @@ class MatrixHandler(Tree):
                 ovx = self.solution_oxygen["ovx"]
                 Ao, bo, self.ovfem, xo = self.getfem_handler_1D.build_monolithic_oxygen(\
                     self.tree,self.mesh1D,uvx,hx,ovx,output="Spmat",verbose=False)
+                if track_mem is True:
+                    self.memory_tracker.print_mem("### Post Oxygen 1D")
             else:
                 Ao, bo, self.ovfem, xo = self.getfem_handler_1D.build_monolithic_oxygen(\
                     self.tree,self.mesh1D,uvx,hx,output="Spmat",verbose=False)
+                if track_mem is True:
+                    self.memory_tracker.print_mem("### Post Oxygen 1D")
             
             if self.fedback_oxygen:
                 otx = self.solution_oxygen["otx"]
                 Ato, bto, mimt, self.otfem = self.getfem_handler_3D.build_monolithic_oxygen_tissue(\
                     self.mesh3D,utx,otx,self.cylinder_test)
+                if track_mem is True:
+                    self.memory_tracker.print_mem("### Post Oxygen 3D")
             else:
                 Ato, bto, mimt, self.otfem = self.getfem_handler_3D.build_monolithic_oxygen_tissue(\
                     self.mesh3D,utx,None,self.cylinder_test)
+                if track_mem is True:
+                    self.memory_tracker.print_mem("### Post Oxygen 3D")
 
             mimv = self.getfem_handler_1D.mim
-            if not self.fedback_oxygen:
+            if not self.fedback_oxygen or not hasattr(self, 'Bvvo'):
                 Mbar, Mlin = self.getfem_handler_3D._build_auxillary_matricies(\
                     self.mesh1D, self.ovfem, self.otfem, self.tree, self.tissue)
                 self.Bvvo, self.Bvto, self.Btvo, self.Btto = self.getfem_handler_3D._build_oxygen_exchange(\
                     mimv, self.ovfem, Mbar, Mlin, self.mesh1D, self.tree)
+                if track_mem is True:
+                    self.memory_tracker.print_mem("### Post Oxygen Auxillary")
 
             self.Ao = self.getfem_handler_3D._build_final_oxygen_MAT(Ato, Ao, self.Bvvo, self.Bvto, self.Btvo, self.Btto)
-            self.bo = self.getfem_handler_3D._build_final_oxygen_VEC(bto, bo)        
+            if track_mem is True:
+                self.memory_tracker.print_mem("### Post Oxygen MAT Assembly")
+            self.bo = self.getfem_handler_3D._build_final_oxygen_VEC(bto, bo)
+            if track_mem is True:
+                self.memory_tracker.print_mem("### Post Oxygen VEC Assembly")   
+
+            return
 
         if self.matrix_type == "VEGF":
             if self.fedback_oxygen and self.fedback_haemodynamic:
@@ -231,8 +279,12 @@ class MatrixHandler(Tree):
                 self.mesh3D,utx,otx,self.cylinder_test)
             self.Av = Atv
             self.bv = btv
+            if track_mem is True:
+                self.memory_tracker.print_mem("### Post VEGF Assembly")   
 
-    def build2(self):
+            return
+
+    def build_old(self):
         if self.matrix_type == "Haemodynamic":
             if "hx" in self.solution_haematocrit.keys():
                 hx = self.solution_haematocrit["hx"]
@@ -566,7 +618,7 @@ class MatrixHandler(Tree):
                 xh,self.hvfem_dict = self.getfem_handler_1D.algorithmic_haematocrit(self.tree,self.mesh1D,uvx,hx)
             else:
                 uvx = self.solution_haemodynamic["uvx"]
-                xh,self.hvfem_dict = self.getfem_handler_1D.algorithmic_haematocrit(self.tree,self.mesh1D,uvx)
+                xh,self.hvfem_dict = self.getfem_handler_1D.algorithmic_haematocrit(self.tree,self.mesh1D,uvx,None)
         else:
             raise ValueError("A 1D velocity solution must be fed back to the handler before the haematocrit system can be built")
         
@@ -590,6 +642,16 @@ class MatrixHandler(Tree):
 
     def feedback_post_process(self, x:np.ndarray, dictionary_key:str):
         self.solution_post_process.update({dictionary_key:x})
+
+    def build_vessel_attractor_field(self,sprout_dict:dict):
+        self.mesh1D,_ = self.getfem_handler_1D.build_1D_mesh(self.tree)
+        A_base,b_base,mim,attractor_element = self.getfem_handler_3D.build_base_attractor_field(self.mesh3D)
+        RHS_TREE_AUG = self.getfem_handler_3D._build_vessel_inhibition_signal(self.mesh1D,self.tree,self.tissue)
+        RHS_SPROUT_AUG = {}
+        for key in sprout_dict.keys():
+            RHS_SPROUT_AUG.update({key:self.getfem_handler_3D._build_tip_cell_signal(sprout_dict[key])})
+
+        return A_base,b_base,RHS_TREE_AUG,RHS_SPROUT_AUG
 
     def set_haemodynamic(self):
         self.matrix_type = "Haemodynamic"
@@ -967,6 +1029,7 @@ class MatrixHandler(Tree):
         self.fedback_haematocrit = False
         self.fedback_oxygen = False
         self.fedback_vegf = False
+        
 
 
     def oxygen_summary(self):
@@ -1051,6 +1114,14 @@ class MatrixSolver(MatrixHandler):
     def __init__(self, logger:Logger, mat_handler:MatrixHandler):
         self.logger = logger
         self._mat_handler = mat_handler
+        self.ksp = self._make_solver()
+
+    @staticmethod
+    def _make_solver() -> PETSc.KSP:
+        # Set up the KSP solver
+        ksp = PETSc.KSP().create(PETSc.COMM_WORLD)
+        ksp.setType("preonly")
+        return ksp
 
     @staticmethod
     def _Vector_to_Petsc(np_vec:np.ndarray) -> PETSc.Vec:
@@ -1067,55 +1138,106 @@ class MatrixSolver(MatrixHandler):
         vec.assemble()
         return vec
 
-    # @staticmethod
-    # def _Spmat_to_Petsc(spmat):
-    #     m,n = spmat.size()
-    #     col_pointer, rows = spmat.csc_ind()
-    #     csc_vals = spmat.csc_val()
-    
-    #     mat = PETSc.Mat().create(comm=PETSc.COMM_WORLD)
-    #     mat.setSizes(((None, m), (None, n)))
-    #     mat.setType('seqaij')
-    #     mat.setFromOptions()
-    #     mat.setUp()
-
-    #     # Iterate over the columns
-    #     for col in range(n):
-    #         start_idx = col_pointer[col]
-    #         end_idx = col_pointer[col + 1]
-    #         diag_fix = False
-
-    #         # Iterate over the non-zero values in the current column
-    #         for i in range(start_idx, end_idx):
-    #             row = rows[i]
-    #             val = csc_vals[i]
-    #             mat.setValue(row, col, val) 
-    #             if row == col:
-    #                 diag_fix = False
-            
-    #         if diag_fix:
-    #             mat.setValue(col, col, 0.0) 
-
-    #     mat.assemble()
-
-    #     return mat
-
-    @staticmethod
-    def _Spmat_to_Petsc(spmat) -> PETSc.Mat:
-        build_time1 = time.time()
+    def _Spmat_to_Petsc2(self,spmat) -> PETSc.Mat:
+        # for i in range(100000):
+        #     print(f"iteration {i}")
         m, n = spmat.size()
-        col_pointer, rows = spmat.csc_ind()
+        csc_pointer, rows = spmat.csc_ind()
         csc_vals = spmat.csc_val()
-        build_time2 = time.time() - build_time1
 
-        build_time1 = time.time()
-        mat = PETSc.Mat().createAIJWithArrays([m,n],[col_pointer,rows,csc_vals],comm=PETSc.COMM_WORLD)
+        csr_pointer, cols, csr_vals = self.csr_csc_converter(m,n,csc_pointer,rows,csc_vals)
+        triplets = self.csc_to_triplets(csc_pointer,rows,csc_vals)
+        # print(triplets)
+
+        mat = PETSc.Mat().createDense([m,n],comm=PETSc.COMM_WORLD)
+        mat.setPreallocationCSR([csr_pointer, cols, csr_vals])
+        # mat.setValues(triplets[0],triplets[1],triplets[2],addv=False)
+
+        # mat = PETSc.Mat().createAIJ([m,n],csr=[csr_pointer, cols, csr_vals],comm=PETSc.COMM_WORLD)
+
+        mat.assemble()
+
+        return mat
+
+    def _Spmat_to_Petsc(self,spmat) -> PETSc.Mat:
+        m, n = spmat.size()
+        csc_pointer, rows = spmat.csc_ind()
+        csc_vals = spmat.csc_val()
+
+        mat = PETSc.Mat().createAIJ([m,n],csr=[csc_pointer, rows, csc_vals],comm=PETSc.COMM_WORLD)
 
         mat.assemble()
         mat.transpose()
-        build_time2 = time.time() - build_time1
 
         return mat
+
+    @staticmethod
+    def csr_to_triplets(Ap, Aj, Ax):
+        triplets = []
+
+        for row in range(len(Ap) - 1):
+            for jj in range(Ap[row], Ap[row + 1]):
+                col = Aj[jj]
+                value = Ax[jj]
+                triplets.append([row, col, value])
+
+        return triplets
+
+    @staticmethod
+    def csc_to_triplets(Bp, Bi, Bx):
+        triplets = [[],[],[]]
+
+        for col in range(len(Bp) - 1):
+            for ii in range(Bp[col], Bp[col + 1]):
+                row = Bi[ii]
+                value = Bx[ii]
+                triplets[0].append(row)
+                triplets[1].append(col)
+                triplets[2].append(value)
+
+        return triplets
+
+
+    @staticmethod
+    def csr_csc_converter(n_row:int, n_col:int, Ap:np.ndarray, Aj:np.ndarray, Ax:np.ndarray) -> Tuple[np.ndarray,np.ndarray,np.ndarray]:
+        # This function converts from the csr format to the csc format. This is the equivalent operation the csc->csr.
+        nnz = Ap[n_row]
+
+        # Compute number of non-zero entries per column of A
+        Bp = [0] * n_col
+
+        for n in range(nnz):
+            Bp[Aj[n]] += 1
+
+        # Cumsum the nnz per column to get Bp[]
+        cumsum = 0
+        for col in range(n_col):
+            temp = Bp[col]
+            Bp[col] = cumsum
+            cumsum += temp
+        Bp.append(nnz)
+
+        Bi = [0] * nnz
+        Bx = [0] * nnz
+
+        for row in range(n_row):
+            for jj in range(Ap[row], Ap[row + 1]):
+                col = Aj[jj]
+                dest = Bp[col]
+
+                Bi[dest] = row
+                Bx[dest] = Ax[jj]
+
+                Bp[col] += 1
+
+        # Reset Bp to store the starting index of each column in the CSC format
+        last = 0
+        for col in range(n_col + 1):
+            temp = Bp[col]
+            Bp[col] = last
+            last = temp
+
+        return Bp, Bi, Bx
 
     @staticmethod
     def _Petsc_to_Numpy(Vec) -> np.ndarray:
@@ -1135,38 +1257,40 @@ class MatrixSolver(MatrixHandler):
         return A,b,x
 
     def solve_haemodynamic(self, relaxation=1, verbose=False) -> Tuple[int,int,int,int]:
+        if not hasattr(self,"mem"):
+            self.mem = MemoryHandler()
         # Set the system to haemodynamic and get the A,b,x matricies
+        self.mem.print_mem("########################## Inside Top Loop")
         self._mat_handler.set_haemodynamic()
-
+        self.mem.print_mem("########################## Set State")
         build_time1 = time.time()
         self._mat_handler.build()
+        self.mem.print_mem("########################## Build")
         build_time2 = build_time1-time.time()
         if verbose:
             self.logger.log(f"Time to build Matrix: {-build_time2}")
 
         matrix_time1 = time.time()
         A,b,x = self._getAbx()
+        self.mem.print_mem("########################## Retrieve MAT")
         matrix_time2 = matrix_time1-time.time()
         if verbose:
             self.logger.log(f"Time to convert to PETSc: {-matrix_time2}")
 
         # Set up the KSP solver
-        ksp = PETSc.KSP().create(MPI.COMM_WORLD)
-        ksp.setOperators(A)  # Set the matrix for the solver
-        ksp.setType("preonly")
-
+        self.ksp.setOperators(A)  # Set the matrix for the solver
         # Create the preconditioner object
-        pc = ksp.getPC()
-
+        pc = self.ksp.getPC()
+  
         pc.setType("lu")
         pc.setFactorSolverType("mumps")
         pc.setFactorSetUpSolverType()
         pc.getFactorMatrix().setMumpsIcntl(icntl=24, ival=1)
         pc.getFactorMatrix().setMumpsIcntl(icntl=25, ival=0)
 
-
         solve_time1 = time.time()
-        ksp.solve(b,x)
+        self.ksp.solve(b,x)
+        self.mem.print_mem("########################## SOLVE")
         solve_time2 = solve_time1-time.time()
         if verbose:
             self.logger.log(f"Time to solve system: {-solve_time2}")
@@ -1175,65 +1299,33 @@ class MatrixSolver(MatrixHandler):
         
         step_diff_utx,step_diff_ptx,step_diff_uvx,step_diff_pvx = \
             self._mat_handler.feedback_solution(solution_vector,relaxation)
+        self.mem.print_mem("########################## Feedback")
 
-        self.logger.log("P_SOLUTION")
-        np.set_printoptions(precision=0, suppress=True)
-        self.logger.log(self._mat_handler.solution_haemodynamic["pvx"])
-        np.set_printoptions(precision=8, suppress=False)
+        if verbose:
+            self.logger.log("P_SOLUTION")
+            np.set_printoptions(precision=0, suppress=True)
+            self.logger.log(self._mat_handler.solution_haemodynamic["pvx"])
+            np.set_printoptions(precision=8, suppress=False)
 
-        ksp.destroy()
+        # Reset the KSP object before reusing it
+        self.ksp.reset()
         A.destroy()
         b.destroy()
         x.destroy()
-
+    
+        self.mem.print_mem("########################## FIN")
         return step_diff_utx,step_diff_ptx,step_diff_uvx,step_diff_pvx
 
+    
     def solve_haematocrit(self, relaxation:float=1, tolerance_scale:float=1, verbose=False, visualize=False) -> int:
         self._mat_handler.set_haematocrit()
 
-        # build_time1 = time.time()
-        # self._mat_handler.tolerance_scale = tolerance_scale
-        # self._mat_handler.build()
-        # build_time2 = build_time1-time.time()
-        # if verbose:
-        #     self.logger.log(f"Time to build Matrix: {-build_time2}")
-
-        # matrix_time1 = time.time()
-        # A,b,x = self._getAbx()
-
-        # #A.view()
-
-        # if visualize:
-        #     matrix = self._mat_handler.active_array().full()
-        #     plt.figure(figsize=(8, 6))
-        #     plt.imshow(matrix, cmap='viridis', interpolation='nearest')
-        #     plt.colorbar()  # Add a colorbar to the side
-        #     plt.title('Matrix Visualization')
-        #     plt.xlabel('Columns')
-        #     plt.ylabel('Rows')
-        #     plt.show()
-
-        # matrix_time2 = matrix_time1-time.time()
-        # if verbose:
-        #     self.logger.log(f"Time to convert to PETSc: {-matrix_time2}")
-
-        # ksp = PETSc.KSP().create(MPI.COMM_WORLD)
-        # ksp.setOperators(A)
-        # ksp.setType("preonly")
-        # ksp.getPC().setType("lu")
-        # ksp.getPC().setFactorSolverType("mumps")
-        # # ksp.getPC().setFactorSolverType("superlu")
-
-        # solve_time1 = time.time()
-        # ksp.solve(b,x)
-        # solve_time2 = solve_time1-time.time()
-        # if verbose:
-        #     self.logger.log(f"Time to solve system: {-solve_time2}")
-
-        # solution_vector = self._Petsc_to_Numpy(x)
-
-        solution_vector = self._mat_handler.algorithmic_haematocrit()
+        solution_vector = self._mat_handler.build()
         step_diff_hx = self._mat_handler.feedback_solution(solution_vector,relaxation)
+
+        if verbose:
+            self.logger.log("H SOLUTION")
+            self.logger.log(solution_vector)
 
         # ksp.destroy()
         # A.destroy()
@@ -1251,7 +1343,6 @@ class MatrixSolver(MatrixHandler):
         if verbose:
             self.logger.log(f"Time to build Matrix: {-build_time2}")
 
-
         matrix_time1 = time.time()
         A,b,x = self._getAbx()
         matrix_time2 = matrix_time1-time.time()
@@ -1268,28 +1359,33 @@ class MatrixSolver(MatrixHandler):
             plt.ylabel('Rows')
             plt.show()
 
-        ksp = PETSc.KSP().create(MPI.COMM_WORLD)
-        ksp.setOperators(A)
-        ksp.setType("preonly")
-        ksp.getPC().setType("lu")
-        ksp.getPC().setFactorSolverType("mumps")
-        ksp.getPC().setFactorSetUpSolverType()
-        ksp.getPC().getFactorMatrix().setMumpsIcntl(icntl=24, ival=1)
-        ksp.getPC().getFactorMatrix().setMumpsIcntl(icntl=25, ival=0)
+        # Set up the KSP solver
+        self.ksp.setOperators(A)
+        # Create the preconditioner object
+        pc = self.ksp.getPC()
+
+        pc.setType("lu")
+        pc.setFactorSolverType("mumps")
+        pc.setFactorSetUpSolverType()
+        pc.getFactorMatrix().setMumpsIcntl(icntl=24, ival=1)
+        pc.getFactorMatrix().setMumpsIcntl(icntl=25, ival=0)
 
         solve_time1 = time.time()
-        ksp.solve(b,x)
+        self.ksp.solve(b,x)
         solve_time2 = solve_time1-time.time()
         if verbose:
             self.logger.log(f"Time to solve system: {-solve_time2}")
 
+
         solution_vector = self._Petsc_to_Numpy(x)
         step_diff_otx,step_diff_ovx = self._mat_handler.feedback_solution(solution_vector,relaxation)
 
-        ksp.destroy()
+        # Reset the KSP object before reusing it
+        self.ksp.reset()
         A.destroy()
         b.destroy()
         x.destroy()
+        
         
         return step_diff_otx,step_diff_ovx
 
@@ -1319,14 +1415,19 @@ class MatrixSolver(MatrixHandler):
             plt.ylabel('Rows')
             plt.show()
 
-        ksp = PETSc.KSP().create(MPI.COMM_WORLD)
-        ksp.setOperators(A)
-        ksp.setType("preonly")
-        ksp.getPC().setType("lu")
-        ksp.getPC().setFactorSolverType("mumps")
+        # Set up the KSP solver
+        self.ksp.setOperators(A)
+        # Create the preconditioner object
+        pc = self.ksp.getPC()
+
+        pc.setType("lu")
+        pc.setFactorSolverType("mumps")
+        pc.setFactorSetUpSolverType()
+        pc.getFactorMatrix().setMumpsIcntl(icntl=24, ival=1)
+        pc.getFactorMatrix().setMumpsIcntl(icntl=25, ival=0)
 
         solve_time1 = time.time()
-        ksp.solve(b,x)
+        self.ksp.solve(b,x)
         solve_time2 = solve_time1-time.time()
         if verbose:
             self.logger.log(f"Time to solve system: {-solve_time2}")
@@ -1334,10 +1435,11 @@ class MatrixSolver(MatrixHandler):
         solution_vector = self._Petsc_to_Numpy(x)
         step_diff_vtx = self._mat_handler.feedback_solution(solution_vector,relaxation)
 
-        ksp.destroy()
         A.destroy()
         b.destroy()
         x.destroy()
+        # Reset the KSP object before reusing it
+        self.ksp.reset()
         
         return step_diff_vtx
 
@@ -1356,9 +1458,12 @@ class MatrixSolver(MatrixHandler):
         self.logger.log(f"  Haematocrit Relaxation = {beta}")
         self.logger.log("###############################################################")
 
+        
         while iteration < max_iterations:
             # Perform the haemodynamic solve and get the normalized difference
+            
             norm_diff_utx, norm_diff_ptx, norm_diff_uvx, norm_diff_pvx = self.solve_haemodynamic(alpha)
+            
             norm_diff_hx = self.solve_haematocrit(beta,norm_diff_uvx)
 
             # Compute the sum of the normalized differences
@@ -1376,14 +1481,14 @@ class MatrixSolver(MatrixHandler):
             # Print statistics for the current iteration
             self.logger.log("###############################################################")
             self.logger.log(f"Iteration {iteration + 1}:")
-            self.logger.log(f"  norm_diff_utx = {norm_diff_utx}")
-            self.logger.log(f"  norm_diff_ptx = {norm_diff_ptx}")
-            self.logger.log(f"  norm_diff_uvx = {norm_diff_uvx}")
-            self.logger.log(f"  norm_diff_pvx = {norm_diff_pvx}")
-            self.logger.log(f"  Norm of Haemodynamic Update = {sum_norm_diff}")
-            self.logger.log(f"  Convergence Rate Haemodynamic = {convergence_rate_alpha}")
-            self.logger.log(f"  Norm of Haematocrit Update = {norm_diff_hx}")
-            self.logger.log(f"  Convergence Rate Haematocrit = {convergence_rate_beta}")
+            self.logger.log(f"  norm_diff_utx = {norm_diff_utx:.6g}")
+            self.logger.log(f"  norm_diff_ptx = {norm_diff_ptx:.6g}")
+            self.logger.log(f"  norm_diff_uvx = {norm_diff_uvx:.6g}")
+            self.logger.log(f"  norm_diff_pvx = {norm_diff_pvx:.6g}")
+            self.logger.log(f"  Norm of Haemodynamic Update = {sum_norm_diff:.6g}")
+            self.logger.log(f"  Convergence Rate Haemodynamic = {convergence_rate_alpha:.6g}")
+            self.logger.log(f"  Norm of Haematocrit Update = {norm_diff_hx:.6g}")
+            self.logger.log(f"  Convergence Rate Haematocrit = {convergence_rate_beta:.6g}")
             self.logger.log("###############################################################")
 
             # Check if the end condition is satisfied
@@ -1405,7 +1510,7 @@ class MatrixSolver(MatrixHandler):
             previous_update_hx = norm_diff_hx
 
         if iteration == max_iterations:
-            self._mat_handler.run_name += "FAILED"
+            self._mat_handler.run_name += "_FAILED_FLUID"
 
         # Compute the summary statistics for the entire iterative solve
         average_convergence_rate_alpha = np.mean(convergence_rates_alpha)
@@ -1416,12 +1521,13 @@ class MatrixSolver(MatrixHandler):
         self.logger.log("###############################################################")
         self.logger.log("Summary:")
         self.logger.log(f"  Iterations: {iteration + 1}")
-        self.logger.log(f"  Average Convergence Rate Haemodynamic: {average_convergence_rate_alpha}")
-        self.logger.log(f"  Average Convergence Rate Haematocrit: {average_convergence_rate_beta}")
-        self.logger.log(f"  Total Computational Time: {total_time} seconds")
+        self.logger.log(f"  Average Convergence Rate Haemodynamic: {average_convergence_rate_alpha:.6g}")
+        self.logger.log(f"  Average Convergence Rate Haematocrit: {average_convergence_rate_beta:.6g}")
+        self.logger.log(f"  Total Computational Time: {total_time:.6g} seconds")
         self.logger.log("###############################################################")
 
         return sum_norm_diff, convergence_rates_alpha
+
 
     def iterative_solve_oxygen(self, tolerance=1e-6, max_iterations = 100, alpha=1, save=False, save_interval=10, save_specific:List[int]=[]) -> Tuple[float,List[float]]:
         iteration = 0
@@ -1439,7 +1545,6 @@ class MatrixSolver(MatrixHandler):
         while iteration < max_iterations:
             # Perform the haemodynamic solve and get the normalized difference
             norm_diff_otx, norm_diff_ovx = self.solve_oxygen(alpha)
-
             # Compute the sum of the normalized differences
             sum_norm_diff.append(norm_diff_otx + norm_diff_ovx)
 
@@ -1453,10 +1558,10 @@ class MatrixSolver(MatrixHandler):
             # Print statistics for the current iteration
             self.logger.log("###############################################################")
             self.logger.log(f"Iteration {iteration + 1}:")
-            self.logger.log(f"  norm_diff_otx = {norm_diff_otx}")
-            self.logger.log(f"  norm_diff_ovx = {norm_diff_ovx}")
-            self.logger.log(f"  Norm of Oxygen Update = {sum_norm_diff[-1]}")
-            self.logger.log(f"  Convergence Rate Oxygen = {convergence_rate}")
+            self.logger.log(f"  norm_diff_otx = {norm_diff_otx:.6g}")
+            self.logger.log(f"  norm_diff_ovx = {norm_diff_ovx:.6g}")
+            self.logger.log(f"  Norm of Oxygen Update = {sum_norm_diff[-1]:.6g}")
+            self.logger.log(f"  Convergence Rate Oxygen = {convergence_rate:.6g}")
             self.logger.log("###############################################################")
 
             # Check if the end condition is satisfied
@@ -1477,7 +1582,7 @@ class MatrixSolver(MatrixHandler):
             previous_update_norm = sum_norm_diff[-1]
 
         if iteration == max_iterations:
-            self._mat_handler.run_name += "_FAILED"
+            self._mat_handler.run_name += "_FAILED_OXYGEN"
 
         # Compute the summary statistics for the entire iterative solve
         average_convergence_rate = np.mean(convergence_rates)
@@ -1487,11 +1592,12 @@ class MatrixSolver(MatrixHandler):
         self.logger.log("###############################################################")
         self.logger.log("Summary:")
         self.logger.log(f"  Iterations: {iteration + 1}")
-        self.logger.log(f"  Average Convergence Rate Oxygen: {average_convergence_rate}")
-        self.logger.log(f"  Total Computational Time: {total_time} seconds")
+        self.logger.log(f"  Average Convergence Rate Oxygen: {average_convergence_rate:.6g}")
+        self.logger.log(f"  Total Computational Time: {total_time:.6g} seconds")
         self.logger.log("###############################################################")
 
         return sum_norm_diff, convergence_rates
+
 
     def iterative_solve_vegf(self, tolerance=1e-6, max_iterations = 100, alpha=1, save=False, save_interval=10, save_specific:List[int]=[])-> Tuple[float,List[float]]:
         iteration = 0
@@ -1523,9 +1629,9 @@ class MatrixSolver(MatrixHandler):
             # Print statistics for the current iteration
             self.logger.log("###############################################################")
             self.logger.log(f"Iteration {iteration + 1}:")
-            self.logger.log(f"  norm_diff_vtx = {norm_diff_vtx}")
-            self.logger.log(f"  Norm of VEGF Update = {sum_norm_diff[-1]}")
-            self.logger.log(f"  Convergence Rate VEGF = {convergence_rate}")
+            self.logger.log(f"  norm_diff_vtx = {norm_diff_vtx:.6g}")
+            self.logger.log(f"  Norm of VEGF Update = {sum_norm_diff[-1]:.6g}")
+            self.logger.log(f"  Convergence Rate VEGF = {convergence_rate:.6g}")
             self.logger.log("###############################################################")
 
             # Check if the end condition is satisfied
@@ -1556,8 +1662,8 @@ class MatrixSolver(MatrixHandler):
         self.logger.log("###############################################################")
         self.logger.log("Summary:")
         self.logger.log(f"  Iterations: {iteration + 1}")
-        self.logger.log(f"  Average Convergence Rate VEGF: {average_convergence_rate}")
-        self.logger.log(f"  Total Computational Time: {total_time} seconds")
+        self.logger.log(f"  Average Convergence Rate VEGF: {average_convergence_rate:.6g}")
+        self.logger.log(f"  Total Computational Time: {total_time:.6g} seconds")
         self.logger.log("###############################################################")
 
         return sum_norm_diff, convergence_rates
@@ -1576,24 +1682,23 @@ class MatrixSolver(MatrixHandler):
             x.assemble()
 
             # Set up the KSP solver
-            ksp = PETSc.KSP().create(MPI.COMM_WORLD)
-            ksp.setOperators(A)  # Set the matrix for the solver
-            ksp.setType("preonly")
-
+            self.ksp.setOperators(A)  # Set the matrix for the solver
             # Create the preconditioner object
-            pc = ksp.getPC()
+            pc = self.ksp.getPC()
             pc.setType("lu")
             pc.setFactorSolverType("mumps")
 
-            ksp.solve(b,x)
+            self.ksp.solve(b,x)
 
             solution_vector = self._Petsc_to_Numpy(x)
             self._mat_handler.feedback_post_process(x,"Reynolds")
 
-            ksp.destroy()
             A.destroy()
             b.destroy()
             x.destroy()
+            # Reset the KSP object before reusing it
+            self.ksp.reset()
+            
 
         if WSS:
             A, b = self._mat_handler.build_post_process_wss()
@@ -1608,25 +1713,88 @@ class MatrixSolver(MatrixHandler):
             x.assemble()
 
             # Set up the KSP solver
-            ksp = PETSc.KSP().create(MPI.COMM_WORLD)
-            ksp.setOperators(A)  # Set the matrix for the solver
-            ksp.setType("preonly")
-
+            self.ksp.setOperators(A)  # Set the matrix for the solver
             # Create the preconditioner object
-            pc = ksp.getPC()
+            pc = self.ksp.getPC()
             pc.setType("lu")
             pc.setFactorSolverType("mumps")
 
-            ksp.solve(b,x)
+            self.ksp.solve(b,x)
 
             solution_vector = self._Petsc_to_Numpy(x)
             self._mat_handler.feedback_post_process(x,"WSS")
 
-            ksp.destroy()
             A.destroy()
             b.destroy()
             x.destroy()
+            # Reset the KSP object before reusing it
+            self.ksp.reset()
+
+        return
+
+    def solve_attractor_field(self,sprout_dict:dict):
+        start_time = time.time()
+        A_base,b_base,RHS_TREE_AUG,RHS_SPROUT_AUG = self._mat_handler.build_vessel_attractor_field(sprout_dict)
+
+        A = self._Spmat_to_Petsc(A_base)
+        b = self._Vector_to_Petsc(b_base-RHS_TREE_AUG)
+        x = PETSc.Vec()
+        x.create(comm=PETSc.COMM_WORLD)
+        x.setSizes(b.getSize())
+        x.setFromOptions()
+        x.set(0)
+        x.assemble()
+
+        # Set up the KSP solver
+        self.ksp.setOperators(A)  # Set the matrix for the solver
+        # Create the preconditioner object
+        pc = self.ksp.getPC()
+
+        pc.setType("lu")
+        pc.setFactorSolverType("mumps")
+        pc.setFactorSetUpSolverType()
+        pc.getFactorMatrix().setMumpsIcntl(icntl=24, ival=1)
+        pc.getFactorMatrix().setMumpsIcntl(icntl=25, ival=0)
+
+        self.ksp.solve(b,x)
+
+        solution_vector_tree = self._Petsc_to_Numpy(x)
+
+        A.destroy()
+        b.destroy()
+        x.destroy()
+
+        solution_vectors_sprout = {}
+        for key in RHS_SPROUT_AUG.keys():
+            b = self._Vector_to_Petsc(b_base-RHS_SPROUT_AUG[key])
+            x = PETSc.Vec()
+            x.create(comm=PETSc.COMM_WORLD)
+            x.setSizes(b.getSize())
+            x.setFromOptions()
+            x.set(0)
+            x.assemble()
+
+            self.ksp.solve(b,x)
+            solution_vectors_sprout.update({key:self._Petsc_to_Numpy(x)})
+            b.destroy()
+            x.destroy()
         
+        # Reset the KSP object before reusing it
+        self.ksp.reset()
+        total_time = time.time() - start_time
+
+        # Print the summary statistics
+        self.logger.log("###############################################################")
+        self.logger.log("Summary For Attractor Field:")
+        self.logger.log(f"  Vessel Attraction [ Min: {np.min(solution_vector_tree):.6g}, Max: {np.max(solution_vector_tree):.6g}  ]")
+        self.logger.log(f"  Total Number of Tips: {len(RHS_SPROUT_AUG.keys())}")
+        for key in solution_vectors_sprout.keys():
+            self.logger.log(f"  Tip {key} Attraction [ Min: {np.min(solution_vectors_sprout[key]):.6g}, Max: {np.max(solution_vectors_sprout[key]):.6g}  ]")
+        self.logger.log(f"  Total Computational Time: {total_time:.6g} seconds")
+        self.logger.log("###############################################################")
+
+        return solution_vector_tree, solution_vectors_sprout
+
 
     def finalize(self):
         PETSc._finalize()

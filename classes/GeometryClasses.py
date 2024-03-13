@@ -150,7 +150,7 @@ class Node:
         return self.spatial_location[2]
 
     def location(self):
-        return [self.spatial_location[0],self.spatial_location[1],self.spatial_location[2]]
+        return np.array([self.spatial_location[0],self.spatial_location[1],self.spatial_location[2]])
 
     def __str__(self):
         return f"""
@@ -508,6 +508,19 @@ class Tissue():
     def top_corner(self) -> List[float]:
         return [self.x_values[1],self.y_values[1],self.z_values[1]]
 
+    def tissue_limits(self) -> Tuple[List,List,List]:
+        xlims = [self.x_values[0],self.x_values[1]]
+        ylims = [self.y_values[0],self.y_values[1]]
+        zlims = [self.z_values[0],self.z_values[1]]
+        return xlims,ylims,zlims
+
+    def check_point_in_bounds(self, point:List[float]) -> bool:
+        corner1 = np.array(self.bottom_corner())
+        corner2 = np.array(self.top_corner())
+        point = np.array(point)
+
+        return np.all(np.logical_and(corner1 <= point, point <= corner2))
+
     def __str__(self):
         return f"""
         Tissue Information:
@@ -804,7 +817,7 @@ class Tree(Node,Segment,Junction):
         segment_path = config.return_filepath("segment")
         junction_path = config.return_filepath("junction")
         age = config.age_to_load
-
+        
         with open(node_path, "r") as f:
             data = json.load(f)
             nodes = {}
@@ -823,8 +836,10 @@ class Tree(Node,Segment,Junction):
             for partial in data.split(";\;")[:-1]:
                 junctions.update(json.loads(partial))
         
-            return cls(nodes, segments, junctions, age)
+        class_object = cls(nodes, segments, junctions, age)
+        class_object.logger = config.logger
 
+        return class_object
     # def save_file(self, node_path, segment_path, junction_path):
     #     with open(node_path, "w") as f:
     #         save_string = self.to_jsons(self.node_dict)
@@ -853,14 +868,24 @@ class Tree(Node,Segment,Junction):
         
 
     def add_node(self, spatial_location:List[float], node_id:int = None):
+        for other_node_id, node in self.node_dict.items():
+            if all(np.isclose(node.location(),spatial_location,atol=1e-10)):
+                return other_node_id
         temp_node = Node(node_id, spatial_location, 2, None)
         self.node_dict.update({temp_node.node_id: temp_node})
         Node.increment_count()
 
+        
         return temp_node.node_id
         
     
     def add_inlet(self, spatial_location:List[float], node_id:int = None):
+        for other_node_id, node in self.node_dict.items():
+            if all(np.isclose(node.location(),spatial_location,atol=1e-10)):
+                if node._node_type != 0:
+                    Node.increment_inlet()
+                    node._node_type = 0
+                return other_node_id
         temp_node = Node(node_id, spatial_location, 0, None)
         self.node_dict.update({temp_node.node_id: temp_node})
         Node.increment_count()
@@ -869,6 +894,12 @@ class Tree(Node,Segment,Junction):
         return temp_node.node_id
 
     def add_outlet(self, spatial_location:List[float], node_id:int = None):
+        for other_node_id, node in self.node_dict.items():
+            if all(np.isclose(node.location(),spatial_location,atol=1e-10)):
+                if node._node_type != 1:
+                    Node.increment_outlet()
+                    node._node_type = 1
+                return other_node_id
         temp_node = Node(node_id, spatial_location, 1, None)
         self.node_dict.update({temp_node.node_id: temp_node})
         Node.increment_count()
@@ -885,12 +916,26 @@ class Tree(Node,Segment,Junction):
         if not node_2_id in self.node_dict:
             raise ValueError("The provided node_2_id does not correspond to an existing node")
 
-        
-        temp_segment = Segment(segment_id, radius, node_1_id, node_2_id)
-        self.segment_dict.update({temp_segment.segment_id: temp_segment})
-        Segment.increment_count()
 
-        return temp_segment.segment_id
+        new = True
+        # NEED TO CHECK IF THE NODES ALREADY HAVE A CONNECTING SEGMENT
+        node_1_segments, _ = self.check_node_segment_ids(node_1_id)
+        node_2_segments, _ = self.check_node_segment_ids(node_2_id)
+
+        if len(node_1_segments) > 0:
+            for seg_id in node_1_segments:
+                if seg_id in node_2_segments:
+                    new = False
+                    segment_id = seg_id
+                    break
+
+        if new:
+            temp_segment = Segment(segment_id, radius, node_1_id, node_2_id)
+            self.segment_dict.update({temp_segment.segment_id: temp_segment})
+            Segment.increment_count()
+            segment_id = temp_segment.segment_id
+
+        return segment_id
 
     def add_junction(self, node_id:int, segment_1_id:int, segment_2_id:int, segment_3_id:int = None, junction_id:int = None):
         # NEED TO CHECK IF THE NODES AND SEGMENTS THAT ARE BEING ADDED EXIST
@@ -1003,7 +1048,7 @@ class Tree(Node,Segment,Junction):
         
         return volume, length, area
 
-    def break_segment(self, segment_id:int, new_node_location:List[float]) -> int:
+    def break_segment(self, segment_id:int, new_node_location:List[float]) -> Tuple[int,List]:
         if segment_id in self.segment_dict:
             node_1_id = self.segment_dict[segment_id].node_1_id
             node_2_id = self.segment_dict[segment_id].node_2_id
@@ -1011,10 +1056,16 @@ class Tree(Node,Segment,Junction):
             node_1_loc = self.node_dict[node_1_id].location()
             node_2_loc = self.node_dict[node_2_id].location()
 
-            if np.array_equal(new_node_location, node_1_loc):
-                return node_1_id
-            if np.array_equal(new_node_location, node_2_loc):
-                return node_2_id
+            if np.allclose(new_node_location, node_1_loc, 1e-8):
+                if self.get_junction_on_node(node_1_id) is False:
+                    seg_ids = self.check_node_segment_ids(node_1_id)
+                    self.add_junction(node_1_id, seg_ids[0][0], seg_ids[0][1])
+                return node_1_id, [segment_id]
+            if np.allclose(new_node_location, node_2_loc, 1e-8):
+                if self.get_junction_on_node(node_2_id) is False:
+                    seg_ids = self.check_node_segment_ids(node_2_id)
+                    self.add_junction(node_2_id, seg_ids[0][0], seg_ids[0][1])
+                return node_2_id, [segment_id]
         else:
             raise ValueError("Segment ID is not valid")
 
@@ -1024,7 +1075,7 @@ class Tree(Node,Segment,Junction):
         self.add_segment(new_node_id,node_2_id, radius=self.segment_dict[segment_id].radius)
         new_segment_id = next(reversed(self.segment_dict.keys()))
 
-        self.add_junction(new_node_id, segment_id, new_segment_id)
+        self.add_junction(new_node_id, int(segment_id), new_segment_id)
 
         if self.node_dict[node_2_id].node_type == 2:
             if self.junction_dict[self.node_dict[node_2_id].junction_id].segment_1_id == segment_id:
@@ -1034,7 +1085,7 @@ class Tree(Node,Segment,Junction):
             if self.junction_dict[self.node_dict[node_2_id].junction_id].segment_3_id == segment_id:
                 self.junction_dict[self.node_dict[node_2_id].junction_id].segment_3_id = new_segment_id
 
-        return new_node_id
+        return new_node_id, [segment_id,new_segment_id]
 
     def subdivide_segment(self, segment_id:int, new_num_segments:int):
 
@@ -1085,8 +1136,41 @@ class Tree(Node,Segment,Junction):
                 return self.junction_dict[keys].is_bifurcation()
         return False
 
+    def get_junction_on_node(self,node_id:int) -> bool:
+        for keys in self.junction_dict.keys():
+            if self.junction_dict[keys].node_id == node_id:
+                return self.junction_dict[keys].junction_id
+        return False
+
     def check_node_internal(self,node_id:int) -> bool:
         return self.node_dict[node_id].node_type() == "Internal"
+
+    def get_node_ids_inlet(self) -> List:
+        inlet_list = []
+        for id, node in self.node_dict.items():
+            if node.node_type() == "Inlet":
+                inlet_list.append(id)
+        return inlet_list
+
+    def get_node_ids_outlet(self) -> List:
+        outlet_list = []
+        for id, node in self.node_dict.items():
+            if node.node_type() == "Outlet":
+                outlet_list.append(id)
+        return outlet_list
+
+    def get_node_ids_internal(self) -> List:
+        internal_list = []
+        for id, node in self.node_dict.items():
+            if node.node_type() == "Internal":
+                internal_list.append(id)
+        return internal_list
+
+    def get_node_ids_by_type(self) -> Tuple[List,List,List]:
+        inlets = self.get_node_ids_inlet()
+        outlets = self.get_node_ids_outlet()
+        internals = self.get_node_ids_internal()
+        return inlets,outlets,internals
 
     def check_node_segment_ids(self,node_id:int) -> Tuple[List,List]:
         segment_ids = []
@@ -1136,11 +1220,6 @@ class Tree(Node,Segment,Junction):
                         self.add_junction(node_id,segments_on_node[0],segments_on_node[1],segments_on_node[2])
                     else:
                         raise ValueError("Unusual number of segments conencting to internal node found")
-
-                        
-
-
-                
 
 
     def __str__(self):
@@ -1197,7 +1276,7 @@ class Tree(Node,Segment,Junction):
 
     def get_segment_node_locations(self, segment_id:int) -> Tuple[List,List]:
         if not segment_id in self.segment_dict:
-            raise ValueError("Segment ID is not valid")
+            raise ValueError(f"Segment ID {segment_id} is not valid")
 
         node_1_id = self.segment_dict[segment_id].node_1_id
         node_2_id = self.segment_dict[segment_id].node_2_id
@@ -1298,14 +1377,15 @@ class Tree(Node,Segment,Junction):
         else:
             return closest_point, closest_distance
             
-    def attach_sprout(self, sprout:"Sprout") -> int:
+    def attach_sprout(self, sprout:"Sprout",use_base_raidus=True) -> int:
         # get information associated with the base of the sprout
         node_1_id = sprout.base_node_id
         base_segments = []
+        seg_ids = []
         for seg_id in self.segment_dict.keys():
             seg_node_1_id = self.segment_dict[seg_id].node_1_id
             seg_node_2_id = self.segment_dict[seg_id].node_2_id
-            if node_1_id == seg_node_1_id or seg_node_2_id:
+            if node_1_id == seg_node_1_id or node_1_id == seg_node_2_id:
                 base_segments.append(seg_id)
 
         # turn the sprout into segments
@@ -1313,21 +1393,123 @@ class Tree(Node,Segment,Junction):
         for keys in sprout.shadow_node_dict.keys():
             if keys != 0:
                 node_2_id = self.add_node(sprout.shadow_node_dict[keys])
-                seg_id = self.add_segment(node_1_id,node_2_id)
+                if use_base_raidus:
+                    R1 = self.segment_dict[base_segments[0]].radius
+                    R2 = self.segment_dict[base_segments[1]].radius
+                    seg_id = self.add_segment(node_1_id,node_2_id,radius=(R1+R2)/2)
+                else:
+                    seg_id = self.add_segment(node_1_id,node_2_id)
                 # add the junction associated with the base of the sprout
                 if first:
-                    self.add_junction(node_1_id,base_segments[0],base_segments[1],seg_id)
+                    junction_id = self.get_junction_on_node(node_1_id)
+                    self.junction_dict[junction_id].segment_3_id = seg_id
                     first = False
                 node_1_id = node_2_id
+                seg_ids.append(seg_id)
 
         # return the id of the node associated with the tip of the sprout for anastomosis purposes.
         if first:
-            return node_1_id
+            return node_1_id, seg_ids
         else:
             tip_node_id = node_2_id
-            return tip_node_id
+            return tip_node_id, seg_ids
 
-           
+    def set_and_propagate_inhibition(self,inhibited_nodes:np.ndarray,inhibition_distance:float=120e-6) -> dict:
+        # This function is to approximate the effect of delta-notch inhibition signalling 
+        inhibitor_signal_dict = {}
+        for keys in self.node_dict.keys():
+            inhibitor_signal_dict.update({keys:-1})
+
+        to_propagate_from = []
+        
+        for i in range(len(inhibited_nodes[:,0])):
+            seg_id = inhibited_nodes[i,4]
+            inhibition_point_xyz = inhibited_nodes[i,:3]
+            node_1_pos, node_2_pos = self.get_segment_node_locations(seg_id)
+
+            node_1_id = self.segment_dict[seg_id].node_1_id
+            node_2_id = self.segment_dict[seg_id].node_2_id
+
+            node_1_id = self.segment_dict[seg_id].node_1_id
+            node_2_id = self.segment_dict[seg_id].node_2_id
+
+            distance = np.linalg.norm(node_1_pos - inhibition_point_xyz)
+            inhibitor_signal_dict[node_1_id] = max(inhibitor_signal_dict[node_1_id], inhibition_distance - distance)
+
+            distance = np.linalg.norm(node_2_pos - inhibition_point_xyz)
+            inhibitor_signal_dict[node_2_id] = max(inhibitor_signal_dict[node_2_id], inhibition_distance - distance)
+
+            to_propagate_from.extend([node_1_id, node_2_id])
+
+        for node_ids in to_propagate_from:
+            self._propagate_inhibition(node_ids, inhibitor_signal_dict)
+
+        self.inhibited_nodes = inhibited_nodes
+        self.num_inhibition_points = i+1
+        self.inhibitor_signal_dict = inhibitor_signal_dict
+
+        return inhibitor_signal_dict
+
+    def _propagate_inhibition(self, node_id:int, inhibitor_signal_dict:dict):
+        node_signal = inhibitor_signal_dict[node_id]
+        segment_ids, node_side = self.check_node_segment_ids(node_id)
+        for i, seg_id in enumerate(segment_ids):
+            segment_length = self.length(seg_id)
+            other_node_side = 3-node_side[i]
+            if other_node_side == 1:
+                other_node_id = self.segment_dict[seg_id].node_1_id
+            elif other_node_side == 2:
+                other_node_id = self.segment_dict[seg_id].node_2_id
+
+            other_node_signal = node_signal - segment_length
+            if other_node_signal > inhibitor_signal_dict[other_node_id]:
+                inhibitor_signal_dict.update({other_node_id:other_node_signal})
+                if other_node_signal > 0:
+                    self._propagate_inhibition(other_node_id,inhibitor_signal_dict)
+
+    def measure_inhibition_signal(self,sorted_array:list,passed_array:list=None,inhibitor_signal_dict:dict=None,inhibition_range:float=8e-5) -> np.ndarray:
+        if passed_array is None:
+            passed_array = self.inhibited_nodes
+        if inhibitor_signal_dict is None:
+            inhibitor_signal_dict = self.inhibitor_signal_dict
+        
+        row = 0
+        signal = []
+        
+        while row < sorted_array.shape[0]:
+            same_seg_signal = -1
+            seg_id = sorted_array[row,4]
+            P = sorted_array[row,:3]
+            P1, P2 = self.get_segment_node_locations(seg_id)
+
+            indices = [index for index, value in enumerate(passed_array[:,4]) if value == seg_id]
+            for index in indices:
+                P3 = passed_array [index,:3]
+                same_seg_dist = np.linalg.norm(np.array(P)-np.array(P3))
+                same_seg_signal = max(same_seg_signal,inhibition_range-same_seg_dist)
+                
+
+            node_1_id = self.segment_dict[seg_id].node_1_id
+            node_2_id = self.segment_dict[seg_id].node_2_id
+
+            # Calculate alpha
+            alpha = np.linalg.norm(np.array(P) - np.array(P1)) / np.linalg.norm(np.array(P2) - np.array(P1))
+            
+            # Ensure alpha is between 0 and 1
+            alpha = max(0.0, min(1.0, alpha))
+
+            local_signal = (1-alpha)*inhibitor_signal_dict[node_1_id] + alpha*inhibitor_signal_dict[node_2_id]
+            final_signal = max(same_seg_signal,local_signal)
+            if final_signal >= 0:
+                signal.append(1)
+            else:
+                signal.append(0)
+            row += 1
+
+
+        return np.array(signal)
+
+
 class Sprout():
     """
     A class used to handle the information needed to define a sprout in the process of growing.
@@ -1464,7 +1646,8 @@ class Sprout():
         closest_distance = float('inf')
         closest_point = None
 
-        for i in range(num_points):
+        # Check points not including the base
+        for i in range(num_points)[1:]:
             p1 = self.shadow_node_dict[i]
             p2 = self.shadow_node_dict[min((i + 1),num_points-1)]
             
@@ -1496,19 +1679,76 @@ class Sprout():
 
     def __str__(self):
         return f"""
-        Segment Information:
-          Segment ID: {self.sprout_id}
+        Sprout Information:
+          Sprout ID: {self.sprout_id}
           Phantom Nodes: {self.shadow_node_dict}
-          Starting ID: {self.starting_node}
+          Base Node ID: {self.base_node_id}
           Tip ID: {self.tip_node}
       """  
 
 
+class DirectedGraph():
+    """
+    A class used to handle the formation of directed graphs to navigate the vascular tree.
 
+    ----------
+    Class Attributes
+    ----------
+    ----------
+    Instance Attributes
+    ----------
+    adjacency_list : dict
+        A dictionary of the form {node_id:[adjacent_downstream_node1,adjacent_downstream_node2...]}
 
+    incoming_edges_count : dict
+        A dictionary of the form {node_id:number of incoming segments}
 
+    ----------
+    Class Methods
+    ----------  
+    ----------
+    Instance Methods
+    ----------  
+    add_edge(amount=0)
+        Adds an edge to the graph
 
+    reset_graph()
+        Resets the graph
 
+    """
+
+    def __init__(self):
+        self.reset_graph()
+
+    def add_edge(self, u, v, edge_id):
+        if u not in self.adjacency_list:
+            self.adjacency_list[u] = []
+            self.incoming_edges_count[u] = 0
+            self.edge_list[u] = {}
+
+        if v not in self.adjacency_list:
+            self.adjacency_list[v] = []
+            self.incoming_edges_count[v] = 0
+            self.edge_list[v] = {}
+
+        self.adjacency_list[u].append(v)
+        self.incoming_edges_count[v] += 1
+        self.edge_list[u][v] = edge_id
+        return
+
+    def reset_graph(self):
+        self.adjacency_list = {}
+        self.incoming_edges_count = {}
+        self.edge_list = {}
+        return
+
+    def __str__(self):
+        return f"""
+        Graph Information:
+          Adjaceny list: {self.adjacency_list}
+          Incoming edge count: {self.incoming_edges_count}
+          Edge list: {self.edge_list}
+      """  
 
 
 
