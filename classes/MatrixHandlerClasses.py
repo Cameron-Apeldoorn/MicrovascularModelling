@@ -5,10 +5,6 @@ from classes.ConfigClass import Config, Logger, MemoryHandler
 import json
 import numpy as np
 from petsc4py import PETSc
-from haemodynamics import BloodflowHelper
-from mpi4py import MPI
-from haemodynamics.BloodflowHelper import haematocrit_distribution_function
-from scipy.special import logit, expit
 import scipy.sparse as sp
 import pyvista as pv
 import time
@@ -148,71 +144,50 @@ class MatrixHandler(Tree):
         self.logger = logger
 
 
-    def build(self,memory_tracker=None,track_mem=True):
-        if track_mem is True:
-            if not hasattr(self,"memory_tracker"):
-                self.memory_tracker = MemoryHandler()
-            self.memory_tracker.print_mem("Entering Build Function")
-
+    def build(self):
         if self.matrix_type == "Haemodynamic":
             if self.fedback_haematocrit:
                 hx = self.solution_haematocrit["hx"]
                 self.Av, self.bv, self.pvfem, self.uvfem_dict, self.mesh1D, x = self.getfem_handler_1D.build_monolithic_vessel(\
                     self.tree,hx,output='Spmat',mesh1D=self.mesh1D)
-                if track_mem is True:
-                    self.memory_tracker.print_mem("### Post Haemodynamic 1D")
             else:
                 self.Av, self.bv, self.pvfem, self.uvfem_dict, self.mesh1D, x = self.getfem_handler_1D.build_monolithic_vessel(\
                     self.tree,output='Spmat')
-                if track_mem is True:
-                    self.memory_tracker.print_mem("### Post Haemodynamic 1D")
-            
+                
             if not self.initial_3D_haemodynamic_completed:
                 if self.fedback_haemodynamic:
                     ptx = self.solution_haemodynamic["ptx"]
                     At, bt, mimt, self.ptfem, self.utfem = self.getfem_handler_3D.build_monolithic_tissue(\
                         self.tree,self.tissue,self.mesh3D,"ROBIN",ptx,self.cylinder_test)
-                    if track_mem is True:
-                        self.memory_tracker.print_mem("### Post Haemodynamic 3D")
-                
+                    
                 else:
                     At, bt, mimt, self.ptfem, self.utfem = self.getfem_handler_3D.build_monolithic_tissue(\
                         self.tree,self.tissue,self.mesh3D,"ROBIN",None,self.cylinder_test)
-                    if track_mem is True:
-                        self.memory_tracker.print_mem("### Post Haemodynamic 3D")
-            
+                    
                 self.At = At
                 self.bt = bt
                 self.initial_3D_haemodynamic_completed = True
-
 
             mimv = self.getfem_handler_1D.mim
             if not self.fedback_haemodynamic or not hasattr(self, 'Bvv'):
                 Mbar, Mlin = self.getfem_handler_3D._build_auxillary_matricies(self.mesh1D, self.pvfem, self.ptfem, self.tree,self.tissue)
                 self.Bvv, self.Bvt, self.Btv, self.Btt = self.getfem_handler_3D._build_exchange_matricies(\
                     mimv, self.pvfem, Mbar, Mlin, self.mesh1D, self.tree)
-                if track_mem is True:
-                    self.memory_tracker.print_mem("### Post First Auxillary MAT Build")
-
-            self.memory_tracker.print_mem("### Pre Haemodynamic MAT Assembly")
+                
             if self.fedback_haemodynamic and hasattr(self, 'A'):
                 del self.A
-                self.A = self.getfem_handler_3D._build_final_MAT(self.At, self.Av, self.Bvv, self.Bvt, self.Btv, self.Btt, self.memory_tracker)
+                self.A = self.getfem_handler_3D._build_final_MAT(self.At, self.Av, self.Bvv, self.Bvt, self.Btv, self.Btt)
             else:
-                self.A = self.getfem_handler_3D._build_final_MAT(self.At, self.Av, self.Bvv, self.Bvt, self.Btv, self.Btt, self.memory_tracker)
-            if track_mem is True:
-                self.memory_tracker.print_mem("### Post Haemodynamic MAT Assembly")
+                self.A = self.getfem_handler_3D._build_final_MAT(self.At, self.Av, self.Bvv, self.Bvt, self.Btv, self.Btt)
+            
 
             self.b = self.getfem_handler_3D._build_final_VEC(self.bt, self.bv, self.Bvv, self.Btv)
-            if track_mem is True:
-                self.memory_tracker.print_mem("### Post Haemodynamic VEC Assembly")
 
             return
 
         if self.matrix_type == "Haematocrit":
             if self.fedback_haemodynamic:
                 h_vector = self.algorithmic_haematocrit()
-                self.memory_tracker.print_mem("### Post Haematocrit Solution")
             else:
                 raise ValueError("A 1D velocity solution must be fed back to the handler before the haematocrit system can be built")
         
@@ -230,25 +205,17 @@ class MatrixHandler(Tree):
                 ovx = self.solution_oxygen["ovx"]
                 Ao, bo, self.ovfem, xo = self.getfem_handler_1D.build_monolithic_oxygen(\
                     self.tree,self.mesh1D,uvx,hx,ovx,output="Spmat",verbose=False)
-                if track_mem is True:
-                    self.memory_tracker.print_mem("### Post Oxygen 1D")
             else:
                 Ao, bo, self.ovfem, xo = self.getfem_handler_1D.build_monolithic_oxygen(\
                     self.tree,self.mesh1D,uvx,hx,output="Spmat",verbose=False)
-                if track_mem is True:
-                    self.memory_tracker.print_mem("### Post Oxygen 1D")
-            
+                
             if self.fedback_oxygen:
                 otx = self.solution_oxygen["otx"]
                 Ato, bto, mimt, self.otfem = self.getfem_handler_3D.build_monolithic_oxygen_tissue(\
-                    self.mesh3D,utx,otx,self.cylinder_test)
-                if track_mem is True:
-                    self.memory_tracker.print_mem("### Post Oxygen 3D")
+                    self.mesh3D,utx,otx,self.cylinder_test)   
             else:
                 Ato, bto, mimt, self.otfem = self.getfem_handler_3D.build_monolithic_oxygen_tissue(\
-                    self.mesh3D,utx,None,self.cylinder_test)
-                if track_mem is True:
-                    self.memory_tracker.print_mem("### Post Oxygen 3D")
+                    self.mesh3D,utx,None,self.cylinder_test)   
 
             mimv = self.getfem_handler_1D.mim
             if not self.fedback_oxygen or not hasattr(self, 'Bvvo'):
@@ -256,15 +223,10 @@ class MatrixHandler(Tree):
                     self.mesh1D, self.ovfem, self.otfem, self.tree, self.tissue)
                 self.Bvvo, self.Bvto, self.Btvo, self.Btto = self.getfem_handler_3D._build_oxygen_exchange(\
                     mimv, self.ovfem, Mbar, Mlin, self.mesh1D, self.tree)
-                if track_mem is True:
-                    self.memory_tracker.print_mem("### Post Oxygen Auxillary")
+                
 
             self.Ao = self.getfem_handler_3D._build_final_oxygen_MAT(Ato, Ao, self.Bvvo, self.Bvto, self.Btvo, self.Btto)
-            if track_mem is True:
-                self.memory_tracker.print_mem("### Post Oxygen MAT Assembly")
             self.bo = self.getfem_handler_3D._build_final_oxygen_VEC(bto, bo)
-            if track_mem is True:
-                self.memory_tracker.print_mem("### Post Oxygen VEC Assembly")   
 
             return
 
@@ -279,8 +241,6 @@ class MatrixHandler(Tree):
                 self.mesh3D,utx,otx,self.cylinder_test)
             self.Av = Atv
             self.bv = btv
-            if track_mem is True:
-                self.memory_tracker.print_mem("### Post VEGF Assembly")   
 
             return
 
@@ -431,15 +391,15 @@ class MatrixHandler(Tree):
                 self.solution_haemodynamic.update({"pvx":np.zeros(pvdofs)})
             
             # extract components of the solution vector x
-            utx_new = x[:utdofs]
-            ptx_new = x[utdofs:utdofs+ptdofs]
+            utx_new = x[:utdofs].copy()
+            ptx_new = x[utdofs:utdofs+ptdofs].copy()
             uvx_new = {}
             for keys in self.uvfem_dict:
                 uvdofs = self.uvfem_dict[keys].nbdof()
-                uvx_new.update({keys.item():x[utdofs+ptdofs+offset:utdofs+ptdofs+offset+uvdofs]})
+                uvx_new.update({keys.item():x[utdofs+ptdofs+offset:utdofs+ptdofs+offset+uvdofs].copy()})
                 # self.logger.log(f"uv_solution = {x[utdofs+ptdofs+offset:utdofs+ptdofs+offset+uvdofs]}")
                 offset += uvdofs
-            pvx_new = x[utdofs+ptdofs+offset:]
+            pvx_new = x[utdofs+ptdofs+offset:].copy()
             # self.logger.log(f"pv_solution = {pvx_new}")
 
             # calculate the step difference norms if not first step
@@ -477,6 +437,7 @@ class MatrixHandler(Tree):
                     self.logger.log(f"U for Segment {segment}:")
                     self.logger.log(self.solution_haemodynamic["uvx"][segment])
                 self.logger.log("##################  U SOLUTION  #####################")
+
 
             # return the values of the step difference norms
             return step_diff_utx, step_diff_ptx, step_diff_uvx, step_diff_pvx
@@ -1139,8 +1100,6 @@ class MatrixSolver(MatrixHandler):
         return vec
 
     def _Spmat_to_Petsc2(self,spmat) -> PETSc.Mat:
-        # for i in range(100000):
-        #     print(f"iteration {i}")
         m, n = spmat.size()
         csc_pointer, rows = spmat.csc_ind()
         csc_vals = spmat.csc_val()
@@ -1163,11 +1122,13 @@ class MatrixSolver(MatrixHandler):
         m, n = spmat.size()
         csc_pointer, rows = spmat.csc_ind()
         csc_vals = spmat.csc_val()
+        # csr_pointer, cols, csr_vals = self.csr_csc_converter(m,n,csc_pointer,rows,csc_vals)
 
         mat = PETSc.Mat().createAIJ([m,n],csr=[csc_pointer, rows, csc_vals],comm=PETSc.COMM_WORLD)
 
         mat.assemble()
         mat.transpose()
+
 
         return mat
 
@@ -1257,22 +1218,16 @@ class MatrixSolver(MatrixHandler):
         return A,b,x
 
     def solve_haemodynamic(self, relaxation=1, verbose=False) -> Tuple[int,int,int,int]:
-        if not hasattr(self,"mem"):
-            self.mem = MemoryHandler()
         # Set the system to haemodynamic and get the A,b,x matricies
-        self.mem.print_mem("########################## Inside Top Loop")
         self._mat_handler.set_haemodynamic()
-        self.mem.print_mem("########################## Set State")
         build_time1 = time.time()
         self._mat_handler.build()
-        self.mem.print_mem("########################## Build")
         build_time2 = build_time1-time.time()
         if verbose:
             self.logger.log(f"Time to build Matrix: {-build_time2}")
 
         matrix_time1 = time.time()
         A,b,x = self._getAbx()
-        self.mem.print_mem("########################## Retrieve MAT")
         matrix_time2 = matrix_time1-time.time()
         if verbose:
             self.logger.log(f"Time to convert to PETSc: {-matrix_time2}")
@@ -1281,7 +1236,7 @@ class MatrixSolver(MatrixHandler):
         self.ksp.setOperators(A)  # Set the matrix for the solver
         # Create the preconditioner object
         pc = self.ksp.getPC()
-  
+
         pc.setType("lu")
         pc.setFactorSolverType("mumps")
         pc.setFactorSetUpSolverType()
@@ -1290,7 +1245,6 @@ class MatrixSolver(MatrixHandler):
 
         solve_time1 = time.time()
         self.ksp.solve(b,x)
-        self.mem.print_mem("########################## SOLVE")
         solve_time2 = solve_time1-time.time()
         if verbose:
             self.logger.log(f"Time to solve system: {-solve_time2}")
@@ -1299,7 +1253,6 @@ class MatrixSolver(MatrixHandler):
         
         step_diff_utx,step_diff_ptx,step_diff_uvx,step_diff_pvx = \
             self._mat_handler.feedback_solution(solution_vector,relaxation)
-        self.mem.print_mem("########################## Feedback")
 
         if verbose:
             self.logger.log("P_SOLUTION")
@@ -1313,7 +1266,6 @@ class MatrixSolver(MatrixHandler):
         b.destroy()
         x.destroy()
     
-        self.mem.print_mem("########################## FIN")
         return step_diff_utx,step_diff_ptx,step_diff_uvx,step_diff_pvx
 
     
@@ -1461,7 +1413,6 @@ class MatrixSolver(MatrixHandler):
         
         while iteration < max_iterations:
             # Perform the haemodynamic solve and get the normalized difference
-            
             norm_diff_utx, norm_diff_ptx, norm_diff_uvx, norm_diff_pvx = self.solve_haemodynamic(alpha)
             
             norm_diff_hx = self.solve_haematocrit(beta,norm_diff_uvx)

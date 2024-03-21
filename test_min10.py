@@ -35,6 +35,9 @@ Node.set_limits(x,y,z)
 # cell_size = 8e-5
 # my_tree.apply_maximum_segment_length(cell_size)
 
+print("ASFSDASDHASJFH")
+config.logger.log("BSDJHGIJSDFFD")
+
 # initialize getfem handlers
 getfem_handler_1D = GetFEMHandler1D.load_config(config)
 getfem_handler_3D = GetFEMHandler3D.load_config(config)

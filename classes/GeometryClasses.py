@@ -1064,6 +1064,8 @@ class Tree(Node,Segment,Junction):
             if np.allclose(new_node_location, node_2_loc, 1e-8):
                 if self.get_junction_on_node(node_2_id) is False:
                     seg_ids = self.check_node_segment_ids(node_2_id)
+                    print(f"node id: {node_2_id}")
+                    print(f"seg ids: {seg_ids}")
                     self.add_junction(node_2_id, seg_ids[0][0], seg_ids[0][1])
                 return node_2_id, [segment_id]
         else:

@@ -207,32 +207,40 @@ class Logger:
     def setup_logger(self):
         # Create a logger with a unique name
         logger = logging.getLogger('log')
-        # logger.setLevel(logging.DEBUG)
+        logger.setLevel(logging.DEBUG)
 
-        # # Create a file handler if the log file doesn't exist
-        # if not os.path.exists(self.log_file_path):
-        #     with open(self.log_file_path, 'w'):
-        #         pass
+        # Create a file handler if the log file doesn't exist
+        if not os.path.exists(self.log_file_path):
+            with open(self.log_file_path, 'w'):
+                pass
 
-        # # Create a formatter
-        # formatter = logging.Formatter('%(message)s')  # Removed %(asctime)s - %(levelname)s
+        # Create a formatter
+        formatter = logging.Formatter('%(message)s')  # Removed %(asctime)s - %(levelname)s
 
-        # # Create a file handler
-        # file_handler = logging.FileHandler(self.log_file_path,'w')
-        # file_handler.setLevel(logging.DEBUG)
-        # file_handler.setFormatter(formatter)
+        # Create a file handler
+        file_handler = logging.FileHandler(self.log_file_path,'w')
+        file_handler.setLevel(logging.DEBUG)
+        file_handler.setFormatter(formatter)
 
-        # # Add the file handler to the logger
-        # logger.addHandler(file_handler)
+        # Add the file handler to the logger
+        logger.addHandler(file_handler)
 
-        # # Redirect stdout to the log file handler's stream
-        # sys.stdout = file_handler.stream
+        # Redirect stdout to the log file handler's stream
+        sys.stdout = file_handler.stream
+
+        # Create a console handler
+        console_handler = logging.StreamHandler()
+        console_handler.setLevel(logging.DEBUG)
+        console_handler.setFormatter(formatter)
+
+        # Add the console handler to the logger
+        logger.addHandler(console_handler)
 
         return logger
 
     def log(self, message):
-        # # Log the message
-        # self.logger.info(message)
+        # Log the message
+        self.logger.info(message)
         return
 
 import psutil

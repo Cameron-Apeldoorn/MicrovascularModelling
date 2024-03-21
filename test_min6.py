@@ -6,9 +6,6 @@ from classes.GrowthClasses import GrowthHandler
 import numpy as np
 import getfem as gf
 import sys
-import os
-import math
-from pympler.classtracker import ClassTracker
 import pyvista as pv
 import matplotlib.pyplot as plt
 if len(sys.argv) < 2:
@@ -59,7 +56,7 @@ max_iter = 10
 config.logger.log("ENTERING GROWTH LOOP")
 
 for i in range(max_iter):
-    if i != 0:
+    if i != 50:
         solver.iterative_solve_fluid(tolerance=1e-6, tolerance_h=1e-8, alpha=0.9, beta=0.8, max_iterations=100, save_specific=[0,1])
         norms, convergence_rates = solver.iterative_solve_oxygen(tolerance=1e-8, max_iterations=400,alpha=0.7)
         solver.iterative_solve_vegf(alpha=1)

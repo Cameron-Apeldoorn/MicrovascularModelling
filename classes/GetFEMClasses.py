@@ -5,10 +5,8 @@ import numpy as np
 from scipy.special import logit, expit
 from petsc4py import PETSc
 import getfem as gf
-import gmsh
 import pyvista as pyvista
 from typing import List, Dict, Tuple, Union
-from haemodynamics import BloodflowHelper
 
 class GetFEMHandler1D(Tree):
     """
@@ -94,7 +92,7 @@ class GetFEMHandler1D(Tree):
         self.beta_ov = beta_ov
         self.kappa2 = (solubility_O2 * half_saturation)**hill_exponent
         self.logger = logger
-        new_static = True
+        self.new_static = True
 
     @classmethod
     def load_config(cls, config:Config):
@@ -103,61 +101,6 @@ class GetFEMHandler1D(Tree):
             data["wall_hydraulic_conductivity"],data["num_cells"],data["kappa1"],data["solubility_O2"],\
                 data["diffusivity_O2"],data["half_saturation"],data["hill_exponent"],data["P_O2_in"],data["P_O2_out"],\
                     data["beta_ov"],config.logger)
-
-    def make_interval_with_gmsh(self, segment_id:int, tree:Tree):
-
-        node_1_id = tree.segment_dict[segment_id].node_1_id
-        node_2_id = tree.segment_dict[segment_id].node_2_id
-
-        node_1_pos = tree.node_dict[node_1_id].location()
-        node_2_pos = tree.node_dict[node_2_id].location()
-
-        x1,y1,z1 = node_1_pos
-        x2,y2,z2 = node_2_pos
-
-        # Initialize Gmsh
-        gmsh.initialize()
-
-        # Create a new model
-        model = gmsh.model
-        model.add("Interval")
-
-        # Add the interval geometry
-        length = tree.length(segment_id)
-        mesh_size = length / self.num_cells
-
-        p1 = model.occ.addPoint(x1,y1,z1,mesh_size,1)
-        p2 = model.occ.addPoint(x2,y2,z2,mesh_size,2)
-
-        # Create the interval curve
-        line = model.occ.addLine(p1,p2,3)
-
-        # Define the mesh size
-        # length = tree.length(segment_id)
-        # mesh_size = length / self.num_cells
-        # self.logger.log("length = ", length)
-        # self.logger.log("mesh size = ", mesh_size)
-
-        # model.mesh.setSize(gmsh.model.getEntities(0), mesh_size)
-
-        # Generate the mesh
-        model.occ.synchronize()
-
-        model.add_physical_group(0,[p1],1)
-        model.add_physical_group(0,[p2],2)
-
-        model.add_physical_group(1,[line],3)
-
-        model.mesh.generate(1)
-
-        # Save the mesh to a file
-        f_string = f"meshes/interval_{segment_id}.msh"
-        gmsh.write(f_string)
-
-        # Finalize GMSH
-        gmsh.finalize()      
-
-        return gf.Mesh("import","gmsh",f_string)
 
     def build_1D_mesh_old(self, tree:Tree, verbose=False) -> Tuple[any,Dict]:
         points_to_add = []
@@ -324,43 +267,50 @@ class GetFEMHandler1D(Tree):
         mim = gf.MeshIm(mesh, gf.Integ('IM_GAUSS1D(6)'))  
         p_element = gf.MeshFem(mesh)
         p_element.set_fem(gf.Fem('FEM_PK(1,1)'))
+        # This calculation needs to match with the selected FEM above
+        self.p_dofs = mesh.nbpts()
 
         v_element_dict = {}
-        
+        self.u_dof_ref = {}
+        total = 0
+
         for i in mesh.regions():
             temp_element = gf.MeshFem(mesh)
             convex_IDs = mesh.region(i)
             temp_element.set_fem(gf.Fem('FEM_PK(1,2)'), convex_IDs[0])
             v_element_dict.update({i:temp_element})
+            pts = mesh.pid_in_regions(i)
+            # This calculation needs to match with the selected FEM above
+            self.u_dof_ref.update({i:2*len(pts)-1})
+            total += 2*len(pts)-1
 
+        self.u_dof_ref.update({"total":total})
+
+        self.logger.log(self.u_dof_ref)
+            
         return mim, p_element, v_element_dict
 
-    @staticmethod
-    def _count_dofs(p_element, v_element_dict:Dict) -> Tuple[int,int]:
-        _p_dofs = p_element.nbdof()
-        _u_dofs = 0
-        for keys in v_element_dict.keys():
-            _u_dofs += v_element_dict[keys].nbdof()
+    def _count_dofs(self) -> Tuple[int,int,int]:
+        # _p_dofs = p_element.nbdof()
+        # _u_dofs = 0
+        # for keys in v_element_dict.keys():
+        #     _u_dofs += u_dof_ref[keys]
 
-        dofs_in_vessel = _p_dofs + _u_dofs
-        return dofs_in_vessel, _u_dofs
+        dofs_in_vessel = self.p_dofs + self.u_dof_ref["total"]
+        return dofs_in_vessel, self.u_dof_ref["total"], self.p_dofs
 
     @staticmethod
-    def _count_offset(v_element_dict:Dict, key:int) -> int:
+    def _count_offset_h(h_element_dict, key:int) -> int:
+        _h_dofs = 0
+        for keys in range(1,key+1):
+            _h_dofs += h_element_dict[keys].nbdof()
+        return _h_dofs
+
+    def _count_offset(self, key:int) -> int:
         _u_dofs = 0
         for keys in range(1,key+1):
-            _u_dofs += v_element_dict[keys].nbdof()
+            _u_dofs += self.u_dof_ref[keys]
         return _u_dofs
-
-    @staticmethod
-    def _find_branch_by_pos(element_dict:Dict,row:int) -> int:
-        offset = 0
-        for keys in element_dict:
-            offset += element_dict[keys].nbdof()
-            if row < offset:
-                return keys
-        
-        raise ValueError("The supplied position is not within the supplied element_dict")
 
     def build_monolithic_vessel(self, tree:Tree, h_solution:Dict=None, output="PETSc", verbose=False, mesh1D=None) ->Tuple[gf.Spmat,np.ndarray, gf.MeshFem, Dict, np.ndarray]:
         if not (output == "PETSc" or output == "Spmat"):
@@ -378,15 +328,18 @@ class GetFEMHandler1D(Tree):
             self.logger.log("NEW MESH HAS BEEN GENERATED")
             self.new_static = True
         # self.logger.log(self.p_element)
-        
-        
+          
         #self.logger.log(mesh1D)
         # Construct the monolithic matrix system
-        dof_total, u_tot = self._count_dofs(self.p_element, self.v_element_dict)
-        self.u_tot = u_tot
-        p_dofs = self.p_element.nbdof()
+        
+        dof_total, u_tot, p_dofs = self._count_dofs()
+        self.logger.log(f"Mesh Points: {mesh1D.nbpts()}")
+        self.logger.log(f"Mesh Convexes: {mesh1D.nbcvs()}")
+        self.logger.log(f"Pressure Dofs: {p_dofs}")
+        self.logger.log(f"Velocity Dofs: {u_tot}")
+        self.logger.log(f"Total Dofs: {dof_total}")
         Full_MAT = gf.Spmat("empty", dof_total, dof_total)
-        if h_solution is None:
+        if hasattr(self,"Static_Mat") is False:
             self.Static_MAT = gf.Spmat("empty", dof_total, dof_total)
             self.Full_VEC = np.zeros(dof_total)
         x = np.zeros(dof_total)
@@ -394,12 +347,13 @@ class GetFEMHandler1D(Tree):
         # Iterate through each segment to obtain its local self contribution
         shift = 0
         for keys in tree.segment_dict.keys():
-            u_dofs = self.v_element_dict[keys+1].nbdof()
+            u_dofs = self.u_dof_ref[keys+1]
 
             Mvvi = self._build_Mvvi(keys, tree, h_solution=h_solution)
             # Add the Mvvi component to the monolithic matrix
             Full_MAT.add(range(shift,shift+u_dofs),range(shift,shift+u_dofs),Mvvi)
 
+            # This part only needs to trigger when the 1D mesh as been recalculated
             if self.new_static is True:
                 Dvvi = self._build_Dvvi(keys, tree)
                 # Add the Dvvi component to the monolithic matrix
@@ -409,10 +363,11 @@ class GetFEMHandler1D(Tree):
                 self.Static_MAT.add(range(u_tot,u_tot+p_dofs),range(shift,shift+u_dofs),Dvvi)
             
             shift += u_dofs
-        
+
+        # This part only needs to trigger when the 1D mesh as been recalculated
         if self.new_static is True:
             self.inlet, self.outlet, self.junc = self._mark_junctions_in_mesh(mesh1D,tree,self.node_point_ref)
-            
+
             Jvv_empty = gf.Spmat("empty", p_dofs, u_tot)
             Jvv = self._build_Jvv_contributions(tree,Jvv_empty)
 
@@ -423,17 +378,17 @@ class GetFEMHandler1D(Tree):
             Bu_vector = np.zeros(u_tot)
             Bu_vector = self._build_boundary_contributions(tree,Bu_vector)
 
-            self.Full_VEC[:u_tot] = Bu_vector
+            self.Full_VEC[:u_tot] = Bu_vector 
 
-        px = np.empty(p_dofs)
-        ux = np.empty(u_tot)   
+            px = np.empty(p_dofs)
+            ux = np.empty(u_tot)   
 
-        Full_MAT.add(range(0,dof_total), range(0,dof_total), self.Static_MAT)
+            Full_MAT.add(range(0,dof_total), range(0,dof_total), self.Static_MAT)
 
-        if verbose:
-            self.logger.log(mesh1D)
-            for key in self.v_element_dict.keys():
-                self.logger.log(self.v_element_dict[key])
+            if verbose:
+                self.logger.log(mesh1D)
+                for key in self.v_element_dict.keys():
+                    self.logger.log(self.v_element_dict[key])
 
         if output == 'PETSc':
             b = self._Numpy_to_Petsc(self.Full_VEC)
@@ -719,30 +674,27 @@ class GetFEMHandler1D(Tree):
                     self.logger.log(f"Region {rid} contains Point {pid}")
 
         return inflow_pids, outflow_pids, junction_pids
-
-
     
     def _build_Jvv_contributions(self, tree:Tree, Mat, verbose=False):
         if verbose:
             self.logger.log(f"Applying junction contributions")
-            Mat.display()
         # loop through all branches
         offset = 0
+        dofs = self.p_dofs
         for keys in tree.segment_dict.keys():
             area_i = tree.segment_dict[keys].area()
             # loop through all junctions
             for junc_ids in self.junc.keys():
-
-                #self.logger.log(self.junc[junc_ids])
-
                 model=gf.Model('real') # real or complex space.
                 model.add_fem_variable("p", self.p_element)
                 p_basis = gf.asm("generic", self.mim, 1, 'p', self.junc[junc_ids]["region"], model)
-                #self.logger.log(p_basis)
+                model.clear()
+
+                # for i in range(100000000000):
+                # print(f"iteration {i}")
                 row = 0
                 found = False
-
-                while (not found) and (row < self.p_element.nbdof()):
+                while (not found) and (row < dofs):
                     found = (1.0 - p_basis[row] < 1e-6)
                     if not found:
                         row += 1
@@ -767,21 +719,16 @@ class GetFEMHandler1D(Tree):
                         if branch > 0:
                             # inflow contributions
                             #col1 = (keys+1)*self.v_element_dict[keys+1].nbdof()-1
-                            col = offset + self.v_element_dict[keys+1].nbdof()-1
+                            col = offset + self.u_dof_ref[keys+1]-1
                             if verbose:
                                 self.logger.log(f"Row is: {row}")
                                 self.logger.log(f"Col is: {col}")
-                                self.logger.log(f"Applying outflow associated with junction: {junc_ids} Area is: {area_i}")
+                                self.logger.log(f"Applying intflow associated with junction: {junc_ids} Area is: {area_i}")
                             Mat.add(row, col, -area_i)
                 
-            offset += self.v_element_dict[keys+1].nbdof()
-
-
-            if verbose:
-                self.logger.log("")
+            offset += self.u_dof_ref[keys+1]
         if verbose:
             self.logger.log(Mat)
-        #self.logger.log(Mat)
         return Mat
 
     def _build_boundary_contributions(self, tree:Tree, Vec:np.ndarray, verbose=False) -> np.ndarray:
@@ -823,8 +770,8 @@ class GetFEMHandler1D(Tree):
             model.assembly("build_rhs")
 
             F_inlet_i = model.rhs()
-            dof = self.v_element_dict[branch].nbdof()
-            offset = self._count_offset(self.v_element_dict, branch-1)
+            dof = self.u_dof_ref[branch]
+            offset = self._count_offset(branch-1)
             Vec[offset:offset+dof] += F_inlet_i
 
         # loop through all outlet boundaries
@@ -854,8 +801,8 @@ class GetFEMHandler1D(Tree):
             model.assembly("build_rhs")
 
             F_outlet_i = model.rhs()
-            dof = self.v_element_dict[branch].nbdof()
-            offset = self._count_offset(self.v_element_dict, branch-1)
+            dof = self.u_dof_ref[branch]
+            offset = self._count_offset(branch-1)
             Vec[offset:offset+dof] += F_outlet_i
 
         return Vec
@@ -1785,7 +1732,7 @@ class GetFEMHandler1D(Tree):
 
             F_inlet_i = model.rhs()
             dof = self.h_element_dict[branch].nbdof()
-            offset = self._count_offset(self.h_element_dict,branch-1)
+            offset = self._count_offset_h(self.h_element_dict,branch-1)
             Vec[offset:offset+dof] += F_inlet_i
 
         # loop through all outlet boundaries
@@ -1816,7 +1763,7 @@ class GetFEMHandler1D(Tree):
 
             Oh_i = model.tangent_matrix()
             dof = self.h_element_dict[branch].nbdof()
-            offset = self._count_offset(self.h_element_dict,branch-1)
+            offset = self._count_offset_h(self.h_element_dict,branch-1)
             Mat.add(range(offset,offset+dof),range(offset,offset+dof), Oh_i)
 
         return Mat, Vec
@@ -2296,80 +2243,80 @@ class GetFEMHandler3D(Tissue,Tree):
 
         return mesh3D
 
-    @staticmethod
-    def make_cylinder(cell_number:int):
-        # Initialize Gmsh
-        gmsh.initialize()
-        gmsh.option.setNumber("General.Verbosity", 0)
+    # @staticmethod
+    # def make_cylinder(cell_number:int):
+    #     # Initialize Gmsh
+    #     gmsh.initialize()
+    #     gmsh.option.setNumber("General.Verbosity", 0)
 
-        # Create a new model
-        gmsh.model.add("cylinder")
+    #     # Create a new model
+    #     gmsh.model.add("cylinder")
 
-        # Define parameters
-        radius = 5e-5
-        height = 10e-5
-        center = 5e-5
-        side_number = 40
-        cell_size = height / cell_number
+    #     # Define parameters
+    #     radius = 5e-5
+    #     height = 10e-5
+    #     center = 5e-5
+    #     side_number = 40
+    #     cell_size = height / cell_number
 
-        # Generate circle points
-        angles = np.linspace(0, 2 * np.pi, side_number, endpoint=False)
-        x = radius * np.cos(angles) + center
-        y = radius * np.sin(angles) + center
+    #     # Generate circle points
+    #     angles = np.linspace(0, 2 * np.pi, side_number, endpoint=False)
+    #     x = radius * np.cos(angles) + center
+    #     y = radius * np.sin(angles) + center
 
-        # Add points to the model
-        points = [gmsh.model.geo.addPoint(x[i], y[i], 0) for i in range(side_number)]
+    #     # Add points to the model
+    #     points = [gmsh.model.geo.addPoint(x[i], y[i], 0) for i in range(side_number)]
 
-        # Add lines to form the circular loop
-        lines = [gmsh.model.geo.addLine(points[i], points[(i + 1) % side_number]) for i in range(side_number)]
+    #     # Add lines to form the circular loop
+    #     lines = [gmsh.model.geo.addLine(points[i], points[(i + 1) % side_number]) for i in range(side_number)]
 
-        # Create the curve loop and surface
-        curve_loop = gmsh.model.geo.addCurveLoop(lines)
-        surface = gmsh.model.geo.addPlaneSurface([curve_loop])
-        gmsh.model.geo.synchronize()
+    #     # Create the curve loop and surface
+    #     curve_loop = gmsh.model.geo.addCurveLoop(lines)
+    #     surface = gmsh.model.geo.addPlaneSurface([curve_loop])
+    #     gmsh.model.geo.synchronize()
 
-        # Make Spoke like structure
-        p0 = gmsh.model.geo.addPoint(center, center, 0)
-        lines2 = [gmsh.model.geo.addLine(p0, points[i]) for i in range(side_number)]
-        gmsh.model.geo.synchronize()
-        gmsh.model.mesh.embed(1, lines2, 2, surface)
+    #     # Make Spoke like structure
+    #     p0 = gmsh.model.geo.addPoint(center, center, 0)
+    #     lines2 = [gmsh.model.geo.addLine(p0, points[i]) for i in range(side_number)]
+    #     gmsh.model.geo.synchronize()
+    #     gmsh.model.mesh.embed(1, lines2, 2, surface)
 
-        # Extrude the surface to create the 3D cylinder
-        gmsh.model.geo.extrude([(2, surface)], 0, 0, height, numElements=[50], recombine=False)
+    #     # Extrude the surface to create the 3D cylinder
+    #     gmsh.model.geo.extrude([(2, surface)], 0, 0, height, numElements=[50], recombine=False)
 
-        # Set mesh size on the curved surface
-        gmsh.model.geo.synchronize()
+    #     # Set mesh size on the curved surface
+    #     gmsh.model.geo.synchronize()
 
-        field_radius = gmsh.model.mesh.field.add("MathEval")
-        gmsh.model.mesh.field.setString(field_radius, "F", "sqrt((x-5e-5)^2 + (y-5e-5)^2)")
+    #     field_radius = gmsh.model.mesh.field.add("MathEval")
+    #     gmsh.model.mesh.field.setString(field_radius, "F", "sqrt((x-5e-5)^2 + (y-5e-5)^2)")
 
-        # Set the mesh field as a background mesh
-        resolution = cell_size
-        threshold = gmsh.model.mesh.field.add("Threshold")
-        gmsh.model.mesh.field.setNumber(threshold, "IField", field_radius)
-        gmsh.model.mesh.field.setNumber(threshold, "LcMin", resolution)
-        gmsh.model.mesh.field.setNumber(threshold, "LcMax", 25*resolution)
-        gmsh.model.mesh.field.setNumber(threshold, "DistMin", 0.1*radius)
-        gmsh.model.mesh.field.setNumber(threshold, "DistMax", 0.5*radius)
-        gmsh.model.mesh.field.setAsBackgroundMesh(threshold)
+    #     # Set the mesh field as a background mesh
+    #     resolution = cell_size
+    #     threshold = gmsh.model.mesh.field.add("Threshold")
+    #     gmsh.model.mesh.field.setNumber(threshold, "IField", field_radius)
+    #     gmsh.model.mesh.field.setNumber(threshold, "LcMin", resolution)
+    #     gmsh.model.mesh.field.setNumber(threshold, "LcMax", 25*resolution)
+    #     gmsh.model.mesh.field.setNumber(threshold, "DistMin", 0.1*radius)
+    #     gmsh.model.mesh.field.setNumber(threshold, "DistMax", 0.5*radius)
+    #     gmsh.model.mesh.field.setAsBackgroundMesh(threshold)
 
-        gmsh.model.geo.synchronize()
-        gmsh.option.setNumber("Mesh.RecombineAll", 0)
+    #     gmsh.model.geo.synchronize()
+    #     gmsh.option.setNumber("Mesh.RecombineAll", 0)
 
-        # Generate the mesh
-        gmsh.model.mesh.generate(3)
+    #     # Generate the mesh
+    #     gmsh.model.mesh.generate(3)
 
-        # Save the mesh to a file
-        gmsh.write("structured.msh")
+    #     # Save the mesh to a file
+    #     gmsh.write("structured.msh")
 
-        # Finalize Gmsh
-        gmsh.finalize()
+    #     # Finalize Gmsh
+    #     gmsh.finalize()
 
-        # Suppress getfem text outputs
-        gf.util_trace_level(level=0)
-        gf.util_warning_level(0)
-        mesh = gf.Mesh('import', "gmsh", "structured.msh")
-        mesh.save("structured2.msh")
+    #     # Suppress getfem text outputs
+    #     gf.util_trace_level(level=0)
+    #     gf.util_warning_level(0)
+    #     mesh = gf.Mesh('import', "gmsh", "structured.msh")
+    #     mesh.save("structured2.msh")
 
     def make_haemodynamic_elements(self,mesh:gf.Mesh=None,mesh3D:gf.Mesh=None) -> Tuple[gf.MeshFem, gf.MeshFem, gf.MeshIm, gf.Mesh]:
         if mesh3D is None:
@@ -3419,8 +3366,7 @@ class GetFEMHandler3D(Tissue,Tree):
         return RHS_tip_signal
 
 
-    def _build_final_MAT(self, Mat3D:gf.Spmat, Mat1D:gf.Spmat, Bvv:gf.Spmat, Bvt:gf.Spmat, Btv:gf.Spmat, Btt:gf.Spmat, mem_tracker) -> gf.Spmat:
-        mem_tracker.print_mem("###### Enter MAT assembly")
+    def _build_final_MAT(self, Mat3D:gf.Spmat, Mat1D:gf.Spmat, Bvv:gf.Spmat, Bvt:gf.Spmat, Btv:gf.Spmat, Btt:gf.Spmat) -> gf.Spmat:
         # Get sizes necessary for matrix arrangement
         tissue_size = Mat3D.size()
         Btt_size = Btt.size()
@@ -3437,23 +3383,15 @@ class GetFEMHandler3D(Tissue,Tree):
         #Pv = Bvv_size[0]
 
         FinalMat = gf.Spmat('empty',Tt+Tv, Tt+Tv)
-        mem_tracker.print_mem("###### Initialize MAT assembly")
-        
         # Assign 3D contributions to the matrix
         FinalMat.add(range(0,Tt),range(0,Tt),Mat3D)
-        mem_tracker.print_mem("###### Step 1")
         # Assign 1D-3D exchange contributions to the matrix
         FinalMat.add(range(Tt+Uv,Tt+Tv),range(Tt+Uv,Tt+Tv),Bvv)
-        mem_tracker.print_mem("###### Step 2")
         FinalMat.add(range(Ut,Tt),range(Ut,Tt),Btt)
-        mem_tracker.print_mem("###### Step 3")
         FinalMat.add(range(Tt+Uv,Tt+Tv),range(Ut,Tt),-Bvt)
-        mem_tracker.print_mem("###### Step 4")
         FinalMat.add(range(Ut,Tt),range(Tt+Uv,Tt+Tv),-Btv)
-        mem_tracker.print_mem("###### Step 5")
 
         FinalMat.add(range(Tt,Tt+Tv),range(Tt,Tt+Tv),Mat1D)
-        mem_tracker.print_mem("###### Step 6")
 
         return FinalMat
 
