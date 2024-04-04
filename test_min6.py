@@ -57,9 +57,11 @@ config.logger.log("ENTERING GROWTH LOOP")
 
 for i in range(max_iter):
     if i != 50:
-        solver.iterative_solve_fluid(tolerance=1e-6, tolerance_h=1e-8, alpha=0.9, beta=0.8, max_iterations=100, save_specific=[0,1])
-        norms, convergence_rates = solver.iterative_solve_oxygen(tolerance=1e-8, max_iterations=400,alpha=0.7)
+        solver.iterative_solve_fluid(tolerance=1e-6, tolerance_h=1e-6, alpha=0.9, beta=0.8, max_iterations=100, save_specific=[0,1])
+        norms, convergence_rates = solver.iterative_solve_oxygen(tolerance=1e-6, max_iterations=400,alpha=0.85)
         solver.iterative_solve_vegf(alpha=1)
+        solver.solve_post_processing()
+        mat_handler.save_post_process()
         mat_handler.save_to_vtk(vegf=True)
         # tracker.create_snapshot()
         # tracker.stats.print_summary()

@@ -73,7 +73,7 @@ class GrowthHandler():
 
 
         self.l1 = 5e-5
-        self.l2 = 2e-5
+        self.l2 = 0
 
         self.step_size = 15e-6
         self.sprout_growth_limit = 15e-5
@@ -438,9 +438,9 @@ class GrowthHandler():
         return self.sprout_dict
     
     @staticmethod
-    def _grad_to_vector(grad):
-        # PLACEHOLDER FOR NEEDED FUNCTIONALITY
+    def _grad_to_vector_normalized(grad):
         vec = grad.flatten()
+        vec / np.linalg.norm(vec)
         return vec
 
     @staticmethod
@@ -516,16 +516,17 @@ class GrowthHandler():
         # VEGF contribution to growth step
         alpha_weight = 1.0
         vegf_gradient = self.sample_vegf_gradient(loc)
-        vec_vegf = self._grad_to_vector(vegf_gradient)
+        vec_vegf = self._grad_to_vector_normalized(vegf_gradient)
         
         # self.logger.log(f"vec_vegf = {vec_vegf}")
         vec_vegf = alpha_weight * vec_vegf
         vec = vec + vec_vegf
 
-        # Vessel attractant contribution to growth step
+        # Attractor Signal Component -> Now replaced with a Macrophage component.
+        """ # Vessel attractant contribution to growth step
         beta_weight = 1.0
         vessel_gradient = self.sample_vessel_attractor_gradient(loc,self.x_tree)
-        vec_vessel = self._grad_to_vector(vessel_gradient)
+        vec_vessel = self._grad_to_vector_normalized(vessel_gradient)
         
         # self.logger.log(f"vec_vessel = {vec_vessel}")
         vec += beta_weight * vec_vessel
@@ -535,11 +536,18 @@ class GrowthHandler():
         if len(tip_gradients.keys()) > 0:
             gamma_weight = 1/len(tip_gradients.keys())
             for key in tip_gradients.keys():
-                vec_tip = self._grad_to_vector(tip_gradients[key])
+                vec_tip = self._grad_to_vector_normalized(tip_gradients[key])
                 # self.logger.log(f"vec_tip = {vec_tip}")
-                vec += gamma_weight * vec_tip
+                vec += gamma_weight * vec_tip """
 
-        
+        # Macrophage Component Contribution.
+        beta_weight = 5.0
+        if not self.sprout_dict[sprout_id].check_has_macrophage():
+            self.macrophage_connection_finder(sprout_id)
+        if self.sprout_dict[sprout_id].check_has_macrophage():
+            normalized_macrophage_vector, dist_to_target = self.macrophage_action_contribution(sprout_id)
+            vec += beta_weight + normalized_macrophage_vector
+
 
         if False:
             self.logger.log("DISPLAYING GRADIENT VECTOR")
@@ -579,32 +587,139 @@ class GrowthHandler():
 
         return step_loc
 
+    def macrophage_connection_finder(self, sprout_id:int, verbose=True):
+        # This function checks if there are any possible macrophage connections for the specified sprout
+        # If there is already a connection return immediately
+        if self.sprout_dict[sprout_id].check_has_macrophage():
+            return
+        # Get the location of the tip of the current sprout
+        if verbose:
+            self.logger.log(f"Attempting to generate a Macrophage Connection for sprout {sprout_id}")
+        tip_location = self.sprout_dict[sprout_id].get_tip_loc()
+        # Specify some relevant parameters
+        filopodia_length = 40e-6 #  Longest >100 μm doi: 10.1083/jcb.200302047
+        macrophage_size = 20e-6
+        # Initialize variables
+        min_dist = np.inf
+        candidate_sprout = None
+        # Iterate through all sprouts
+        for keys in self.sprout_dict.keys():
+            # Ignore current sprout and sprouts that already have macrophage connections
+            if (keys != sprout_id) and (not self.sprout_dict[sprout_id].check_has_macrophage()):
+                # Find the closest point on the sprout
+                closest_point, closest_distance = self.sprout_dict[keys].in_search_radius(filopodia_length,macrophage_size,tip_location)
+                # Check if any points in search radius
+                if not closest_point is None:
+                    # Compare to current minimum distance
+                    if closest_distance < min_dist:
+                        # Overwrite the current candidate for best connection
+                        closest_distance = min_dist
+                        candidate_sprout = keys
+                        candidate_point = closest_point
+        
+        # Check if any candidates passed the test
+        if not candidate_sprout is None:
+            # Add a sprout type macrophage connection to the current sprout based on the candidate
+            self.sprout_dict[sprout_id].add_macrophage_connection("Sprout",candidate_sprout,candidate_point)
+            if verbose:
+                self.logger.log(f"Connection created between sprout {sprout_id} and sprout {candidate_sprout}")
+            # mirror this connection to the other sprout.
+            self.macrophage_mirror_sprout_connection(sprout_id)
+            return
+
+        candidate_segment = None
+        # If no sprout candidates passed we check for segment candidates
+        for keys in self.tree.segment_dict.keys():
+            # check for connections by distance
+            closest_point, closest_distance = self.tree.in_search_radius(filopodia_length,macrophage_size,tip_location,keys)
+            # Check if any points in search radius
+            if not closest_point is None:
+                # Check if point is subject to inhibition
+                inhibited_by_base = self.check_for_inhibited_range(self.sprout_dict[sprout_id].get_base_loc(),closest_point,8e-5)
+                if not inhibited_by_base:
+                    # Compare to current minimum distance
+                    if closest_distance < min_dist:
+                        # Overwrite the current candidate for best connection
+                        closest_distance = min_dist
+                        candidate_segment = keys
+                        candidate_point = closest_point
+
+        # Check if any candidates passed the test
+        if not candidate_segment is None:
+            # Add a segment type macrophage connection to the current sprout based on the candidate
+            self.sprout_dict[sprout_id].add_macrophage_connection("Segment",candidate_segment,candidate_point)
+            if verbose:
+                self.logger.log(f"Connection created between sprout {sprout_id} and segment {candidate_segment}")
+            return
+
+        return
+
+    def macrophage_action_contribution(self, sprout_id:int, verbose=True) -> Tuple[List,float]:
+        if not self.sprout_dict[sprout_id].check_has_macrophage():
+            raise ValueError(f"Sprout {sprout_id} attempted to calculate macrophage action without a macrophage connection")
+        tip_location = self.sprout_dict[sprout_id].get_tip_loc()
+        marcophage_target = self.sprout_dict[sprout_id].macrophage_connection
+        if marcophage_target["type"] == "Sprout":
+            target_loc = self.sprout_dict[marcophage_target["id"]].shadow_node_dict[marcophage_target["position"]]
+        elif marcophage_target["type"] == "Segment":
+            # self.logger.log(f"fractional pos: {marcophage_target['position']}")
+            target_loc = marcophage_target["position"]
+            # target_loc = self.tree.get_fractional_segment_position(marcophage_target["id"],marcophage_target["position"])
+
+        macrophage_vector = target_loc - tip_location
+        dist_to_target = np.linalg.norm(macrophage_vector)
+        normalized_macrophage_vector = macrophage_vector / dist_to_target
+        
+        if verbose:
+            self.logger.log(f"Normalized macrophage direction vector for sprout {sprout_id} is: {normalized_macrophage_vector}")
+            self.logger.log(f"Current Bridged length of Macrophage is: {dist_to_target}")
+
+        return normalized_macrophage_vector, dist_to_target
+
+    def macrophage_mirror_sprout_connection(self,sprout_id:int, verbose=True):
+        # This function is used when a macrophage connection is made from one sprout to another
+        # This enforces the macrophage connection on the second sprout
+        # Retrieve pertinent information
+        macrophage_connection = self.sprout_dict[sprout_id].macrophage_connection
+        sprout_pos = self.sprout_dict[sprout_id].tip_node
+        target_sprout_id = macrophage_connection["id"]
+        target_sprout_pos = macrophage_connection["position"]
+
+        ###### THIS IS A LIKELY NON BIOLOGICAL ACTION
+        # Cut target sprout to ensure tip-tip pulling connection
+        if verbose:
+            if target_sprout_pos < self.sprout_dict[target_sprout_id].tip_node:
+                self.logger.log(f"Target sprout of length: {self.sprout_dict[target_sprout_id].tip_node} cut to {target_sprout_pos} for tip-tip reasons")
+        self.sprout_dict[target_sprout_id].sever_sprout(target_sprout_pos)
+        self.sprout_dict[target_sprout_id].add_macrophage_connection("Sprout",sprout_id,sprout_pos)
+        
+        return
+
     def check_for_tip_to_sprout(self, verbose=False):
         tips = []
         sprout_ids = []
-        for keys in self.sprout_dict.keys():
-            tips.append(self.sprout_dict[keys].get_tip_loc())
-            sprout_ids.append(keys)
+        for key, sprout in self.sprout_dict.items():
+            tips.append(sprout.get_tip_loc())
+            sprout_ids.append(key)
 
-        i = 0
-        distances = np.zeros([len(self.sprout_dict.keys()),len(self.sprout_dict.keys())])
+        distances = np.zeros([len(self.sprout_dict), len(self.sprout_dict)])
         pairs = []
-        key_list = list(self.sprout_dict.keys())
-        for i, tip in enumerate(tips):
-            for j, keys in enumerate(key_list):
-                if verbose:
-                    self.logger.log("SHADOW DICT")
-                    self.logger.log(self.sprout_dict[keys].shadow_node_dict)
-                matching_point, distance = self.sprout_dict[keys].in_search_radius(self.l1,self.l2,tip)
-                if matching_point != None and distance != 0:
-                    pairs.append([sprout_ids[i],matching_point,keys])
-                    if verbose:
-                        self.logger.log("DISTANCES")
-                        self.logger.log(f"[{key_list.index(sprout_ids[i])}{j}]")
-                        self.logger.log(distances)
-                    distances[key_list.index(sprout_ids[i]),j] = distance
 
-            # i += 1
+        for i, tip in enumerate(tips):
+            current_sprout_id = sprout_ids[i]
+            for j, (other_sprout_id, sprout) in enumerate(self.sprout_dict.items()):
+                if other_sprout_id != current_sprout_id:
+                    if verbose:
+                        self.logger.log("SHADOW DICT")
+                        self.logger.log(sprout.shadow_node_dict)
+                    matching_point, distance = sprout.in_search_radius(self.l1, self.l2, tip)
+                    if matching_point is not None and distance != 0:
+                        pairs.append([current_sprout_id, matching_point, other_sprout_id])
+                        if verbose:
+                            self.logger.log("DISTANCES")
+                            self.logger.log(f"[{i}{j}]")
+                            self.logger.log(distances)
+                        distances[i, j] = distance
 
         return pairs, distances
 
@@ -802,6 +917,7 @@ class GrowthHandler():
                 self.logger.log(anastomosis_id)
 
                 # Remove the sprouts from the iteration process.
+                self.logger.log(f"Primary sporut id: {primary_sprout_id}, Target sprout id: {target_sprout_id}, sprout_dict: {self.sprout_dict}")
                 self.sprout_dict.pop(primary_sprout_id)
                 self.sprout_dict.pop(target_sprout_id)
 
@@ -917,7 +1033,7 @@ class GrowthHandler():
 
         return
 
-    def visualize_geometry(self,display=False,off_screen=True,first=False):
+    def visualize_geometry(self,display=False,off_screen=False,first=False):
         plotter = pv.Plotter(off_screen)
         for geometry in self.initial_geo:
             plotter.add_mesh(geometry, color='blue')
@@ -928,6 +1044,10 @@ class GrowthHandler():
         self._generate_sprout_geometry_for_plotting()
         for geometry in self.sprout_geo:
             plotter.add_mesh(geometry, color='lightgreen')
+
+        self._generate_macrophage_geometry_for_plotting()
+        for geometry in self.macrophage_geo:
+            plotter.add_mesh(geometry, color='red')
 
         if display:
             if first == True:
@@ -982,6 +1102,35 @@ class GrowthHandler():
         
         return
 
+    def _generate_macrophage_geometry_for_plotting(self):
+        # Iterate through line segments and add them to the plotter with different line widths
+        self.macrophage_geo = []
+        for keys in self.sprout_dict.keys():
+            sprout = self.sprout_dict[keys]
+            for i in range(sprout.tip_node):
+                xyz1 = sprout.shadow_node_dict[i]
+                xyz2 = sprout.shadow_node_dict[i+1]
+                center = [(x+y)/2 for x,y in zip(xyz2,xyz1)]
+                direction = [x-y for x,y in zip(xyz2,xyz1)]
+                radius = 6e-6
+                height = np.linalg.norm(direction)
+                self.sprout_geo.append(pv.Cylinder(tuple(center),tuple(direction),radius,height))
+        self.vtk_macrophage_meshes = []
+        for keys in self.sprout_dict.keys():
+            if not self.sprout_dict[keys].macrophage_connection is None:
+                macrophage_connection = self.sprout_dict[keys].macrophage_connection
+                xyz1 = self.sprout_dict[keys].get_tip_loc()
+                if macrophage_connection["type"] == "Sprout":
+                    xyz2 = self.sprout_dict[macrophage_connection["id"]].shadow_node_dict[macrophage_connection["position"]]
+                elif macrophage_connection["type"] == "Segment":
+                    xyz2 = macrophage_connection["position"]
+                center = [(x+y)/2 for x,y in zip(xyz2,xyz1)]
+                direction = [x-y for x,y in zip(xyz2,xyz1)]
+                radius = 2e-6
+                height = np.linalg.norm(direction)
+                self.macrophage_geo.append(pv.Cylinder(tuple(center),tuple(direction),radius,height))
+        return
+
     def save_geo_to_vtk(self):
         # set the save string
         string = f'growth_{self.age}.vtk'
@@ -993,6 +1142,11 @@ class GrowthHandler():
         # get the unfused sprouts geo and add them to the mesh
         self._generate_sprout_geometry_for_vtk()
         for mesh in self.vtk_sprout_meshes:
+            final_vtk_mesh += mesh
+
+        # get the macrophage geometry and add them to the mesh
+        self._generate_macrophage_geometry_for_vtk()
+        for mesh in self.vtk_macrophage_meshes:
             final_vtk_mesh += mesh
 
         final_vtk_mesh.save(string)
@@ -1092,6 +1246,33 @@ class GrowthHandler():
 
         return
 
+    def _generate_macrophage_geometry_for_vtk(self):
+        # Iterate through macrophage connections and build mesh objects for vtk saving
+        self.vtk_macrophage_meshes = []
+        for keys in self.sprout_dict.keys():
+            if not self.sprout_dict[keys].macrophage_connection is None:
+                point_list = []
+                line_connectivity = []
+                radii = []
+                segment_type = []
+                macrophage_connection = self.sprout_dict[keys].macrophage_connection
+                xyz = self.sprout_dict[keys].get_tip_loc()
+                point_list.append(xyz)
+                if macrophage_connection["type"] == "Sprout":
+                    target_loc = self.sprout_dict[macrophage_connection["id"]].shadow_node_dict[macrophage_connection["position"]]
+                elif macrophage_connection["type"] == "Segment":
+                    target_loc = macrophage_connection["position"]
+                    # target_loc = self.tree.get_fractional_segment_position(macrophage_connection["id"],macrophage_connection["position"])
+                point_list.append(target_loc)
+                line_connectivity.extend([2, 0, 1])
+                radii.append(4e-6)
+                segment_type.append("Macrophage")
+                number_of_lines = 1
+                mesh = pv.PolyData(point_list, lines=line_connectivity, n_lines=number_of_lines)
+                mesh.cell_data["Radius"] = radii
+                mesh.cell_data["Type"] = segment_type
+                self.vtk_macrophage_meshes.append(mesh)
+
     def initialize_growth(self):
         self.reset_phase()
         self._initialize_geometry_constructs_for_plotting()
@@ -1101,12 +1282,12 @@ class GrowthHandler():
         self.make_sprout_bases()
         self.make_sprouts()
         self.past_first_growth = False
-        self.l1 = 5e-5
+        self.l1 = self.step_size * 4
         # self.visualize_geometry(True)
 
     def take_growth_step(self,visualize=False):
         self.reset_phase2()
-        self.calculate_attraction_field(self.solver)
+        # self.calculate_attraction_field(self.solver)
         for i in self.sprout_dict.keys():
             self.grow_sprout(i)
         self.phase2 += 1
@@ -1134,7 +1315,7 @@ class GrowthHandler():
         self.save_geo_to_vtk()
         while len(self.sprout_dict) > 0:
             self.take_growth_step(visualize)
-            self.l1 += self.step_size/3
+            #self.l1 += self.step_size/3
             self.age += 1
         self.visualize_geometry(visualize,True)
         self.save_geo_to_vtk()

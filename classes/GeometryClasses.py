@@ -1132,6 +1132,18 @@ class Tree(Node,Segment,Junction):
             if self.junction_dict[self.node_dict[node_last_id].junction_id].segment_3_id == segment_id:
                 self.junction_dict[self.node_dict[node_last_id].junction_id].segment_3_id = segment_id_list[-1]
 
+    def get_fractional_segment_position(self, segment_id:int, fraction:float) -> List[float]:
+        if not (fraction >= 0 and fraction <= 1):
+            raise ValueError(f"Attempted to access fraction {fraction}, fraction must be in the range [0,1]")
+        node_first_id = self.segment_dict[segment_id].node_1_id
+        node_last_id = self.segment_dict[segment_id].node_2_id
+
+        node_first_pos = self.node_dict[node_first_id].location()
+        node_last_pos = self.node_dict[node_last_id].location()
+
+        fractional_pos = (1-fraction)*node_first_pos + fraction*node_last_pos
+        return fractional_pos
+
     def check_node_in_junction(self,node_id:int) -> bool:
         for keys in self.junction_dict.keys():
             if self.junction_dict[keys].node_id == node_id:
@@ -1580,6 +1592,7 @@ class Sprout():
         self.tip_node = 0
 
         self.base_segment_vector = tree.get_tangent_versor(segment_id)
+        self.macrophage_connection = None
 
     @classmethod
     def increment_count(cls, amount=1):
@@ -1592,6 +1605,11 @@ class Sprout():
     def add_step(self,xyz:List[float]):
         self.shadow_node_dict.update({self.tip_node+1:xyz})
         self.tip_node += 1
+        # Update Sprout-Sprout amcrophage location reference
+        # This is technically in the wrong location as it should be updated for other sprouts after a growth instance.
+        if not self.macrophage_connection is None:
+            if self.macrophage_connection["type"] == "Sprout":
+                self.macrophage_connection["position"] += 1
 
     def calculate_angle(self,vector:List[float]) -> Tuple[float, List[float], bool]:
         if self.tip_node == 0:
@@ -1642,7 +1660,7 @@ class Sprout():
         closest_point = line_start + proj * line_unitvec
         return np.linalg.norm(point - closest_point)
 
-    def in_search_radius(self, l1:float, l2:float, query_point:List[float]) -> Tuple[Union[None,List[float]],float]:
+    def in_search_radius(self, filopodia_length:float, macrophage_size:float, query_point:List[float]) -> Tuple[Union[None,List[float]],float]:
         num_points = len(self.shadow_node_dict.keys())
 
         closest_distance = float('inf')
@@ -1654,13 +1672,16 @@ class Sprout():
             p2 = self.shadow_node_dict[min((i + 1),num_points-1)]
             
             distance_to_line = self._distance_point_to_line(query_point, p1, p2)
+            # If point is the tip adjust for filopodia length
+            if i == self.tip_node:
+                distance_to_line -= filopodia_length
 
             if distance_to_line < closest_distance:
                 closest_distance = distance_to_line
                 closest_point = i
 
         # Check if the closest distance is greater than l (outside the delineated space)
-        if closest_distance > l1+l2:
+        if closest_distance > filopodia_length+macrophage_size:
             return None, 0
         else:
             return closest_point, closest_distance
@@ -1670,6 +1691,7 @@ class Sprout():
         removed_values = [value for key, value in self.shadow_node_dict.items() if key > cutoff]
         # Use dictionary comprehension to filter out entries with keys greater than cutoff
         self.shadow_node_dict = {key: value for key, value in self.shadow_node_dict.items() if key <= cutoff}
+        self.tip_node = cutoff
 
         return removed_values
 
@@ -1678,6 +1700,21 @@ class Sprout():
 
     def get_base_loc(self) -> List[float]:
         return self.shadow_node_dict[0]
+
+    def add_macrophage_connection(self, target_type:str, target_id:int, target_pos:Union[int,float]):
+        if self.check_has_macrophage():
+            raise ValueError(f"Sprout {self.sprout_id} already has a macrophage connection defined as: {self.macrophage_connection}")
+        self.macrophage_connection = {}
+        self.macrophage_connection.update({"type":target_type})
+        self.macrophage_connection.update({"id":target_id})
+        self.macrophage_connection.update({"position":target_pos})
+        return
+
+    def check_has_macrophage(self):
+        if self.macrophage_connection is None:
+            return False
+        else:
+            return True
 
     def __str__(self):
         return f"""

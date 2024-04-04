@@ -272,6 +272,7 @@ class GetFEMHandler1D(Tree):
 
         v_element_dict = {}
         self.u_dof_ref = {}
+        self.fluid_viscosity = {}
         total = 0
 
         for i in mesh.regions():
@@ -285,25 +286,17 @@ class GetFEMHandler1D(Tree):
             total += 2*len(pts)-1
 
         self.u_dof_ref.update({"total":total})
-
-        self.logger.log(self.u_dof_ref)
             
         return mim, p_element, v_element_dict
 
     def _count_dofs(self) -> Tuple[int,int,int]:
-        # _p_dofs = p_element.nbdof()
-        # _u_dofs = 0
-        # for keys in v_element_dict.keys():
-        #     _u_dofs += u_dof_ref[keys]
-
         dofs_in_vessel = self.p_dofs + self.u_dof_ref["total"]
         return dofs_in_vessel, self.u_dof_ref["total"], self.p_dofs
 
-    @staticmethod
-    def _count_offset_h(h_element_dict, key:int) -> int:
+    def _count_offset_h(self, key:int) -> int:
         _h_dofs = 0
         for keys in range(1,key+1):
-            _h_dofs += h_element_dict[keys].nbdof()
+            _h_dofs += self.h_dofs_ref[keys]
         return _h_dofs
 
     def _count_offset(self, key:int) -> int:
@@ -333,11 +326,6 @@ class GetFEMHandler1D(Tree):
         # Construct the monolithic matrix system
         
         dof_total, u_tot, p_dofs = self._count_dofs()
-        self.logger.log(f"Mesh Points: {mesh1D.nbpts()}")
-        self.logger.log(f"Mesh Convexes: {mesh1D.nbcvs()}")
-        self.logger.log(f"Pressure Dofs: {p_dofs}")
-        self.logger.log(f"Velocity Dofs: {u_tot}")
-        self.logger.log(f"Total Dofs: {dof_total}")
         Full_MAT = gf.Spmat("empty", dof_total, dof_total)
         if hasattr(self,"Static_Mat") is False:
             self.Static_MAT = gf.Spmat("empty", dof_total, dof_total)
@@ -407,7 +395,6 @@ class GetFEMHandler1D(Tree):
         else:
             # Use previous solution everywhere
             segment_solution = h_solution[segment_id+1]
-            self.fluid_viscosity = {}
             self.fluid_viscosity.update({segment_id+1:np.empty_like(segment_solution)})
 
             for i, h_val in enumerate(segment_solution):
@@ -809,11 +796,18 @@ class GetFEMHandler1D(Tree):
 
     def make_haematocrit_elements(self, tree:Tree, mesh1D):
         self.h_element_dict = {}
+        self.h_dofs_ref = {}
+        total = 0
         for keys in tree.segment_dict.keys():
             temp_element = gf.MeshFem(mesh1D)
             convex_IDs = mesh1D.region(keys+1)
             temp_element.set_fem(gf.Fem('FEM_PK(1,1)'), convex_IDs[0])
             self.h_element_dict.update({keys+1:temp_element})
+            dofs = len(mesh1D.pid_in_regions(keys+1))
+            self.h_dofs_ref.update({keys+1:dofs})
+            total += dofs
+
+        self.h_dofs_ref.update({"total":total})
 
         return self.h_element_dict
 
@@ -834,7 +828,7 @@ class GetFEMHandler1D(Tree):
         if h_solution == None:
             h_solution = {}
             for keys in self.h_element_dict.keys():
-                temp_h_sol_vec = np.full(self.h_element_dict[keys].nbdof(),self.haematocrit_inlet)
+                temp_h_sol_vec = np.full(self.h_dofs_ref[keys],self.haematocrit_inlet)
                 h_solution.update({keys:temp_h_sol_vec})
 
         num_segments = tree.count_segments()
@@ -1026,9 +1020,9 @@ class GetFEMHandler1D(Tree):
         for keys in self.h_element_dict.keys():
             # temp_h_sol_vec = np.full(self.h_element_dict[keys].nbdof(),self.H_segment[keys-1])
             if direction[keys-1] > 0:
-                temp_h_sol_vec = np.linspace(self.H_segment_start[keys-1],self.H_segment_end[keys-1],self.h_element_dict[keys].nbdof())
+                temp_h_sol_vec = np.linspace(self.H_segment_start[keys-1],self.H_segment_end[keys-1],self.h_dofs_ref[keys])
             else:
-                temp_h_sol_vec = np.linspace(self.H_segment_end[keys-1],self.H_segment_start[keys-1],self.h_element_dict[keys].nbdof())
+                temp_h_sol_vec = np.linspace(self.H_segment_end[keys-1],self.H_segment_start[keys-1],self.h_dofs_ref[keys])
 
             if verbose:
                 self.logger.log(f"Segment {keys-1}")
@@ -1072,7 +1066,7 @@ class GetFEMHandler1D(Tree):
         if h_solution == None:
             h_solution = {}
             for keys in self.h_element_dict.keys():
-                temp_h_sol_vec = np.full(self.h_element_dict[keys].nbdof(),self.haematocrit_inlet)
+                temp_h_sol_vec = np.full(self.h_dofs_ref[keys],self.haematocrit_inlet)
                 h_solution.update({keys:temp_h_sol_vec})
 
         num_segments = tree.count_segments()
@@ -1194,9 +1188,9 @@ class GetFEMHandler1D(Tree):
         for keys in self.h_element_dict.keys():
             # temp_h_sol_vec = np.full(self.h_element_dict[keys].nbdof(),self.H_segment[keys-1])
             if direction[keys-1] > 0:
-                temp_h_sol_vec = np.linspace(self.H_segment_start[keys-1],self.H_segment_end[keys-1],self.h_element_dict[keys].nbdof())
+                temp_h_sol_vec = np.linspace(self.H_segment_start[keys-1],self.H_segment_end[keys-1],self.h_dofs_ref[keys])
             else:
-                temp_h_sol_vec = np.linspace(self.H_segment_end[keys-1],self.H_segment_start[keys-1],self.h_element_dict[keys].nbdof())
+                temp_h_sol_vec = np.linspace(self.H_segment_end[keys-1],self.H_segment_start[keys-1],self.h_dofs_ref[keys])
 
             if verbose:
                 self.logger.log(f"Segment {keys-1}")
@@ -1355,285 +1349,6 @@ class GetFEMHandler1D(Tree):
                 self._populate_haematocrit_recursive(tree,next_segment,next_node,verbose)
 
         return
-
-
-    def build_monolithic_haematocrit(self, tree:Tree, mesh1D, u_solution:Dict=None, h_solution:Dict=None, tolerance_scale:float=1, output="PETSc", verbose = False) -> Tuple[gf.Spmat,np.ndarray,Dict,np.ndarray]:
-        if not (output == "PETSc" or output == "Spmat"):
-            raise ValueError("Supported output strings are only 'PETSc' and 'Spmat'")
-
-        # Check if a u_solution was supplied
-        if u_solution == None:
-            raise ValueError("You must pass a velocity solution to this function")
-
-        # Check if v_elements exist
-        if type(self.v_element_dict) != dict:
-            raise ValueError("This function can only be called after build_monolithic_vessel as it requires some internal components")
-        
-        # Create the h_elements if necessary
-        if not hasattr(self, 'h_element_dict'):
-            self.make_haematocrit_elements(tree, mesh1D)
-
-        # check if h_solution was supplied and set it to initial if it is not
-        if h_solution == None:
-            h_solution = {}
-            for keys in self.h_element_dict.keys():
-                temp_h_sol_vec = np.full(self.h_element_dict[keys].nbdof(),self.haematocrit_inlet)
-                h_solution.update({keys:temp_h_sol_vec})
-        
-        # Construct the monolithic matrix system
-        h_tot_dofs = 0
-        for keys in self.h_element_dict.keys():
-            h_tot_dofs += self.h_element_dict[keys].nbdof()
-        H_MAT = gf.Spmat("empty", h_tot_dofs, h_tot_dofs)
-        H_TMP = gf.Spmat("empty", h_tot_dofs, h_tot_dofs)
-        H_VEC = np.zeros(h_tot_dofs)
-        x = np.zeros(h_tot_dofs)
-
-        # Iterate through each segment to obtain its local self contribution
-        shift = 0
-        for keys in tree.segment_dict.keys():
-            uv_i_sol = u_solution[keys+1]
-            Bhi = self._build_Bhi(keys, tree, u_solution=uv_i_sol)
-            h_dofs = self.h_element_dict[keys+1].nbdof()
-            # self.logger.log(f"{Bhi.full()}")
-
-            # Add the Bhi component to the monolithic matrix
-            H_TMP.add(range(shift,shift+h_dofs),range(shift,shift+h_dofs),-Bhi)
-
-            # Add the stabilizer component to the monolithic matrix
-            H_stab = self._build_H_stabilizer(keys,tolerance_scale)
-            H_TMP.add(range(shift,shift+h_dofs),range(shift,shift+h_dofs), H_stab)
-
-            shift += h_dofs
-
-        H_MAT.add(range(0,h_tot_dofs),range(0,h_tot_dofs), H_TMP)
-
-        Jh_empty = gf.Spmat("empty", h_tot_dofs, h_tot_dofs)
-        Jh = self._build_Jh_contributions(tree,Jh_empty,u_solution,h_solution)
-
-        H_MAT.add(range(0,h_tot_dofs),range(0,h_tot_dofs), Jh)
-        Jh.transpose()
-        H_MAT.add(range(0,h_tot_dofs),range(0,h_tot_dofs), -Jh)
-
-
-        Fh_vector = np.zeros(h_tot_dofs)
-        Oh_empty = gf.Spmat("empty", h_tot_dofs, h_tot_dofs)
-        Oh, Fh_vector = self._build_h_boundary(tree,Oh_empty,Fh_vector,u_solution)
-
-        H_MAT.add(range(0,h_tot_dofs),range(0,h_tot_dofs), Oh)
-        H_VEC += Fh_vector
-
-        if verbose:
-            self.logger.log("##################  H MATRIX!!  #####################")
-            self.logger.log(H_MAT.full())
-            np.savetxt("H_MAT_B.txt",H_MAT.full())
-            self.logger.log("##################  H MATRIX!!  #####################")
-            self.logger.log("##################  H VECTOR!!  #####################")
-            self.logger.log(H_VEC)
-            np.savetxt("H_VEC_B.txt",H_VEC)
-            self.logger.log("##################  H VECTOR!!  #####################")
-
-
-        hx = np.empty(h_tot_dofs)
-
-        if output == 'PETSc':
-            b = self._Numpy_to_Petsc(H_VEC)
-            A = self._Spmat_to_Petsc(H_MAT)
-            return A, b, hx, x
-        elif output == 'Spmat':
-            return H_MAT, H_VEC, self.h_element_dict, x
-
-    def _build_Bhi(self, segment_id:int, tree:Tree, u_solution:np.ndarray) -> gf.Spmat:
-        area = tree.segment_dict[segment_id].area()
-        lx, ly, lz = tree.get_tangent_versor(segment_id)
-
-        # Establish the model and assign variables and data to the model
-        model=gf.Model('real') # real or complex space.
-        model.add_fem_variable("h", self.h_element_dict[segment_id+1])
-        model.add_fem_variable("u", self.v_element_dict[segment_id+1])
-
-        model.add_initialized_data("area", [area])
-        model.add_initialized_data("lx", [lx])
-        model.add_initialized_data("ly", [ly])
-        model.add_initialized_data("lz", [lz])
-
-        # Set the value of the u_element data to the calculated values 
-        model.set_variable("u", u_solution)
-
-        # Create the weak form representation of the problem
-        dhTest_ds = "(Grad_Test_h(1).[lx,ly,lz](1)+Grad_Test_h(2).[lx,ly,lz](2)+Grad_Test_h(3).[lx,ly,lz](3))"
-        uh_expression = f"area*u*h.{dhTest_ds}"
-
-        Bhi = gf.asm_generic(self.mim, 2, uh_expression, segment_id+1, model, 'select_output', 'h','h')
-
-        return Bhi
-
-    def _build_H_stabilizer(self, segment_id:int, tolerance_scale:float) -> gf.Spmat:
-        # Establish the model and assign variables and data to the model
-        model=gf.Model('real') # real or complex space.
-        model.add_fem_variable("h", self.h_element_dict[segment_id+1])
-        scale_term = 1e-18 * tolerance_scale
-        dof_total = self.h_element_dict[segment_id+1].nbdof()
-        scale = np.ones(dof_total)
-        scale = scale*scale_term
-
-        H_stab = gf.asm_laplacian(self.mim, self.h_element_dict[segment_id+1], self.h_element_dict[segment_id+1], scale, segment_id+1)
-
-        return H_stab
-
-    def _build_Jh_contributions(self, tree:Tree, Mat:gf.Spmat, u_solution:Dict, h_solution:Dict, verbose=False) -> gf.Spmat:
-        # loop through all branches
-        if verbose:
-            self.logger.log("Entering haematocrit junctions")
-            self.logger.log(self.junc)
-        frac_dict = {}
-        offset = 0
-
-        for keys in tree.segment_dict.keys():
-            area_i = tree.segment_dict[keys].area()
-            # loop through all junctions
-            
-
-            for junc_ids in self.junc.keys():
-                model=gf.Model('real') # real or complex space.
-                model.add_fem_variable("p", self.p_element)
-                p_basis = gf.asm("generic", self.mim, 1, 'p', self.junc[junc_ids]["region"], model)
-                # if verbose:
-                #     self.logger.log(p_basis)
-                row = 0
-                found = False
-
-                while (not found) and (row < self.p_element.nbdof()):
-                    found = (1.0 - p_basis[row] < 1e-6)
-                    if not found:
-                        row += 1
-
-                # iterate through the branches associated with the junction
-                inflow_branches = 0
-                outflow_branches = 0
-                inflow_keys = []
-                outflow_keys = []
-                for branch in self.junc[junc_ids]['branches']:
-                    # Count inflow and outflow branches
-                    # Presumed outflow
-                    if branch < 0:
-                        # if u_solution is negative then presumption is wrong
-                        if np.mean(u_solution[np.abs(branch)]) > 0:
-                            outflow_branches += 1
-                            outflow_keys.append(np.abs(branch))
-                        if np.mean(u_solution[np.abs(branch)]) < 0:
-                            inflow_branches += 1
-                            inflow_keys.append(np.abs(branch))
-                    # Presumed inflow
-                    if branch > 0:
-                        # if u_solution is negative then presumption is wrong
-                        if np.mean(u_solution[np.abs(branch)]) < 0:
-                            outflow_branches += 1
-                            outflow_keys.append(np.abs(branch))
-                        if np.mean(u_solution[np.abs(branch)]) > 0:
-                            inflow_branches += 1
-                            inflow_keys.append(np.abs(branch))
-
-                if verbose:
-                    self.logger.log(f"Junction ID: {junc_ids}")
-                    self.logger.log(f"Inflow Keys: {inflow_keys}")
-                    self.logger.log(f"Outflow_keys: {outflow_keys}")
-                
-                # determine the type of branch
-                if inflow_branches == outflow_branches:
-                    presumed_type = "trivial"
-                elif outflow_branches > inflow_branches:
-                    presumed_type = "bifurcation"
-                    frac_a, frac_b = self._haematocrit_distribution_function(tree,u_solution,h_solution,inflow_keys[0],outflow_keys[0],outflow_keys[1])
-                    frac_dict.update({outflow_keys[0]:frac_a})
-                    frac_dict.update({outflow_keys[1]:frac_b})
-                elif inflow_branches > outflow_branches:
-                    presumed_type = "anastomosis"
-
-
-                for branch in self.junc[junc_ids]['branches']:
-                    if verbose:
-                        self.logger.log(f"Iterating through branch: {branch}")
-                    if presumed_type == "trivial" or presumed_type == "anastomosis":
-                        
-
-                        # limit the junction effects to the current branch
-                        if abs(branch) == keys+1:
-                            if verbose:
-                                self.logger.log(f"Presumed type: {presumed_type}")
-                                self.logger.log(f"Branch: {branch}")
-
-                            # branches which are -ve are outflow, branches which are +ve are inflow
-                            # outflow is from the junction out
-                            # inflow is into the junction
-                            if np.abs(branch) in outflow_keys:
-                                if branch < 0:
-                                    sign = 1
-                                else: 
-                                    sign = -1
-                                # outflow contributions
-                                col = offset
-                                Mat.add(row, col, sign*area_i*u_solution[np.abs(branch)][0])
-                                if verbose:
-                                    self.logger.log("code 1")
-                                    self.logger.log(f"Row is: {row}")
-                                    self.logger.log(f"Col is: {col}")
-                                    self.logger.log(f"Applying outflow associated with junction: {junc_ids} Flux is: {area_i*u_solution[np.abs(branch)][0]}")
-                            if np.abs(branch) in inflow_keys:
-                                if branch > 0:
-                                    sign = 1
-                                else: 
-                                    sign = -1
-                                # inflow contributions
-                                col = offset + self.h_element_dict[keys+1].nbdof()-1
-                                Mat.add(row, col, -sign*area_i*u_solution[np.abs(branch)][-1])
-                                if verbose:
-                                    self.logger.log("code 2")
-                                    self.logger.log(f"Row is: {row}")
-                                    self.logger.log(f"Col is: {col}")
-                                    self.logger.log(f"Applying inflow associated with junction: {junc_ids} Flux is: {area_i*u_solution[np.abs(branch)][-1]}")
-
-                    if presumed_type == "bifurcation":
-                        # limit the junction effects to the current branch
-                        if abs(branch) == keys+1:
-                            if verbose:
-                                self.logger.log(f"Presumed type: {presumed_type}")
-                                self.logger.log(f"Branch: {branch}")
-                            # branches which are -ve are outflow, branches which are +ve are inflow
-                            # outflow is from the junction out
-                            # inflow is into the junction
-                            if np.abs(branch) in outflow_keys:
-                                if branch < 0:
-                                    sign = 1
-                                else: 
-                                    sign = -1
-                                # outflow contributions
-                                col = offset
-                                Mat.add(row, col, sign*area_i*u_solution[np.abs(branch)][0]*frac_dict[np.abs(branch)])
-                                if verbose:
-                                    self.logger.log("code 3")
-                                    self.logger.log(f"Row is: {row}")
-                                    self.logger.log(f"Col is: {col}")
-                                    self.logger.log(f"Applying outflow associated with junction: {junc_ids} Flux is: {area_i*u_solution[np.abs(branch)][0]}")
-                            if np.abs(branch) in inflow_keys:
-                                if branch > 0:
-                                    sign = 1
-                                else: 
-                                    sign = -1
-                                # inflow contributions
-                                col = offset + self.h_element_dict[keys+1].nbdof()-1
-                                Mat.add(row, col, -sign*area_i*u_solution[np.abs(branch)][-1])
-                                if verbose:
-                                    self.logger.log("code 4")
-                                    self.logger.log(f"Row is: {row}")
-                                    self.logger.log(f"Col is: {col}")
-                                    self.logger.log(f"Applying inflow associated with junction: {junc_ids} Flux is: {area_i*u_solution[np.abs(branch)][-1]}")
-
-            offset += self.h_element_dict[keys+1].nbdof()
-            if verbose:
-                self.logger.log("")
-
-        return Mat
     
     # @staticmethod
     def _fractional_Erythrocytes(self, FQB, D_f, D, D_2, H_f):
@@ -1657,120 +1372,11 @@ class GetFEMHandler1D(Tree):
         
         return FQE
 
-    def _haematocrit_distribution_function(self, tree:Tree, u_solution:Dict, h_solution:Dict, seg_1:int, seg_2:int, seg_3:int, verbose=False) -> Tuple[float,float]:
-        r_parent  = tree.segment_dict[seg_1-1].radius * 10**6
-        r_alpha = tree.segment_dict[seg_2-1].radius * 10**6
-        r_beta = tree.segment_dict[seg_3-1].radius * 10**6
-
-        u_parent = u_solution[seg_1][-1]
-        u_alpha = u_solution[seg_2][0]
-        u_beta = u_solution[seg_3][0]
-        
-        H_parent = h_solution[seg_1][-1]
-
-        scale_parent = (1-H_parent) / (2*r_parent)
-        A = -13.29*((((2*r_alpha)**2 / (2*r_beta)**2) - 1) / (((2*r_alpha)**2 / (2*r_beta)**2) + 1) ) * scale_parent
-        B = 1 + 6.98 * scale_parent
-        X0 = 0.964 * scale_parent
-
-        q_parent = tree.segment_dict[seg_1-1].area() * u_parent
-        q_alpha = tree.segment_dict[seg_2-1].area() * u_alpha
-        q_beta = tree.segment_dict[seg_3-1].area() * u_beta
-
-        step_1 = (q_alpha/q_parent - X0) / (1 - 2*X0)
-        step_2 = A + B * logit(step_1)
-        step_3 = expit(step_2)
-
-        frac_alpha = step_3 * q_parent / q_alpha
-        frac_beta = (1-step_3) * q_parent / q_beta
-
-        if verbose:
-            self.logger.log(f"Frac A = {frac_alpha}")
-            self.logger.log(f"Frac B = {frac_beta}")
-        return frac_alpha, frac_beta
-
-
-    def _build_h_boundary(self, tree:Tree, Mat:gf.Spmat, Vec:np.ndarray, u_solution:dict, verbose=False) -> Tuple[gf.Spmat,np.ndarray]:
-        # loop through all inlet boundaries
-        for inlet_pid in self.inlet.keys():
-            region = self.inlet[inlet_pid][0]
-            if verbose:
-                self.logger.log(f"inlet boundary reigon = {region}")
-
-            branch = self.inlet[inlet_pid][1]
-            area_i = tree.segment_dict[branch-1].area()
-
-            model=gf.Model('real') # real or complex space.
-            model.add_fem_variable("u", self.v_element_dict[branch])
-            model.add_fem_variable("h", self.h_element_dict[branch])
-            model.set_variable("u", u_solution[branch])
-            model.add_initialized_data("area", [area_i])
-            model.add_initialized_data("H_in", [self.haematocrit_inlet])
-
-            cvfid = self.v_element_dict[branch].mesh().region(region)
-            pid_in_face = self.v_element_dict[branch].mesh().pid_in_faces(cvfid)
-            points_on_cvid = self.v_element_dict[branch].mesh().pid_in_cvids(cvfid[0])
-            if verbose:
-                self.logger.log(f"Inlet face = {self.v_element_dict[branch].mesh().region(region)[1]}")
-                self.logger.log(f"PID on face = {pid_in_face}")
-                self.logger.log(f"PID on CVID = {points_on_cvid}")
-
-            condition = points_on_cvid[cvfid[1]] == pid_in_face
-            if verbose:
-                self.logger.log(f"Conditional = {condition[0]}")
-
-            # Orientate the source term based on the presumed direction
-            if self.v_element_dict[branch].mesh().region(region)[1] == 1:
-                model.add_source_term_brick(self.mim, "h", "area*u*H_in", region)
-            elif self.v_element_dict[branch].mesh().region(region)[1] == 0:
-                model.add_source_term_brick(self.mim, "h", "-area*u*H_in", region)
-            else:
-                raise ValueError("Unexpected face in 1D boundary assignment")
-
-            model.disable_variable("u")
-            model.assembly("build_rhs")
-
-            F_inlet_i = model.rhs()
-            dof = self.h_element_dict[branch].nbdof()
-            offset = self._count_offset_h(self.h_element_dict,branch-1)
-            Vec[offset:offset+dof] += F_inlet_i
-
-        # loop through all outlet boundaries
-        for outlet_pid in self.outlet.keys():
-            region = self.outlet[outlet_pid][0]
-            if verbose:
-                self.logger.log(f"outlet boundary reigon = {region}")
-
-            branch = self.outlet[outlet_pid][1]
-            area_i = tree.segment_dict[branch-1].area()
-
-            model=gf.Model('real') # real or complex space.
-            model.add_fem_variable("u", self.v_element_dict[branch])
-            model.add_fem_variable("h", self.h_element_dict[branch])
-            model.set_variable("u", u_solution[branch])
-            model.add_initialized_data("area", [area_i])
-
-            # Orientate the source term based on the presumed direction
-            if self.v_element_dict[branch].mesh().region(region)[1] == 1:
-                Oh_brick = model.add_nonlinear_term(self.mim, "-area*u*h.Test_h", region)
-            elif self.v_element_dict[branch].mesh().region(region)[1] == 0:
-                Oh_brick = model.add_nonlinear_term(self.mim, "area*u*h.Test_h", region)
-            else:
-                raise ValueError("Unexpected face in 1D boundary assignment")
-
-            model.disable_variable("u")        
-            model.assembly("build_matrix")
-
-            Oh_i = model.tangent_matrix()
-            dof = self.h_element_dict[branch].nbdof()
-            offset = self._count_offset_h(self.h_element_dict,branch-1)
-            Mat.add(range(offset,offset+dof),range(offset,offset+dof), Oh_i)
-
-        return Mat, Vec
 
     def make_oxygen_elements(self, mesh1D):
         self.o_element = gf.MeshFem(mesh1D)
         self.o_element.set_fem(gf.Fem('FEM_PK(1,1)'))
+        self.o_dofs = mesh1D.nbpts()
 
         return self.o_element
 
@@ -1800,10 +1406,10 @@ class GetFEMHandler1D(Tree):
 
         # check if h_solution was supplied and set it to initial is not
         if o_solution is None:
-            o_solution = np.full(self.o_element.nbdof(),self.solubility_O2 * self.P_O2_in)
+            o_solution = np.full(self.o_dofs,self.solubility_O2 * self.P_O2_in)
         
         # Construct the monolithic matrix system
-        o_dofs = self.o_element.nbdof()
+        o_dofs = self.o_dofs
         O_MAT = gf.Spmat("empty", o_dofs, o_dofs)
         O_VEC = np.zeros(o_dofs)
         x = np.zeros(o_dofs)
@@ -1861,7 +1467,7 @@ class GetFEMHandler1D(Tree):
 
         area = tree.segment_dict[segment_id].area()
         scale_term = area*self.diffusivity_O2
-        dof_total = self.o_element.nbdof()
+        dof_total = self.o_dofs
         scale = np.ones(dof_total)
         scale = scale*scale_term
         Dovi = gf.asm_laplacian(self.mim, self.o_element, self.o_element, scale, segment_id+1)
@@ -1995,7 +1601,7 @@ class GetFEMHandler1D(Tree):
             Aov_beta_i = model.tangent_matrix()
             Fov_beta_i = model.rhs()
 
-            dof = self.o_element.nbdof()
+            dof = self.o_dofs
             Mat.add(range(0,dof),range(0,dof), Aov_beta_i)
             Vec += Fov_beta_i
 
@@ -2004,17 +1610,18 @@ class GetFEMHandler1D(Tree):
     def build_Reynolds_elements(self, mesh): 
         re_element = gf.MeshFem(mesh)
         re_element.set_fem(gf.Fem('FEM_PK(1,1)'))
+        self.re_dofs = mesh.nbpts()
         return re_element
 
     def post_process_Reynolds(self, tree:Tree, mesh1D, u_solution:Dict):
         self.re_element = self.build_Reynolds_elements(mesh1D)
-        re_dofs = self.re_element.nbdofs()
+        re_dofs = self.re_dofs
 
         Re_MAT = gf.Spmat("empty", re_dofs, re_dofs)
         Re_VEC = np.zeros(re_dofs)
 
         for keys in tree.segment_dict.keys():
-            Re_partial_MAT, Re_partial_vec = self._build_Reynolds_matrix(keys, tree, u_solution, keys)
+            Re_partial_MAT, Re_partial_vec = self._build_Reynolds_matrix(tree, u_solution, keys)
             # Add the Mvvi component to the monolithic matrix
             Re_MAT.add(range(0,re_dofs),range(0,re_dofs),Re_partial_MAT)
             Re_VEC += Re_partial_vec
@@ -2058,17 +1665,18 @@ class GetFEMHandler1D(Tree):
     def build_wss_elements(self, mesh): 
         wss_element = gf.MeshFem(mesh)
         wss_element.set_fem(gf.Fem('FEM_PK(1,1)'))
+        self.wss_dofs = mesh.nbpts()
         return wss_element
 
     def post_process_wss(self, tree:Tree, mesh1D, u_solution:Dict):
-        self.wss_element = self.build_wss(mesh1D)
-        wss_dofs = self.wss_element.nbdofs()
+        self.wss_element = self.build_wss_elements(mesh1D)
+        wss_dofs = self.wss_dofs
 
         wss_MAT = gf.Spmat("empty", wss_dofs, wss_dofs)
         wss_VEC = np.zeros(wss_dofs)
 
         for keys in tree.segment_dict.keys():
-            wss_partial_MAT, wss_partial_vec = self._build_wss_matrix(keys, tree, u_solution, keys)
+            wss_partial_MAT, wss_partial_vec = self._build_wss_matrix(tree, u_solution, keys)
             # Add the Mvvi component to the monolithic matrix
             wss_MAT.add(range(0,wss_dofs),range(0,wss_dofs),wss_partial_MAT)
             wss_VEC += wss_partial_vec
@@ -2105,6 +1713,19 @@ class GetFEMHandler1D(Tree):
         WSS_VEC = model.rhs()
 
         return WSS_MAT, WSS_VEC
+
+    def save_post_process_vtk(self,save_string:str,run_string:str,wssfem:gf.MeshFem,wssx:np.ndarray,refem:gf.MeshFem,rex:np.ndarray):
+        model=gf.Model('real') # real or complex space.
+        model.add_fem_variable("wss", wssfem)
+        model.add_fem_variable("re", refem)
+
+        model.set_variable("wss",wssx)
+        model.set_variable("re",rex)
+
+        wssfem.export_to_vtk(save_string+"/Post_Process_Quantities_"+run_string+".vtk",\
+            wssfem,model.variable("wss"),"Wall Shear Stress", refem,model.variable("re"),"Reynolds Number")
+
+        return
 
     def __str__(self):
         return f"""
@@ -2332,6 +1953,9 @@ class GetFEMHandler3D(Tissue,Tree):
         # Establish mesh integration measure      
         self.mim = gf.MeshIm(mesh3D, gf.Integ('IM_TETRAHEDRON(8)'))  
 
+        self.ut_dofs = self.v_element.nbdof()
+        self.pt_dofs = mesh3D.nbcvs()
+
         return self.p_element,self.v_element,self.mim, mesh3D
 
     def make_mesh(self, new_mesh=False, mesh="tissue.msh", tissue:Tissue=None, cylinder_test=False, verbose=False) -> gf.Mesh:
@@ -2390,9 +2014,11 @@ class GetFEMHandler3D(Tissue,Tree):
         self.make_haemodynamic_elements(mesh3D=mesh3D)
         # self.memory_tracker.print_mem("Post FE creation")
 
-        ut_dofs = self.v_element.nbdof()
-        pt_dofs = self.p_element.nbdof()
+        ut_dofs = self.ut_dofs
+        pt_dofs = self.pt_dofs
         dof_total = ut_dofs + pt_dofs
+
+        
 
 
         Full_MAT = gf.Spmat("empty", dof_total, dof_total)
@@ -2515,6 +2141,7 @@ class GetFEMHandler3D(Tissue,Tree):
     def make_oxygen_elements(self,mesh3D:gf.Mesh) -> gf.MeshFem:
         self.o_element = gf.MeshFem(mesh3D,1)
         self.o_element.set_fem(gf.Fem('FEM_PK(3,1)'))
+        self.ot_dofs = mesh3D.nbpts()
 
         return self.o_element
 
@@ -2564,8 +2191,7 @@ class GetFEMHandler3D(Tissue,Tree):
             tissue_boundaries = [1,2,3,4,5,6]
 
         self.make_oxygen_elements(mesh3D)
-
-        dof_total = self.o_element.nbdof()
+        dof_total = self.ot_dofs
 
         # Establish the FEM model, and assign variables to it
         model=gf.Model('real') # real or complex space.
@@ -2604,7 +2230,7 @@ class GetFEMHandler3D(Tissue,Tree):
 
     def _build_Dot(self) -> gf.Spmat:
         scale_term = self.tissue_diffusion_coefficient_O2
-        dof_total = self.o_element.nbdof()
+        dof_total = self.ot_dofs
         scale = np.ones(dof_total)
         scale = scale*scale_term
         Dot = gf.asm_laplacian(self.mim, self.o_element, self.o_element, scale)
@@ -2688,9 +2314,8 @@ class GetFEMHandler3D(Tissue,Tree):
         return LHS, RHS
 
     def _build_auxillary_matricies(self, mesh1D:gf.Mesh, pv:gf.MeshFem, pt:gf.MeshFem, tree:Tree, tissue:Tissue, verbose=False) -> Tuple[gf.Spmat, gf.Spmat]:
-        pv_dofs = pv.nbdof()
-        pt_dofs = pt.nbdof()
-
+        pv_dofs = mesh1D.nbpts()
+        pt_dofs = self.pt_dofs
         gf.util_warning_level(level= 1)
 
         # build the interpolation matrix projecting:  pt -> pv
@@ -2844,7 +2469,7 @@ class GetFEMHandler3D(Tissue,Tree):
         model.add_initialized_data("Lp", [self.wall_hydraulic_conductivity])
 
         # iterate through all fem dofs associated with all segments
-        pv_dofs = p_element.nbdof()
+        pv_dofs = mesh1D.nbpts()
         pv_surface = np.empty(pv_dofs)
         for keys in tree.segment_dict.keys():
             region = keys+1

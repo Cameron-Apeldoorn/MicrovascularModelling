@@ -884,6 +884,10 @@ class MatrixHandler(Tree):
                     {self._custom_serializer2(key): self._custom_serializer(value) for key, value in self.solution_vegf.items()},
                     json_file, cls=NumpyArrayEncoder)
 
+    def save_post_process(self):
+        self.getfem_handler_1D.save_post_process_vtk(self.filepath,self.run_name,\
+            self.wss_element,self.solution_post_process["WSS"],self.re_element,self.solution_post_process["Reynolds"])
+            
     @staticmethod
     def _custom_serializer(obj):
         if isinstance(obj, np.ndarray):
@@ -1642,7 +1646,7 @@ class MatrixSolver(MatrixHandler):
             self.ksp.solve(b,x)
 
             solution_vector = self._Petsc_to_Numpy(x)
-            self._mat_handler.feedback_post_process(x,"Reynolds")
+            self._mat_handler.feedback_post_process(solution_vector,"Reynolds")
 
             A.destroy()
             b.destroy()
@@ -1673,7 +1677,7 @@ class MatrixSolver(MatrixHandler):
             self.ksp.solve(b,x)
 
             solution_vector = self._Petsc_to_Numpy(x)
-            self._mat_handler.feedback_post_process(x,"WSS")
+            self._mat_handler.feedback_post_process(solution_vector,"WSS")
 
             A.destroy()
             b.destroy()
