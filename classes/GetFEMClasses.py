@@ -2,6 +2,7 @@ from cmath import nan
 from classes.ConfigClass import Config, Logger, MemoryHandler
 from classes.GeometryClasses import TissueHandler, Tree, Segment, Node, Junction, Tissue, DirectedGraph
 import numpy as np
+import time
 from scipy.special import logit, expit
 from petsc4py import PETSc
 import getfem as gf
@@ -305,13 +306,11 @@ class GetFEMHandler1D(Tree):
             _u_dofs += self.u_dof_ref[keys]
         return _u_dofs
 
-    def build_monolithic_vessel(self, tree:Tree, h_solution:Dict=None, output="PETSc", verbose=False, mesh1D=None) ->Tuple[gf.Spmat,np.ndarray, gf.MeshFem, Dict, np.ndarray]:
-        if not (output == "PETSc" or output == "Spmat"):
-            raise ValueError("Supported output strings are only 'PETSc' and 'Spmat'")
-
+    def build_monolithic_vessel(self, tree:Tree, h_solution:Dict=None, verbose=False, mesh1D=None) ->Tuple[gf.Spmat,np.ndarray, gf.MeshFem, Dict, np.ndarray]:
         gf.util_trace_level(level=1)
 
         if mesh1D is None:
+            start_time = time.time()
             # Build the mesh for the vessels if necessary
             mesh1D, self.node_point_ref = self.build_1D_mesh(tree)
             # Define the integration method and elements on the mesh
@@ -320,20 +319,28 @@ class GetFEMHandler1D(Tree):
             self.make_haematocrit_elements(tree, mesh1D)
             self.logger.log("NEW MESH HAS BEEN GENERATED")
             self.new_static = True
+            end_time = time.time()
+            self.logger.log(f"Time to make mesh: {end_time-start_time}")
+
+        
         # self.logger.log(self.p_element)
           
         #self.logger.log(mesh1D)
         # Construct the monolithic matrix system
         
+        start_time = time.time()
         dof_total, u_tot, p_dofs = self._count_dofs()
         Full_MAT = gf.Spmat("empty", dof_total, dof_total)
-        if hasattr(self,"Static_Mat") is False:
+        if self.new_static is True:
             self.Static_MAT = gf.Spmat("empty", dof_total, dof_total)
             self.Full_VEC = np.zeros(dof_total)
         x = np.zeros(dof_total)
+        end_time = time.time()
+        self.logger.log(f"Time to Initialize: {end_time-start_time}")
 
         # Iterate through each segment to obtain its local self contribution
         shift = 0
+        start_time = time.time()
         for keys in tree.segment_dict.keys():
             u_dofs = self.u_dof_ref[keys+1]
 
@@ -352,38 +359,44 @@ class GetFEMHandler1D(Tree):
             
             shift += u_dofs
 
+        end_time = time.time()
+        self.logger.log(f"Time to do segment contributions: {end_time-start_time}")
         # This part only needs to trigger when the 1D mesh as been recalculated
         if self.new_static is True:
+            big_time = time.time()
+            start_time = time.time()
             self.inlet, self.outlet, self.junc = self._mark_junctions_in_mesh(mesh1D,tree,self.node_point_ref)
-
+            end_time = time.time()
+            self.logger.log(f"Time to do junction marking: {end_time-start_time}")
+            start_time = time.time()
             Jvv_empty = gf.Spmat("empty", p_dofs, u_tot)
             Jvv = self._build_Jvv_contributions(tree,Jvv_empty)
-
             self.Static_MAT.add(range(u_tot,u_tot+p_dofs),range(0,u_tot), Jvv)
             Jvv.transpose()
             self.Static_MAT.add(range(0,u_tot),range(u_tot,u_tot+p_dofs), -Jvv)
-
+            end_time = time.time()
+            self.logger.log(f"Time to do junction contributions: {end_time-start_time}")
+            start_time = time.time()
             Bu_vector = np.zeros(u_tot)
             Bu_vector = self._build_boundary_contributions(tree,Bu_vector)
+            end_time = time.time()
+            self.logger.log(f"Time to do boundary contributions: {end_time-start_time}")
 
             self.Full_VEC[:u_tot] = Bu_vector 
-
             px = np.empty(p_dofs)
             ux = np.empty(u_tot)   
 
-            Full_MAT.add(range(0,dof_total), range(0,dof_total), self.Static_MAT)
-
+            end_time = time.time()
+            self.logger.log(f"Time to do all junction operations: {end_time-big_time}")
             if verbose:
                 self.logger.log(mesh1D)
                 for key in self.v_element_dict.keys():
                     self.logger.log(self.v_element_dict[key])
-
-        if output == 'PETSc':
-            b = self._Numpy_to_Petsc(self.Full_VEC)
-            A = self._Spmat_to_Petsc(Full_MAT)
-            return A, b, ux, px, mesh1D, x
-        elif output == 'Spmat':
-            return Full_MAT, self.Full_VEC, self.p_element, self.v_element_dict, mesh1D, x
+            
+        Full_MAT.add(range(0,dof_total), range(0,dof_total), self.Static_MAT)
+        self.new_static = False
+        self.Static_MAT.display()
+        return Full_MAT, self.Full_VEC, self.p_element, self.v_element_dict, mesh1D, x
 
     def _build_Mvvi(self, segment_id:int, tree:Tree, h_solution:Dict=None, verbose=False):
         R = tree.segment_dict[segment_id].radius
@@ -468,14 +481,12 @@ class GetFEMHandler1D(Tree):
         # inflow is into the junction
         #find the frist empty non-segment region id
         fer = tree.count_segments()+1
-        
         nb_extrema = 0
         inflow_pids = {}
         outflow_pids = {}
         nb_junctions = 0
         junction_pids = {}
         nb_trivial = 0
-
 
         # iterate through convexes
         convex_ids = mesh1D.cvid()
@@ -486,9 +497,10 @@ class GetFEMHandler1D(Tree):
 
             # check p0 for junctions
             convexes_on_p0 = mesh1D.cvid_from_pid(p0, share=True)
+            convexes_on_p0_size = convexes_on_p0.size
 
             # presumed extrema
-            if convexes_on_p0.size == 1:
+            if convexes_on_p0_size == 1:
                 nb_extrema += 1
                 # add the extrema as its own region
                 mesh1D.set_region(fer, [cvid,1])
@@ -512,7 +524,7 @@ class GetFEMHandler1D(Tree):
                     raise ValueError("Geometry comprehension error, node at p0 identified as extrema not specified as inlet or outlet")
 
             # trivial inflow junction
-            elif convexes_on_p0.size == 2:
+            elif convexes_on_p0_size == 2:
                 if verbose:
                     self.logger.log(f"Entering trivial junction")
                 
@@ -548,7 +560,7 @@ class GetFEMHandler1D(Tree):
                     junction_pids[p0]["branches"].append(-branch_region)
 
             # non-trivial inflow junction
-            elif convexes_on_p0.size == 3:
+            elif convexes_on_p0_size == 3:
                 if not p0 in junction_pids.keys():
                     nb_junctions += 1
                     # add the junction as its own region
@@ -565,11 +577,12 @@ class GetFEMHandler1D(Tree):
 
 
             convexes_on_p1 = mesh1D.cvid_from_pid(p1, share=True)
+            convexes_on_p1_size = convexes_on_p1.size
 
             if verbose:
                 self.logger.log(f"Convexes on p1 = {convexes_on_p1.size}")
             # presumed outflow extrema
-            if convexes_on_p1.size == 1:
+            if convexes_on_p1_size == 1:
                 nb_extrema += 1
                 # add the extrema as its own region
                 mesh1D.set_region(fer, [cvid,0])
@@ -593,7 +606,7 @@ class GetFEMHandler1D(Tree):
                     raise ValueError("Geometry comprehension error, node at p1 identified as extrema not specified as inlet or outlet")
 
             # trivial outflow junction
-            elif convexes_on_p1.size == 2:
+            elif convexes_on_p1_size == 2:
                 if verbose:
                     self.logger.log(f"Entering trivial junction")
                 
@@ -631,7 +644,7 @@ class GetFEMHandler1D(Tree):
                 
 
             # non-trivial inflow junction
-            elif convexes_on_p1.size == 3:
+            elif convexes_on_p1_size == 3:
                 if not p1 in junction_pids.keys():
                     nb_junctions += 1
                     # add the junction as its own region
@@ -672,24 +685,24 @@ class GetFEMHandler1D(Tree):
             area_i = tree.segment_dict[keys].area()
             # loop through all junctions
             for junc_ids in self.junc.keys():
-                model=gf.Model('real') # real or complex space.
-                model.add_fem_variable("p", self.p_element)
-                p_basis = gf.asm("generic", self.mim, 1, 'p', self.junc[junc_ids]["region"], model)
-                model.clear()
-
-                # for i in range(100000000000):
-                # print(f"iteration {i}")
-                row = 0
-                found = False
-                while (not found) and (row < dofs):
-                    found = (1.0 - p_basis[row] < 1e-6)
-                    if not found:
-                        row += 1
-
                 # iterate through the branches associated with the junction
                 for branch in self.junc[junc_ids]['branches']:
                     # limit the junction effects to the current branch
                     if abs(branch) == keys+1:
+                        model=gf.Model('real') # real or complex space.
+                        model.add_fem_variable("p", self.p_element)
+                        p_basis = gf.asm("generic", self.mim, 1, 'p', self.junc[junc_ids]["region"], model)
+                        model.clear()
+
+                        # for i in range(100000000000):
+                        # print(f"iteration {i}")
+                        row = 0
+                        found = False
+                        while (not found) and (row < dofs):
+                            found = (1.0 - p_basis[row] < 1e-6)
+                            if not found:
+                                row += 1
+                
                         # branches which are -ve are outflow, branches which are +ve are inflow
                         # outflow is from the junction out
                         # inflow is into the junction
@@ -1621,18 +1634,15 @@ class GetFEMHandler1D(Tree):
         Re_VEC = np.zeros(re_dofs)
 
         for keys in tree.segment_dict.keys():
-            Re_partial_MAT, Re_partial_vec = self._build_Reynolds_matrix(tree, u_solution, keys)
+            Re_partial_MAT, Re_partial_vec = self._build_Reynolds_solution_partial(tree, u_solution, keys)
             # Add the Mvvi component to the monolithic matrix
             Re_MAT.add(range(0,re_dofs),range(0,re_dofs),Re_partial_MAT)
             Re_VEC += Re_partial_vec
 
         return Re_MAT, Re_VEC, self.re_element
 
-    def _build_Reynolds_matrix(self, tree:Tree, u_solution:Dict, segment_id:int):
-        R = tree.segment_dict[segment_id].radius
-        D = 2*R
-        area = tree.segment_dict[segment_id].area()
-
+    def _build_Reynolds_solution_partial(self, tree:Tree, u_solution:Dict, segment_id:int):
+        L = tree.length(segment_id)
         u_sol = u_solution[segment_id+1]
         viscosity_sol = self.fluid_viscosity[segment_id+1]
         fluid_density = 1000 # kg/m3 = 1 g/mL (blood density ~= water density)
@@ -1649,12 +1659,11 @@ class GetFEMHandler1D(Tree):
         model.set_variable("mu_v", viscosity_sol)
         model.disable_variable("mu_v")
 
-        model.add_initialized_data("D", [D])
-        model.add_initialized_data("area", [area])
+        model.add_initialized_data("L", [L])
         model.add_initialized_data("rho", [fluid_density])
         
         model.add_linear_term(self.mim, "re.Test_re", segment_id+1)
-        model.add_source_term(self.mim, "((rho*u*D)/(mu_v))", segment_id+1)
+        model.add_source_term(self.mim, "((rho*u*L)/(mu_v))", segment_id+1)
 
         model.assembly()
         RE_MAT = model.tangent_matrix()
@@ -1685,7 +1694,6 @@ class GetFEMHandler1D(Tree):
 
     def _build_wss_matrix(self, tree:Tree, u_solution:Dict, segment_id:int):
         R = tree.segment_dict[segment_id].radius
-        area = tree.segment_dict[segment_id].area()
 
         u_sol = u_solution[segment_id+1]
         viscosity_sol = self.fluid_viscosity[segment_id+1]
@@ -3137,7 +3145,7 @@ class GetFEMHandler3D(Tissue,Tree):
             model.add_fem_variable(string, hvfem)
             model.set_variable(string,hx[keys])
 
-        utfem.export_to_vtk(save_string+"/getfem_full_tissu_e"+run_string+".vtk",utfem, model.variable("ut"), "Velocity Tissue",ptfem, model.variable("pt"), "Pressure Tissue")
+        utfem.export_to_vtk(save_string+"/tissue_results/getfem_full_tissue_"+run_string+".vtk",utfem, model.variable("ut"), "Velocity Tissue",ptfem, model.variable("pt"), "Pressure Tissue")
 
         for keys in uvfem_dict:
             uvfem = uvfem_dict[keys]
@@ -3145,9 +3153,9 @@ class GetFEMHandler3D(Tissue,Tree):
             string = f"{keys}"
             string1 = f"uv{keys}"
             string2 = f"hv{keys}"
-            uvfem.export_to_vtk(save_string+"/velocity_and_haematocrit_branch_"+string+"_"+run_string+".vtk",uvfem, model.variable(string1), "Velocity Vessel",hvfem, model.variable(string2), "Haematocrit Vessel")
+            uvfem.export_to_vtk(save_string+"/segment_results/velocity_and_haematocrit_branch_"+string+"_"+run_string+".vtk",uvfem, model.variable(string1), "Velocity Vessel",hvfem, model.variable(string2), "Haematocrit Vessel")
         
-        pvfem.export_to_vtk(save_string+"/full_vessel_pressure_and_oxygen_"+run_string+".vtk",pvfem, model.variable("pv"), "Pressure Vessel")
+        pvfem.export_to_vtk(save_string+"/tree_results/full_vessel_pressure_and_oxygen_"+run_string+".vtk",pvfem, model.variable("pv"), "Pressure Vessel")
 
     def save_oxygen(self,save_string:str,run_string:str,utfem:gf.MeshFem,utx:np.ndarray,ptfem:gf.MeshFem,ptx:np.ndarray,uvfem_dict:Dict,uvx:Dict,pvfem:gf.MeshFem,pvx:np.ndarray,hvfem_dict:Dict,hx:Dict,otfem:gf.MeshFem,otx:np.ndarray,ovfem:gf.MeshFem,ovx:np.ndarray,iteration:int=None):
         if not iteration is None:
@@ -3181,7 +3189,7 @@ class GetFEMHandler3D(Tissue,Tree):
         model.set_variable("ot",otx)
         model.set_variable("ov",ovx)
 
-        utfem.export_to_vtk(save_string+"/getfem_full_tissue_"+run_string+".vtk",utfem, model.variable("ut"), "Velocity Tissue",ptfem, model.variable("pt"), "Pressure Tissue",otfem, model.variable("ot"), "Oxygen Tissue")
+        utfem.export_to_vtk(save_string+"/tissue_results/getfem_full_tissue_"+run_string+".vtk",utfem, model.variable("ut"), "Velocity Tissue",ptfem, model.variable("pt"), "Pressure Tissue",otfem, model.variable("ot"), "Oxygen Tissue")
 
         for keys in uvfem_dict:
             uvfem = uvfem_dict[keys]
@@ -3189,9 +3197,9 @@ class GetFEMHandler3D(Tissue,Tree):
             string = f"{keys}"
             string1 = f"uv{keys}"
             string2 = f"hv{keys}"
-            uvfem.export_to_vtk(save_string+"/velocity_and_haematocrit_branch_"+string+"_"+run_string+".vtk",uvfem, model.variable(string1), "Velocity Vessel",hvfem, model.variable(string2), "Haematocrit Vessel")
+            uvfem.export_to_vtk(save_string+"/segment_results/velocity_and_haematocrit_branch_"+string+"_"+run_string+".vtk",uvfem, model.variable(string1), "Velocity Vessel",hvfem, model.variable(string2), "Haematocrit Vessel")
         
-        pvfem.export_to_vtk(save_string+"/full_vessel_pressure_and_oxygen_"+run_string+".vtk",pvfem, model.variable("pv"), "Pressure Vessel",ovfem, model.variable("ov"), "Oxygen Vessel")
+        pvfem.export_to_vtk(save_string+"/tree_results/full_vessel_pressure_and_oxygen_"+run_string+".vtk",pvfem, model.variable("pv"), "Pressure Vessel",ovfem, model.variable("ov"), "Oxygen Vessel")
 
     def save_vegf(self,save_string:str,run_string:str,utfem:gf.MeshFem,utx:np.ndarray,ptfem:gf.MeshFem,ptx:np.ndarray,uvfem_dict:Dict,uvx:Dict,pvfem:gf.MeshFem,pvx:np.ndarray,hvfem_dict:Dict,hx:Dict,otfem:gf.MeshFem,otx:np.ndarray,ovfem:gf.MeshFem,ovx:np.ndarray,vtfem:gf.MeshFem,vtx:np.ndarray,tree:Tree,iteration=None):
         if not iteration is None:
@@ -3235,7 +3243,7 @@ class GetFEMHandler3D(Tissue,Tree):
 
         model.set_variable("vt",vtx)
 
-        utfem.export_to_vtk(save_string+"/getfem_full_tissue_"+run_string+".vtk",\
+        utfem.export_to_vtk(save_string+"/tissue_results/getfem_full_tissue_"+run_string+".vtk",\
             utfem,model.variable("ut"),"Velocity Tissue", ptfem,model.variable("pt"),"Pressure Tissue",\
                 otfem,model.variable("ot"),"Oxygen Tissue", vtfem,model.variable("vt"),"VEGF Tissue")
 
@@ -3247,11 +3255,11 @@ class GetFEMHandler3D(Tissue,Tree):
             string1 = f"uv{keys}"
             string2 = f"hv{keys}"
             string3 = f"qv{keys}"
-            uvfem.export_to_vtk(save_string+"/velocity_and_haematocrit_branch_"+string+"_"+run_string+".vtk",\
+            uvfem.export_to_vtk(save_string+"/segment_results/velocity_and_haematocrit_branch_"+string+"_"+run_string+".vtk",\
                 uvfem, model.variable(string1), "Velocity Vessel",hvfem, model.variable(string2), "Haematocrit Vessel",\
                 qvfem, model.variable(string3), "Flux Vessel")
         
-        pvfem.export_to_vtk(save_string+"/full_vessel_pressure_and_oxygen_"+run_string+".vtk",\
+        pvfem.export_to_vtk(save_string+"/tree_results/full_vessel_pressure_and_oxygen_"+run_string+".vtk",\
             pvfem, model.variable("pv"), "Pressure Vessel",ovfem, model.variable("ov"), "Oxygen Vessel")
 
     def save_attraction_field(self,save_string:str,run_string:str,afem:gf.MeshFem,x_tree:np.ndarray,x_sprouts:dict,iteration:int=None):
@@ -3263,7 +3271,7 @@ class GetFEMHandler3D(Tissue,Tree):
 
         model.set_variable("a_vessel",x_tree)
 
-        afem.export_to_vtk(save_string+"/attractor_field_vessel_"+run_string+".vtk",\
+        afem.export_to_vtk(save_string+"/attractor_results/attractor_field_vessel_"+run_string+".vtk",\
             afem,model.variable("a_vessel"),"Vessel Attractor Field")
 
         for key in x_sprouts.keys():
@@ -3272,7 +3280,7 @@ class GetFEMHandler3D(Tissue,Tree):
             model.add_fem_variable(string, afem)
             model.set_variable(string,x_sprout)
 
-            afem.export_to_vtk(save_string+f"/attractor_field_sprout_{key}_"+run_string+".vtk",\
+            afem.export_to_vtk(save_string+f"/attractor_results/attractor_field_sprout_{key}_"+run_string+".vtk",\
                 afem,model.variable(string),f"Sprout {key} Attractor Field")
         
 

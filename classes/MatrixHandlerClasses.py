@@ -147,22 +147,34 @@ class MatrixHandler(Tree):
     def build(self):
         if self.matrix_type == "Haemodynamic":
             if self.fedback_haematocrit:
+                start_time = time.time()
                 hx = self.solution_haematocrit["hx"]
                 self.Av, self.bv, self.pvfem, self.uvfem_dict, self.mesh1D, x = self.getfem_handler_1D.build_monolithic_vessel(\
-                    self.tree,hx,output='Spmat',mesh1D=self.mesh1D)
+                    self.tree,hx,mesh1D=self.mesh1D)
+                end_time = time.time()
+                self.logger.log(f"Time for 1D build with Haematocrit: {end_time-start_time}")
             else:
+                start_time = time.time()
                 self.Av, self.bv, self.pvfem, self.uvfem_dict, self.mesh1D, x = self.getfem_handler_1D.build_monolithic_vessel(\
-                    self.tree,output='Spmat')
+                    self.tree)
+                end_time = time.time()
+                self.logger.log(f"Time for 1D build Naked: {end_time-start_time}")
                 
             if not self.initial_3D_haemodynamic_completed:
                 if self.fedback_haemodynamic:
+                    start_time = time.time()
                     ptx = self.solution_haemodynamic["ptx"]
                     At, bt, mimt, self.ptfem, self.utfem = self.getfem_handler_3D.build_monolithic_tissue(\
                         self.tree,self.tissue,self.mesh3D,"ROBIN",ptx,self.cylinder_test)
+                    end_time = time.time()
+                    self.logger.log(f"Time for 3D build with P: {end_time-start_time}")
                     
                 else:
+                    start_time = time.time()
                     At, bt, mimt, self.ptfem, self.utfem = self.getfem_handler_3D.build_monolithic_tissue(\
                         self.tree,self.tissue,self.mesh3D,"ROBIN",None,self.cylinder_test)
+                    end_time = time.time()
+                    self.logger.log(f"Time for 3D build Naked: {end_time-start_time}")
                     
                 self.At = At
                 self.bt = bt
@@ -170,10 +182,14 @@ class MatrixHandler(Tree):
 
             mimv = self.getfem_handler_1D.mim
             if not self.fedback_haemodynamic or not hasattr(self, 'Bvv'):
+                start_time = time.time()
                 Mbar, Mlin = self.getfem_handler_3D._build_auxillary_matricies(self.mesh1D, self.pvfem, self.ptfem, self.tree,self.tissue)
                 self.Bvv, self.Bvt, self.Btv, self.Btt = self.getfem_handler_3D._build_exchange_matricies(\
                     mimv, self.pvfem, Mbar, Mlin, self.mesh1D, self.tree)
-                
+                end_time = time.time()
+                self.logger.log(f"Time for Interpolation: {end_time-start_time}")
+            
+            start_time = time.time()
             if self.fedback_haemodynamic and hasattr(self, 'A'):
                 del self.A
                 self.A = self.getfem_handler_3D._build_final_MAT(self.At, self.Av, self.Bvv, self.Bvt, self.Btv, self.Btt)
@@ -182,12 +198,17 @@ class MatrixHandler(Tree):
             
 
             self.b = self.getfem_handler_3D._build_final_VEC(self.bt, self.bv, self.Bvv, self.Btv)
+            end_time = time.time()
+            self.logger.log(f"Time for Assembly: {end_time-start_time}")
 
             return
 
         if self.matrix_type == "Haematocrit":
             if self.fedback_haemodynamic:
+                start_time = time.time()
                 h_vector = self.algorithmic_haematocrit()
+                end_time = time.time()
+                self.logger.log(f"Time for Haematocrit Solution: {end_time-start_time}")
             else:
                 raise ValueError("A 1D velocity solution must be fed back to the handler before the haematocrit system can be built")
         
@@ -1221,7 +1242,7 @@ class MatrixSolver(MatrixHandler):
 
         return A,b,x
 
-    def solve_haemodynamic(self, relaxation=1, verbose=False) -> Tuple[int,int,int,int]:
+    def solve_haemodynamic(self, relaxation=1, verbose=True) -> Tuple[int,int,int,int]:
         # Set the system to haemodynamic and get the A,b,x matricies
         self._mat_handler.set_haemodynamic()
         build_time1 = time.time()
@@ -1258,7 +1279,7 @@ class MatrixSolver(MatrixHandler):
         step_diff_utx,step_diff_ptx,step_diff_uvx,step_diff_pvx = \
             self._mat_handler.feedback_solution(solution_vector,relaxation)
 
-        if verbose:
+        if False:
             self.logger.log("P_SOLUTION")
             np.set_printoptions(precision=0, suppress=True)
             self.logger.log(self._mat_handler.solution_haemodynamic["pvx"])
@@ -1638,6 +1659,7 @@ class MatrixSolver(MatrixHandler):
 
             # Set up the KSP solver
             self.ksp.setOperators(A)  # Set the matrix for the solver
+            
             # Create the preconditioner object
             pc = self.ksp.getPC()
             pc.setType("lu")
@@ -1645,8 +1667,8 @@ class MatrixSolver(MatrixHandler):
 
             self.ksp.solve(b,x)
 
-            solution_vector = self._Petsc_to_Numpy(x)
-            self._mat_handler.feedback_post_process(solution_vector,"Reynolds")
+            solution_vector_re = self._Petsc_to_Numpy(x)
+            self._mat_handler.feedback_post_process(solution_vector_re,"Reynolds")
 
             A.destroy()
             b.destroy()
@@ -1676,8 +1698,8 @@ class MatrixSolver(MatrixHandler):
 
             self.ksp.solve(b,x)
 
-            solution_vector = self._Petsc_to_Numpy(x)
-            self._mat_handler.feedback_post_process(solution_vector,"WSS")
+            solution_vector_wss = self._Petsc_to_Numpy(x)
+            self._mat_handler.feedback_post_process(solution_vector_wss,"WSS")
 
             A.destroy()
             b.destroy()

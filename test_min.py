@@ -13,13 +13,37 @@ import matplotlib.pyplot as plt
 from matplotlib.colors import LogNorm
 
 
-config_file = sys.argv[1]
+def _sigmoid_weight(score, x, y, k=1):
+    """
+    Calculate weight using a sigmoid function.
 
-config_string = "./config/"+ config_file +".json"
-config = Config.load_config(config_string)
+    Parameters:
+    - score (float): The score value for which to calculate the weight.
+    - x (float): Lower bound of the transition range.
+    - y (float): Upper bound of the transition range.
+    - k (float): Steepness of the sigmoid curve. Higher values make the transition more abrupt.
 
-# CONFIG PARSER #
-cylinder_test, new_mesh, mesh_path, output_path, test_name = config.parse_run()
+    Returns:
+    - weight (float): The calculated weight between 0 and 1.
+    """
+    return 1 / (1 + np.exp(-k * (score - (x + y) / 2) / (y - x)))
 
-print("PRINT")
-config.logger.log("LOGGER")
+scores = np.linspace(0,5,1000)
+output = []
+x = 2
+y = 4
+k = 5
+
+# Calculate weights using sigmoid function
+weights = _sigmoid_weight(scores, x, y, k)
+
+# Plot results
+plt.figure(figsize=(8, 5))
+plt.plot(scores, weights, label=f'Sigmoid Weight (x={x}, y={y})', color='blue')
+plt.title('Sigmoid Weight Function')
+plt.xlabel('Score')
+plt.ylabel('Weight')
+plt.legend()
+plt.grid(True)
+plt.show()
+

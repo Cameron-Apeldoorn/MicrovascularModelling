@@ -1578,7 +1578,7 @@ class Sprout():
 
     __SPROUT_COUNT = 0
 
-    def __init__(self, sprout_id:int, xyz:List[float], segment_id:int, tree:Tree, base_node_id:int):
+    def __init__(self, sprout_id:int, xyz:List[float], segment_id:int, tree:Tree, base_node_id:int, oxygen_tension:float):
         if sprout_id == None:
             self.sprout_id = self.__SPROUT_COUNT
             self.increment_count()
@@ -1590,9 +1590,11 @@ class Sprout():
         self.base_node_id = base_node_id
         self.starting_node = 0
         self.tip_node = 0
+        self.oxygen_tension_score = oxygen_tension
 
         self.base_segment_vector = tree.get_tangent_versor(segment_id)
         self.macrophage_connection = None
+        self.num_macrophages = 0
 
     @classmethod
     def increment_count(cls, amount=1):
@@ -1605,11 +1607,6 @@ class Sprout():
     def add_step(self,xyz:List[float]):
         self.shadow_node_dict.update({self.tip_node+1:xyz})
         self.tip_node += 1
-        # Update Sprout-Sprout amcrophage location reference
-        # This is technically in the wrong location as it should be updated for other sprouts after a growth instance.
-        if not self.macrophage_connection is None:
-            if self.macrophage_connection["type"] == "Sprout":
-                self.macrophage_connection["position"] += 1
 
     def calculate_angle(self,vector:List[float]) -> Tuple[float, List[float], bool]:
         if self.tip_node == 0:
@@ -1708,10 +1705,16 @@ class Sprout():
         self.macrophage_connection.update({"type":target_type})
         self.macrophage_connection.update({"id":target_id})
         self.macrophage_connection.update({"position":target_pos})
+        self.num_macrophages +=1
         return
 
+    def remove_macrophage_connection(self):
+        self.macrophage_connection = None
+        self.num_macrophages = 0
+        return
+        
     def check_has_macrophage(self):
-        if self.macrophage_connection is None:
+        if self.num_macrophages == 0:
             return False
         else:
             return True

@@ -1,3 +1,10 @@
+
+        Tree Information:
+          Number of Nodes: 4
+          Number of Segments: 3
+          Number of Junctions: 1
+          Tree Age: 0
+        
 ENTERING GROWTH LOOP
 ###############################################################
 Beginning Picard for Haemodynamics and Haematocrit:
@@ -5,8 +12,22 @@ Beginning Picard for Haemodynamics and Haematocrit:
   Haemodynamic Tolerance = 1e-06
   Haemodynamic Relaxation = 0.9
   Haematocrit Tolerance = 1e-06
-  Haematocrit Relaxation = 0.8
+  Haematocrit Relaxation = 0.7
 ###############################################################
+Time to Initialize: 6.29425048828125e-05
+Time to do segment contributions: 0.009317398071289062
+Time to do junction marking: 0.027724027633666992
+Time to do junction contributions: 0.0008349418640136719
+Time to do boundary contributions: 0.0010590553283691406
+Time to do all junction operations: 0.036168813705444336
+Time for 1D build with Haematocrit: 0.046259403228759766
+Time for 3D build with P: 3.6764278411865234
+Time for Interpolation: 0.04104948043823242
+Time for Assembly: 0.13139772415161133
+Time to build Matrix: 3.8988826274871826
+Time to convert to PETSc: 0.0929100513458252
+Time to solve system: 2.1649787425994873
+Time for Haematocrit Solution: 0.0004162788391113281
 ###############################################################
 Iteration 1:
   norm_diff_utx = 3.22401e-08
@@ -15,78 +36,110 @@ Iteration 1:
   norm_diff_pvx = 7.476e-15
   Norm of Haemodynamic Update = 4.35345e-07
   Convergence Rate Haemodynamic = inf
-  Norm of Haematocrit Update = 2.60779e-05
+  Norm of Haematocrit Update = 2.28181e-05
   Convergence Rate Haematocrit = inf
 ###############################################################
+Time to Initialize: 3.170967102050781e-05
+Time to do segment contributions: 0.0029325485229492188
+Time for 1D build with Haematocrit: 0.004326581954956055
+Time for Assembly: 0.1432483196258545
+Time to build Matrix: 0.15206289291381836
+Time to convert to PETSc: 0.09210753440856934
+Time to solve system: 2.098330497741699
+Time for Haematocrit Solution: 0.00037932395935058594
 ###############################################################
 Iteration 2:
-  norm_diff_utx = 3.95407e-07
-  norm_diff_ptx = 7.48327e-08
-  norm_diff_uvx = 2.17482e-05
-  norm_diff_pvx = 8.15642e-08
-  Norm of Haemodynamic Update = 2.23e-05
-  Convergence Rate Haemodynamic = 51.2238
-  Norm of Haematocrit Update = 5.21574e-06
-  Convergence Rate Haematocrit = 0.200006
+  norm_diff_utx = 3.45639e-07
+  norm_diff_ptx = 6.99875e-08
+  norm_diff_uvx = 1.90297e-05
+  norm_diff_pvx = 7.13687e-08
+  Norm of Haemodynamic Update = 1.95167e-05
+  Convergence Rate Haemodynamic = 44.8304
+  Norm of Haematocrit Update = 6.84558e-06
+  Convergence Rate Haematocrit = 0.300006
 ###############################################################
+Time to Initialize: 3.814697265625e-05
+Time to do segment contributions: 0.0029184818267822266
+Time for 1D build with Haematocrit: 0.005934953689575195
+Time for Assembly: 0.13304924964904785
+Time to build Matrix: 0.1437852382659912
+Time to convert to PETSc: 0.08856010437011719
+Time to solve system: 2.0947258472442627
+Time for Haematocrit Solution: 0.0003726482391357422
 ###############################################################
 Iteration 3:
-  norm_diff_utx = 1.19176e-07
-  norm_diff_ptx = 1.57437e-08
-  norm_diff_uvx = 6.52449e-06
-  norm_diff_pvx = 2.44702e-08
-  Norm of Haemodynamic Update = 6.68388e-06
-  Convergence Rate Haemodynamic = 0.299725
-  Norm of Haematocrit Update = 1.04319e-06
-  Convergence Rate Haematocrit = 0.200007
+  norm_diff_utx = 1.39082e-07
+  norm_diff_ptx = 1.7867e-08
+  norm_diff_uvx = 7.61189e-06
+  norm_diff_pvx = 2.85481e-08
+  Norm of Haemodynamic Update = 7.79739e-06
+  Convergence Rate Haemodynamic = 0.399524
+  Norm of Haematocrit Update = 2.05371e-06
+  Convergence Rate Haematocrit = 0.300006
 ###############################################################
+Time to Initialize: 2.7894973754882812e-05
+Time to do segment contributions: 0.002895832061767578
+Time for 1D build with Haematocrit: 0.008170366287231445
+Time for Assembly: 0.12371134757995605
+Time to build Matrix: 0.13576459884643555
+Time to convert to PETSc: 0.08262324333190918
+Time to solve system: 2.0346713066101074
+Time for Haematocrit Solution: 0.0003733634948730469
 ###############################################################
 Iteration 4:
-  norm_diff_utx = 2.78458e-08
-  norm_diff_ptx = 3.28806e-09
-  norm_diff_uvx = 1.5224e-06
-  norm_diff_pvx = 5.71004e-09
-  Norm of Haemodynamic Update = 1.55925e-06
-  Convergence Rate Haemodynamic = 0.233285
-  Norm of Haematocrit Update = 2.08646e-07
-  Convergence Rate Haematocrit = 0.200008
+  norm_diff_utx = 4.52651e-08
+  norm_diff_ptx = 5.17546e-09
+  norm_diff_uvx = 2.47388e-06
+  norm_diff_pvx = 9.27849e-09
+  Norm of Haemodynamic Update = 2.5336e-06
+  Convergence Rate Haemodynamic = 0.324929
+  Norm of Haematocrit Update = 6.16126e-07
+  Convergence Rate Haematocrit = 0.300006
 ###############################################################
+Time to Initialize: 2.384185791015625e-05
+Time to do segment contributions: 0.0029315948486328125
+Time for 1D build with Haematocrit: 0.004832744598388672
+Time for Assembly: 0.12387204170227051
+Time to build Matrix: 0.13260841369628906
+Time to convert to PETSc: 0.08392524719238281
+Time to solve system: 1.9718732833862305
+Time for Haematocrit Solution: 0.0003712177276611328
 ###############################################################
 Iteration 5:
-  norm_diff_utx = 5.97087e-09
-  norm_diff_ptx = 6.7429e-10
-  norm_diff_uvx = 3.26233e-07
-  norm_diff_pvx = 1.22374e-09
-  Norm of Haemodynamic Update = 3.34102e-07
-  Convergence Rate Haemodynamic = 0.214271
-  Norm of Haematocrit Update = 4.17258e-08
-  Convergence Rate Haematocrit = 0.199984
+  norm_diff_utx = 1.39339e-08
+  norm_diff_ptx = 1.5393e-09
+  norm_diff_uvx = 7.61203e-07
+  norm_diff_pvx = 2.85501e-09
+  Norm of Haemodynamic Update = 7.79532e-07
+  Convergence Rate Haemodynamic = 0.307677
+  Norm of Haematocrit Update = 1.84845e-07
+  Convergence Rate Haematocrit = 0.300011
 ###############################################################
 ###############################################################
 Summary:
   Iterations: 5
-  Average Convergence Rate Haemodynamic: 12.9928
-  Average Convergence Rate Haematocrit: 0.200001
-  Total Computational Time: 17.4269 seconds
+  Average Convergence Rate Haemodynamic: 11.4656
+  Average Convergence Rate Haematocrit: 0.300007
+  Total Computational Time: 15.3687 seconds
 ###############################################################
 ###############################################################
 Beginning Picard for Oxygen:
   Maximum Iterations = 400
   Oxygen Tolerance = 1e-06
-  Oxygen Relaxation Rate = 0.85
+  Oxygen Relaxation Rate = 0.75
 ###############################################################
 ###############################################################
 Iteration 1:
-  norm_diff_otx = 3.91933e-08
-  norm_diff_ovx = 3.44139e-08
-  Norm of Oxygen Update = 7.36072e-08
+  norm_diff_otx = 3.3929e-08
+  norm_diff_ovx = 2.97144e-08
+  Norm of Oxygen Update = 6.36434e-08
   Convergence Rate Oxygen = inf
 ###############################################################
 ###############################################################
 Summary:
   Iterations: 1
   Average Convergence Rate Oxygen: nan
-  Total Computational Time: 3.94839 seconds
+  Total Computational Time: 4.01208 seconds
 ###############################################################
 ###############################################################
 Beginning Picard for VEGF:
@@ -96,98 +149,336 @@ Beginning Picard for VEGF:
 ###############################################################
 ###############################################################
 Iteration 1:
-  norm_diff_vtx = 3.84871e-09
-  Norm of VEGF Update = 3.84871e-09
+  norm_diff_vtx = 3.33497e-09
+  Norm of VEGF Update = 3.33497e-09
   Convergence Rate VEGF = inf
 ###############################################################
 ###############################################################
 Summary:
   Iterations: 1
   Average Convergence Rate VEGF: nan
-  Total Computational Time: 1.95513 seconds
+  Total Computational Time: 2.06554 seconds
 ###############################################################
 STARTING GROWTH STEP
+Maximum Score = 0.18395952360565868
+Minimum Score = 0.0
+Mean Score = 0.13317321887300132
+Median Score = 0.13083479515814764
+Growing Sprout: 0
+Sprout 0 has alpha=[1.28493147], beta=[0.05497519], gamma=[1.57567882e-06]
 Attempting to generate a Macrophage Connection for sprout 0
+Growing Sprout: 1
+Sprout 1 has alpha=[1.28515604], beta=[0.05487369], gamma=[1.56799465e-06]
 Attempting to generate a Macrophage Connection for sprout 1
+Growing Sprout: 2
+Sprout 2 has alpha=[1.29379001], beta=[0.05109247], gamma=[1.29864797e-06]
 Attempting to generate a Macrophage Connection for sprout 2
+Connection created between Sprout 2 and Sprout 0
+Candidate Sprout tip id 1 and Target point 1
+Mirroring Connection
+Connection created between Sprout 0 and Sprout 2
+Candidate Sprout tip id 0 and Target point 0
+Normalized macrophage direction vector for sprout 2 is: [-0.02497682 -0.04331418  0.99874924]
+Current Bridged length of Macrophage is: 9.989508847439343e-05
+Growing Sprout: 3
+Sprout 3 has alpha=[1.33347094], beta=[0.03648006], gamma=[5.38451318e-07]
 Attempting to generate a Macrophage Connection for sprout 3
+Growing Sprout: 4
+Sprout 4 has alpha=[1.32254099], beta=[0.04008493], gamma=[6.87907273e-07]
 Attempting to generate a Macrophage Connection for sprout 4
+Growing Sprout: 5
+Sprout 5 has alpha=[1.32281618], beta=[0.03999048], gamma=[6.83694116e-07]
 Attempting to generate a Macrophage Connection for sprout 5
-Attempting to generate a Macrophage Connection for sprout 0
-Connection created between sprout 0 and sprout 2
-Normalized macrophage direction vector for sprout 0 is: [ 0.00243014 -0.00130877 -0.99999619]
-Current Bridged length of Macrophage is: 9.956615031559239e-05
+macrophage_connection_id: 2
+macrophage_connection_position: 1
+macrophage_connection_id: 0
+macrophage_connection_position: 1
+Growing Sprout: 0
+Sprout 0 has alpha=[1.22485711], beta=[0.08865829], gamma=[5.69839162e-06]
+Normalized macrophage direction vector for sprout 0 is: [ 0.00460972  0.00842433 -0.99995389]
+Current Bridged length of Macrophage is: 9.686303733749267e-05
+Growing Sprout: 1
+Sprout 1 has alpha=[1.23404525], beta=[0.08258597], gamma=[4.69363858e-06]
 Attempting to generate a Macrophage Connection for sprout 1
-Normalized macrophage direction vector for sprout 2 is: [-0.00243014  0.00130877  0.99999619]
-Current Bridged length of Macrophage is: 9.956615031559239e-05
+Growing Sprout: 2
+Sprout 2 has alpha=[1.24765635], beta=[0.07423973], gamma=[3.5156255e-06]
+Normalized macrophage direction vector for sprout 2 is: [-0.02597831 -0.04433703  0.9986788 ]
+Current Bridged length of Macrophage is: 9.384461575023629e-05
+Growing Sprout: 3
+Sprout 3 has alpha=[1.27679677], beta=[0.05876327], gamma=[1.88008024e-06]
 Attempting to generate a Macrophage Connection for sprout 3
-Connection created between sprout 3 and sprout 4
-Normalized macrophage direction vector for sprout 3 is: [-1.19303638e-03  6.81717050e-04 -9.99999056e-01]
-Current Bridged length of Macrophage is: 9.985296811146037e-05
-Normalized macrophage direction vector for sprout 4 is: [ 1.19303638e-03 -6.81717050e-04  9.99999056e-01]
-Current Bridged length of Macrophage is: 9.985296811146037e-05
-Attempting to generate a Macrophage Connection for sprout 5
-NEWLY ADDED SEG_IDS SPROUT-SPROUT
-[9, 10]
-[11, 12]
-13
-Primary sporut id: 4, Target sprout id: 3, sprout_dict: {0: <classes.GeometryClasses.Sprout object at 0x7fd408c296c0>, 1: <classes.GeometryClasses.Sprout object at 0x7fd408c28d90>, 2: <classes.GeometryClasses.Sprout object at 0x7fd408c2a410>, 3: <classes.GeometryClasses.Sprout object at 0x7fd408c2a470>, 4: <classes.GeometryClasses.Sprout object at 0x7fd408c2a4a0>, 5: <classes.GeometryClasses.Sprout object at 0x7fd408c2a4d0>}
-NEWLY ADDED SEG_IDS SPROUT-SPROUT
-[14, 15]
-[16, 17]
-18
-Primary sporut id: 2, Target sprout id: 0, sprout_dict: {0: <classes.GeometryClasses.Sprout object at 0x7fd408c296c0>, 1: <classes.GeometryClasses.Sprout object at 0x7fd408c28d90>, 2: <classes.GeometryClasses.Sprout object at 0x7fd408c2a410>, 5: <classes.GeometryClasses.Sprout object at 0x7fd408c2a4d0>}
+Growing Sprout: 4
+Sprout 4 has alpha=[1.26489374], beta=[0.06471166], gamma=[2.43081028e-06]
+Attempting to generate a Macrophage Connection for sprout 4
+Connection created between Sprout 4 and Sprout 5
+Candidate Sprout tip id 1 and Target point 1
+Mirroring Connection
+Connection created between Sprout 5 and Sprout 4
+Candidate Sprout tip id 1 and Target point 1
+Normalized macrophage direction vector for sprout 4 is: [ 2.01834016e-04 -9.61326927e-05 -9.99999975e-01]
+Current Bridged length of Macrophage is: 9.99279606556842e-05
+Growing Sprout: 5
+Sprout 5 has alpha=[1.26449801], beta=[0.06491802], gamma=[2.45158725e-06]
+Normalized macrophage direction vector for sprout 5 is: [-0.02054104 -0.03523396  0.99916797]
+Current Bridged length of Macrophage is: 9.694576450545838e-05
+macrophage_connection_id: 2
+macrophage_connection_position: 2
+macrophage_connection_id: 0
+macrophage_connection_position: 2
+macrophage_connection_id: 5
+macrophage_connection_position: 2
+macrophage_connection_id: 4
+macrophage_connection_position: 2
+Growing Sprout: 0
+Sprout 0 has alpha=[1.18015727], beta=[0.12377453], gamma=[1.44774389e-05]
+Normalized macrophage direction vector for sprout 0 is: [ 0.00388955  0.00743412 -0.9999648 ]
+Current Bridged length of Macrophage is: 9.080771283279686e-05
+Growing Sprout: 1
+Sprout 1 has alpha=[1.18167436], beta=[0.12242012], gamma=[1.40303585e-05]
 Attempting to generate a Macrophage Connection for sprout 1
-Attempting to generate a Macrophage Connection for sprout 5
+Growing Sprout: 2
+Sprout 2 has alpha=[1.20041665], beta=[0.10665887], gamma=[9.50833634e-06]
+Normalized macrophage direction vector for sprout 2 is: [-0.0261207  -0.04467439  0.99866006]
+Current Bridged length of Macrophage is: 8.764294858757329e-05
+Growing Sprout: 3
+Sprout 3 has alpha=[1.21806741], beta=[0.09338315], gamma=[6.57307277e-06]
+Attempting to generate a Macrophage Connection for sprout 3
+Growing Sprout: 4
+Sprout 4 has alpha=[1.21718729], beta=[0.09401078], gamma=[6.69565538e-06]
+Normalized macrophage direction vector for sprout 4 is: [ 5.97782208e-04  4.89594095e-04 -9.99999701e-01]
+Current Bridged length of Macrophage is: 9.371898620418765e-05
+Growing Sprout: 5
+Sprout 5 has alpha=[1.21760226], beta=[0.09371442], gamma=[6.63758301e-06]
+Normalized macrophage direction vector for sprout 5 is: [-0.02297124 -0.03823132  0.99900485]
+Current Bridged length of Macrophage is: 9.078415774335064e-05
+macrophage_connection_id: 2
+macrophage_connection_position: 3
+macrophage_connection_id: 0
+macrophage_connection_position: 3
+macrophage_connection_id: 5
+macrophage_connection_position: 3
+macrophage_connection_id: 4
+macrophage_connection_position: 3
+Growing Sprout: 0
+Sprout 0 has alpha=[1.13623847], beta=[0.16843954], gamma=[3.56467197e-05]
+Normalized macrophage direction vector for sprout 0 is: [ 0.00196315  0.0052996  -0.99998403]
+Current Bridged length of Macrophage is: 8.46161470206024e-05
+Growing Sprout: 1
+Sprout 1 has alpha=[1.12841025], beta=[0.17755738], gamma=[4.1804609e-05]
 Attempting to generate a Macrophage Connection for sprout 1
-Attempting to generate a Macrophage Connection for sprout 5
+Growing Sprout: 2
+Sprout 2 has alpha=[1.15219411], beta=[0.15096063], gamma=[2.57328541e-05]
+Normalized macrophage direction vector for sprout 2 is: [-0.02321832 -0.04402067  0.99876078]
+Current Bridged length of Macrophage is: 8.121293055831215e-05
+Growing Sprout: 3
+Sprout 3 has alpha=[1.15779785], beta=[0.14516717], gamma=[2.29412737e-05]
+Attempting to generate a Macrophage Connection for sprout 3
+Growing Sprout: 4
+Sprout 4 has alpha=[1.16811162], beta=[0.13496181], gamma=[1.85605355e-05]
+Normalized macrophage direction vector for sprout 4 is: [ 0.00193184  0.00214953 -0.99999582]
+Current Bridged length of Macrophage is: 8.744608967959816e-05
+Growing Sprout: 5
+Sprout 5 has alpha=[1.17073237], beta=[0.13246155], gamma=[1.75854961e-05]
+Normalized macrophage direction vector for sprout 5 is: [-0.0267965  -0.04237495  0.99874236]
+Current Bridged length of Macrophage is: 8.453813415449438e-05
+macrophage_connection_id: 2
+macrophage_connection_position: 4
+macrophage_connection_id: 0
+macrophage_connection_position: 4
+macrophage_connection_id: 5
+macrophage_connection_position: 4
+macrophage_connection_id: 4
+macrophage_connection_position: 4
+Growing Sprout: 0
+Sprout 0 has alpha=[1.0938391], beta=[0.22219369], gamma=[8.41925318e-05]
+Normalized macrophage direction vector for sprout 0 is: [-0.0037988   0.00154695 -0.99999159]
+Current Bridged length of Macrophage is: 7.82311043521242e-05
+Growing Sprout: 1
+Sprout 1 has alpha=[1.07474224], beta=[0.24991698], gamma=[0.00012369]
 Attempting to generate a Macrophage Connection for sprout 1
-Attempting to generate a Macrophage Connection for sprout 5
+Growing Sprout: 2
+Sprout 2 has alpha=[1.10305196], beta=[0.20959758], gamma=[6.9899516e-05]
+Normalized macrophage direction vector for sprout 2 is: [-0.01834661 -0.0417057   0.99896148]
+Current Bridged length of Macrophage is: 7.46661527353528e-05
+Growing Sprout: 3
+Sprout 3 has alpha=[1.09654523], beta=[0.21844093], gamma=[7.97178177e-05]
+Attempting to generate a Macrophage Connection for sprout 3
+Growing Sprout: 4
+Sprout 4 has alpha=[1.11818367], beta=[0.19001564], gamma=[5.14539789e-05]
+Normalized macrophage direction vector for sprout 4 is: [ 0.00450637  0.00496576 -0.99997752]
+Current Bridged length of Macrophage is: 8.107512494545282e-05
+Growing Sprout: 5
+Sprout 5 has alpha=[1.12430616], beta=[0.18248229], gamma=[4.54410826e-05]
+Normalized macrophage direction vector for sprout 5 is: [-0.03327254 -0.04812287  0.9982871 ]
+Current Bridged length of Macrophage is: 7.826205696939873e-05
+macrophage_connection_id: 2
+macrophage_connection_position: 5
+macrophage_connection_id: 0
+macrophage_connection_position: 5
+macrophage_connection_id: 5
+macrophage_connection_position: 5
+macrophage_connection_id: 4
+macrophage_connection_position: 5
+Growing Sprout: 0
+Sprout 0 has alpha=[1.05297989], beta=[0.2840955], gamma=[0.00019147]
+Normalized macrophage direction vector for sprout 0 is: [-0.0128458  -0.00459678 -0.99990692]
+Current Bridged length of Macrophage is: 7.178718234367337e-05
+Growing Sprout: 1
+Sprout 1 has alpha=[1.02132988], beta=[0.33834797], gamma=[0.00036086]
 Attempting to generate a Macrophage Connection for sprout 1
-Attempting to generate a Macrophage Connection for sprout 5
+Growing Sprout: 2
+Sprout 2 has alpha=[1.0532085], beta=[0.28372263], gamma=[0.00019059]
+Normalized macrophage direction vector for sprout 2 is: [-0.01022372 -0.03707381  0.99926023]
+Current Bridged length of Macrophage is: 6.805700267922148e-05
+Growing Sprout: 3
+Sprout 3 has alpha=[1.03505442], beta=[0.3142013], gamma=[0.0002742]
+Attempting to generate a Macrophage Connection for sprout 3
+Growing Sprout: 4
+Sprout 4 has alpha=[1.0671886], beta=[0.26147431], gamma=[0.00014396]
+Normalized macrophage direction vector for sprout 4 is: [ 0.00957418  0.00945113 -0.9999095 ]
+Current Bridged length of Macrophage is: 7.466142195411075e-05
+Growing Sprout: 5
+Sprout 5 has alpha=[1.07877024], beta=[0.24388989], gamma=[0.00011406]
+Normalized macrophage direction vector for sprout 5 is: [-0.04304907 -0.05612784  0.99749508]
+Current Bridged length of Macrophage is: 7.197065942913112e-05
+macrophage_connection_id: 2
+macrophage_connection_position: 6
+macrophage_connection_id: 0
+macrophage_connection_position: 6
+macrophage_connection_id: 5
+macrophage_connection_position: 6
+macrophage_connection_id: 4
+macrophage_connection_position: 6
+Growing Sprout: 0
+Sprout 0 has alpha=[1.01387526], beta=[0.35182902], gamma=[0.00041887]
+Normalized macrophage direction vector for sprout 0 is: [-0.02663224 -0.01378141 -0.9995503 ]
+Current Bridged length of Macrophage is: 6.53252448964218e-05
+Growing Sprout: 1
+Sprout 1 has alpha=[0.96570575], beta=[0.4438532], gamma=[0.00109725]
 Attempting to generate a Macrophage Connection for sprout 1
-Attempting to generate a Macrophage Connection for sprout 5
+Growing Sprout: 2
+Sprout 2 has alpha=[1.00252046], beta=[0.37281395], gamma=[0.00052562]
+Normalized macrophage direction vector for sprout 2 is: [ 0.00260655 -0.02954284  0.99956012]
+Current Bridged length of Macrophage is: 6.143282704829048e-05
+Growing Sprout: 3
+Sprout 3 has alpha=[0.97428755], beta=[0.42696247], gamma=[0.00092422]
+Attempting to generate a Macrophage Connection for sprout 3
+Growing Sprout: 4
+Sprout 4 has alpha=[1.01528686], beta=[0.34925753], gamma=[0.00040722]
+Normalized macrophage direction vector for sprout 4 is: [ 0.01774783  0.01626512 -0.99971019]
+Current Bridged length of Macrophage is: 6.822497533038945e-05
+Growing Sprout: 5
+Sprout 5 has alpha=[1.03437775], beta=[0.31537034], gamma=[0.00027794]
+Normalized macrophage direction vector for sprout 5 is: [-0.05760626 -0.06705205  0.99608511]
+Current Bridged length of Macrophage is: 6.57246838547455e-05
+macrophage_connection_id: 2
+macrophage_connection_position: 7
+macrophage_connection_id: 0
+macrophage_connection_position: 7
+macrophage_connection_id: 5
+macrophage_connection_position: 7
+macrophage_connection_id: 4
+macrophage_connection_position: 7
+Growing Sprout: 0
+Sprout 0 has alpha=[0.97656442], beta=[0.42250926], gamma=[0.00088309]
+Normalized macrophage direction vector for sprout 0 is: [-0.04760161 -0.02615426 -0.99852393]
+Current Bridged length of Macrophage is: 5.889360897860081e-05
+Growing Sprout: 1
+Sprout 1 has alpha=[0.91199259], beta=[0.55129032], gamma=[0.00321956]
 Attempting to generate a Macrophage Connection for sprout 1
-Attempting to generate a Macrophage Connection for sprout 5
+Growing Sprout: 2
+Sprout 2 has alpha=[0.95129545], beta=[0.47251396], gamma=[0.00146397]
+Normalized macrophage direction vector for sprout 2 is: [ 0.0226119  -0.01906606  0.9995625 ]
+Current Bridged length of Macrophage is: 5.4847118368468136e-05
+Growing Sprout: 3
+Sprout 3 has alpha=[0.92019537], beta=[0.5348926], gamma=[0.00273058]
+Attempting to generate a Macrophage Connection for sprout 3
+Growing Sprout: 4
+Sprout 4 has alpha=[0.96254291], beta=[0.45011575], gamma=[0.00116892]
+Normalized macrophage direction vector for sprout 4 is: [ 0.03059349  0.02610097 -0.99919106]
+Current Bridged length of Macrophage is: 6.182841877183826e-05
+Growing Sprout: 5
+Sprout 5 has alpha=[0.99132599], beta=[0.39398159], gamma=[0.00065743]
+Normalized macrophage direction vector for sprout 5 is: [-0.07886655 -0.0815002   0.99354808]
+Current Bridged length of Macrophage is: 5.9595079550476315e-05
+macrophage_connection_id: 2
+macrophage_connection_position: 8
+macrophage_connection_id: 0
+macrophage_connection_position: 8
+macrophage_connection_id: 5
+macrophage_connection_position: 8
+macrophage_connection_id: 4
+macrophage_connection_position: 8
+Growing Sprout: 0
+Sprout 0 has alpha=[0.94113304], beta=[0.49287068], gamma=[0.00179438]
+Normalized macrophage direction vector for sprout 0 is: [-0.07905761 -0.0402322  -0.99605786]
+Current Bridged length of Macrophage is: 5.2464171045626174e-05
+Growing Sprout: 1
+Sprout 1 has alpha=[0.86010116], beta=[0.65171339], gamma=[0.0091614]
 Attempting to generate a Macrophage Connection for sprout 1
-Attempting to generate a Macrophage Connection for sprout 5
-[0.00025  0.00025  0.000475]
-[2.5e-05 2.5e-04 2.5e-04]
-[2.5e-05 2.5e-04 2.5e-04]
-[2.5e-05 2.5e-04 2.5e-04]
-Sprout 1 killed for being out of bounds
-Number of Sprouts remaining: 1
-Attempting to generate a Macrophage Connection for sprout 5
-MAXIMUM SPROUT GROWTH LIMIT REACHED
-ENDING GROWTH STEP
-###############################################################
-Beginning Picard for Haemodynamics and Haematocrit:
-  Maximum Iterations = 100
-  Haemodynamic Tolerance = 1e-06
-  Haemodynamic Relaxation = 0.9
-  Haematocrit Tolerance = 1e-06
-  Haematocrit Relaxation = 0.8
-###############################################################
-NEW MESH HAS BEEN GENERATED
-###############################################################
-Iteration 1:
-  norm_diff_utx = 10000
-  norm_diff_ptx = 10000
-  norm_diff_uvx = 10000
-  norm_diff_pvx = 10000
-  Norm of Haemodynamic Update = 40000
-  Convergence Rate Haemodynamic = inf
-  Norm of Haematocrit Update = 10000
-  Convergence Rate Haematocrit = inf
-###############################################################
-###############################################################
-Iteration 2:
-  norm_diff_utx = 0.100007
-  norm_diff_ptx = 0.0999996
-  norm_diff_uvx = 2.44779
-  norm_diff_pvx = 0.100001
-  Norm of Haemodynamic Update = 2.7478
-  Convergence Rate Haemodynamic = 6.86949e-05
-  Norm of Haematocrit Update = 0.0426382
-  Convergence Rate Haematocrit = 4.26382e-06
-###############################################################
+Growing Sprout: 2
+Sprout 2 has alpha=[0.90416217], beta=[0.56686286], gamma=[0.00376835]
+Normalized macrophage direction vector for sprout 2 is: [ 0.04910188 -0.0039325   0.99878603]
+Current Bridged length of Macrophage is: 4.824844901203649e-05
+Growing Sprout: 3
+Sprout 3 has alpha=[0.8677418], beta=[0.63744699], gamma=[0.00785087]
+Attempting to generate a Macrophage Connection for sprout 3
+Growing Sprout: 4
+Sprout 4 has alpha=[0.91414875], beta=[0.54698716], gamma=[0.00308308]
+Normalized macrophage direction vector for sprout 4 is: [ 0.05009391  0.03957209 -0.99796024]
+Current Bridged length of Macrophage is: 5.5548427862931904e-05
+Growing Sprout: 5
+Sprout 5 has alpha=[0.95077544], beta=[0.47355345], gamma=[0.00147929]
+Normalized macrophage direction vector for sprout 5 is: [-0.11233684 -0.09646108  0.98897709]
+Current Bridged length of Macrophage is: 5.36603797793665e-05
+macrophage_connection_id: 2
+macrophage_connection_position: 9
+macrophage_connection_id: 0
+macrophage_connection_position: 9
+macrophage_connection_id: 5
+macrophage_connection_position: 9
+macrophage_connection_id: 4
+macrophage_connection_position: 9
+Growing Sprout: 0
+Sprout 0 has alpha=[0.91089795], beta=[0.55347268], gamma=[0.00329115]
+Normalized macrophage direction vector for sprout 0 is: [-0.1197146  -0.04937453 -0.99157984]
+Current Bridged length of Macrophage is: 4.5471307965261825e-05
+Growing Sprout: 1
+Sprout 1 has alpha=[0.81140496], beta=[0.73634162], gamma=[0.0245449]
+Attempting to generate a Macrophage Connection for sprout 1
+Growing Sprout: 2
+Sprout 2 has alpha=[0.86425836], beta=[0.64397927], gamma=[0.0084232]
+Normalized macrophage direction vector for sprout 2 is: [0.08782682 0.00104933 0.99613521]
+Current Bridged length of Macrophage is: 4.114822133738654e-05
+Growing Sprout: 3
+Sprout 3 has alpha=[0.82773051], beta=[0.70931035], gamma=[0.01763794]
+Attempting to generate a Macrophage Connection for sprout 3
+Growing Sprout: 4
+Sprout 4 has alpha=[0.86670708], beta=[0.63939214], gamma=[0.00801667]
+Normalized macrophage direction vector for sprout 4 is: [ 0.07860461  0.05576524 -0.99534494]
+Current Bridged length of Macrophage is: 4.948020357736606e-05
+Growing Sprout: 5
+Sprout 5 has alpha=[0.91505907], beta=[0.54516873], gamma=[0.00302722]
+Normalized macrophage direction vector for sprout 5 is: [-0.15311904 -0.1175524   0.98119111]
+Current Bridged length of Macrophage is: 4.7968685171638954e-05
+macrophage_connection_id: 2
+macrophage_connection_position: 10
+macrophage_connection_id: 0
+macrophage_connection_position: 10
+macrophage_connection_id: 5
+macrophage_connection_position: 10
+macrophage_connection_id: 4
+macrophage_connection_position: 10
+Growing Sprout: 0
+Sprout 0 has alpha=[0.88139653], beta=[0.61142705], gamma=[0.00595996]
+Normalized macrophage direction vector for sprout 0 is: [-0.14080961 -0.05379817 -0.98857393]
+Current Bridged length of Macrophage is: 3.710107819004633e-05
+Growing Sprout: 1
+Sprout 1 has alpha=[0.77290083], beta=[0.79397101], gamma=[0.05328089]
+Attempting to generate a Macrophage Connection for sprout 1
+Growing Sprout: 2
+Sprout 2 has alpha=[0.83734166], beta=[0.69273322], gamma=[0.0145189]
+Normalized macrophage direction vector for sprout 2 is: [ 0.10374055 -0.00341515  0.99459853]
+Current Bridged length of Macrophage is: 3.270601564956996e-05
+Growing Sprout: 3
+Sprout 3 has alpha=[0.78783402], beta=[0.77268007], gamma=[0.03949697]

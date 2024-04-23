@@ -11,7 +11,7 @@ def read_memory_data():
 
 # Function to update the plot
 def update(data):
-    time = np.arange(0, len(data), 1)
+    time = np.arange(0, len(data)/5, 0.2)
     line.set_data(time, data)
     ax.relim()
     ax.autoscale_view()

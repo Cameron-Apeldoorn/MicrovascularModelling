@@ -72,6 +72,8 @@ class Config:
         self.age_to_load = config["AGE"]["LAST_AGE"]
         self.test_name = config["RUN_PARAMETERS"]["test_name"]
 
+        self.setup_output_folder()
+
         filepath = self.return_filepath("output")
         run_name = Path(self.test_name)
         log_str = "log.log"
@@ -81,7 +83,7 @@ class Config:
         log_dir = os.path.dirname(filepath)
         if not os.path.exists(log_dir):
             os.makedirs(log_dir)
-
+        
         self.logger = Logger(filepath)
 
         self.initial_geo = True
@@ -185,6 +187,24 @@ class Config:
             return Path(filepath)
         else:
             raise ValueError("Input 'type' must be one of the following strings: 'node', 'segment', 'junction', 'mat_A', 'vec_b', 'vec_x', 'output'.")
+
+    def setup_output_folder(self):
+        # Create top level output folder if not present
+        filepath = self.return_filepath("output")
+        run_name = str(Path(self.test_name))  # Convert Path object to string
+        filepath = Path.joinpath(filepath, run_name)
+        log_str = "log.log"
+        log_path = Path.joinpath(filepath, log_str)
+        path = os.path.dirname(log_path)
+        if not os.path.exists(path):
+            os.makedirs(path)
+        # Create sub folders if not present
+        sub_folders = ["tissue_results", "segment_results", "tree_results", "attractor_results"]
+        for sub_folder_string in sub_folders:
+            sub_folder_path = Path.joinpath(filepath, sub_folder_string)
+            if not os.path.exists(sub_folder_path):
+                os.makedirs(sub_folder_path)
+        return
 
     def __str__(self):
       return f"""

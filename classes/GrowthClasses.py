@@ -1,6 +1,7 @@
 import getfem as gf
 import numpy as np
 import os
+import copy
 from classes.ConfigClass import Config, Logger
 from classes.GeometryClasses import TissueHandler, Tree, Segment, Node, Junction, Tissue, Sprout
 from classes.MatrixHandlerClasses import MatrixHandler, MatrixSolver
@@ -64,6 +65,8 @@ class GrowthHandler():
         self.getfem_handler_3D = mat_handler.getfem_handler_3D
         self.solver = solver
 
+        self.otx = mat_handler.solution_oxygen["otx"]
+        self.otfem = mat_handler.vtfem
 
         self.cells_1D = config.config_access["1D_CONDITIONS"]["num_cells"]
         self.logger = config.logger
@@ -75,8 +78,8 @@ class GrowthHandler():
         self.l1 = 5e-5
         self.l2 = 0
 
-        self.step_size = 15e-6
-        self.sprout_growth_limit = 15e-5
+        self.step_size = 5e-6
+        self.sprout_growth_limit = 25e-5
         self.generation = 0
         self.age = 0
 
@@ -161,13 +164,14 @@ class GrowthHandler():
             self.logger.log("DISPLAYING LOCATION ARRAY")
             self.logger.log(loc_col)
 
-        Mi = gf.asm_interpolation_matrix(self.vtfem,loc_col)
-        location_values = Mi.mult(self.vtx)
-
-        location_values = np.array(location_values[:,np.newaxis])
+        score = self.calculate_sprouting_score(loc_col)
         segment_ids = np.array(segment_ids)[:,np.newaxis]
+        self.logger.log(f"Maximum Score = {np.max(score)}")
+        self.logger.log(f"Minimum Score = {np.min(score)}")
+        self.logger.log(f"Mean Score = {np.mean(score)}")
+        self.logger.log(f"Median Score = {np.median(score)}")
 
-        self.samples = np.hstack((loc_col[0],loc_col[1],loc_col[2], location_values, segment_ids))
+        self.samples = np.hstack((loc_col[0],loc_col[1],loc_col[2], score, segment_ids))
         self.phase = 1
 
         if verbose:
@@ -176,6 +180,57 @@ class GrowthHandler():
             self.logger.log("################## ENDING NODE SAMPLING ##################")
             
         return self.samples
+
+    def calculate_sprouting_score(self, location:np.ndarray, stochastic:bool=False) -> np.ndarray:
+        # This function evalueates the score used to calculate the location of our sprouts.
+        # Contibuting components are VEGF Exposure, Oxygen Tension, Stochastic Sensitivity
+
+        # Sample local vegf values in 3D based on points in the 1D
+        location_vegf_values = self.sample_vegf_values(location)
+
+        # Sample local oxygen values in the 3D based on points in the 1D
+        location_oxygen_values = self.sample_oxygen_values(location)
+        self.oxygen_tension_estimate = self.oxygen_to_venousness(location_oxygen_values)
+        
+
+        # Generate Stochastic multiplier for each sampled point
+        if stochastic:
+            # Generate random noise with values between 0.8 and 1.2
+            noise = np.random.uniform(0.8, 1.2, size=location_vegf_values.shape)
+
+        # Calculate a combined score
+        score = location_vegf_values * self.oxygen_tension_estimate
+        if stochastic:
+            score = score * noise
+
+        return score
+
+
+    def sample_vegf_values(self, location:np.ndarray) -> np.ndarray:
+        Mi = gf.asm_interpolation_matrix(self.vtfem,location)
+        location_vegf_values = Mi.mult(self.vtx)
+        location_vegf_values = np.array(location_vegf_values[:,np.newaxis])
+        return location_vegf_values
+
+    def sample_oxygen_values(self, location:np.ndarray) -> np.ndarray:
+        Mi = gf.asm_interpolation_matrix(self.otfem,location)
+        location_o2_values = Mi.mult(self.otx)
+        location_o2_values = np.array(location_o2_values[:,np.newaxis])
+        self.o2_values = location_o2_values
+        return location_o2_values
+
+    def oxygen_to_venousness(self,arr):
+        # This function takes an array of evaluated oxygen values and returns an estimate of how venous the the vessel is.
+        # Find the maximum values in the array
+        self.max_val = np.max(arr)
+        
+        # Transform and scale the array
+        transformed_arr = (arr) / (self.max_val)
+        
+        # Invert the array so that the highest value becomes 0 and the lowest value becomes 1
+        inverted_arr = 1 - transformed_arr
+        
+        return inverted_arr
 
     def sample_vegf_gradient(self,location:np.ndarray, verbose=False) -> np.ndarray:
         mesh3D = self.vtfem.mesh()
@@ -254,7 +309,7 @@ class GrowthHandler():
         return sprout_gradient
 
 
-    def process_samples(self, samples:Union[List,any]=None, inhibition_range=90e-6, activation_threshold=0.6, verbose=False) -> Tuple[Union[List,any], int]:
+    def process_samples(self, samples:Union[List,any]=None, inhibition_range=90e-6, activation_threshold=0.1, verbose=False) -> Tuple[Union[List,any], int]:
         # Inhibition range is currently set at approximately 2 endothelial cells length
         if self.phase != 1:
             raise ValueError("process_samples requires locations sampled from the 1D space. As such it must be called after sample_nodes().")
@@ -307,8 +362,6 @@ class GrowthHandler():
                 mask = (inhibitor_signal == 1) & (sorted_array[:, -1] != 1)
                 sorted_array[mask, -1] = -1
 
-                
-
             # Move to the next top remaining row
             current_top_row += 1
 
@@ -331,7 +384,7 @@ class GrowthHandler():
 
     # def _check_inhibition_value(self):
 
-    def make_sprout_bases(self, corrective_step=0.2, verbose=False) -> Dict:
+    def make_sprout_bases(self, corrective_step=0.05, verbose=False) -> Dict:
         if self.phase != 2:
             raise ValueError("make_sprout_bases requires a processed array of locations sampled from the 1D space. As such it must be called after process_samples.")
 
@@ -426,8 +479,11 @@ class GrowthHandler():
             self.logger.log("################## MAKING SPROUT OBJECTS ##################")
 
         for sprouts in self.base_nodes.keys():
-            new_sprout = Sprout(None,self.processed_samples[sprouts,:3],\
-                self.processed_samples[sprouts,4],self.tree,self.base_nodes[sprouts]["id"])
+            loc = self.processed_samples[sprouts,:3]
+            oxygen_tension = 1 - (self.sample_oxygen_values(loc) / (self.max_val))
+        
+            new_sprout = Sprout(None,self.processed_samples[sprouts,:3],self.processed_samples[sprouts,4],\
+                self.tree,self.base_nodes[sprouts]["id"],oxygen_tension)
             self.sprout_dict.update({sprouts:new_sprout})
 
         self.phase = 4
@@ -440,7 +496,7 @@ class GrowthHandler():
     @staticmethod
     def _grad_to_vector_normalized(grad):
         vec = grad.flatten()
-        vec / np.linalg.norm(vec)
+        vec /= np.linalg.norm(vec)
         return vec
 
     @staticmethod
@@ -499,7 +555,7 @@ class GrowthHandler():
 
 
 
-    def grow_sprout(self,sprout_id,max_angle=80,stochastic=False,stochastic_angle=5, verbose=False):
+    def grow_sprout(self,sprout_id,stochastic=False,verbose=False):
         if self.phase != 4:
             raise ValueError("grow_sprout requires the establishment of the sprouts. As such it must be called after using make_sprouts.")
         if self.phase2 != 0:
@@ -507,14 +563,16 @@ class GrowthHandler():
 
         if verbose:
             self.logger.log("################## GROWING SPROUT ##################")
+        self.logger.log(f"Growing Sprout: {sprout_id}")
+        gamma_used = False
 
         loc = self.sprout_dict[sprout_id].get_tip_loc()
         step_size = self.step_size
 
         vec = np.array([0,0,0])
+        alpha_weight, beta_weight, gamma_weight = self._evaluate_weighting(sprout_id)
 
         # VEGF contribution to growth step
-        alpha_weight = 1.0
         vegf_gradient = self.sample_vegf_gradient(loc)
         vec_vegf = self._grad_to_vector_normalized(vegf_gradient)
         
@@ -522,7 +580,7 @@ class GrowthHandler():
         vec_vegf = alpha_weight * vec_vegf
         vec = vec + vec_vegf
 
-        # Attractor Signal Component -> Now replaced with a Macrophage component.
+        # Attractor Signal Component -> Now replaced with generalized anastomotic force.
         """ # Vessel attractant contribution to growth step
         beta_weight = 1.0
         vessel_gradient = self.sample_vessel_attractor_gradient(loc,self.x_tree)
@@ -540,30 +598,40 @@ class GrowthHandler():
                 # self.logger.log(f"vec_tip = {vec_tip}")
                 vec += gamma_weight * vec_tip """
 
+
+        if beta_weight >=0:
+            anastomotic_force_vector = self.generalized_anastomotic_force(sprout_id)
+            vec += beta_weight * anastomotic_force_vector
+
         # Macrophage Component Contribution.
-        beta_weight = 5.0
-        if not self.sprout_dict[sprout_id].check_has_macrophage():
-            self.macrophage_connection_finder(sprout_id)
-        if self.sprout_dict[sprout_id].check_has_macrophage():
-            normalized_macrophage_vector, dist_to_target = self.macrophage_action_contribution(sprout_id)
-            vec += beta_weight + normalized_macrophage_vector
+        if gamma_weight > 0:
+            if not self.sprout_dict[sprout_id].check_has_macrophage():
+                self.macrophage_connection_finder(sprout_id)
+            if self.sprout_dict[sprout_id].check_has_macrophage():
+                normalized_macrophage_vector, dist_to_target = self.macrophage_action_contribution(sprout_id)
+                vec += gamma_weight + normalized_macrophage_vector
+                gamma_used = True
 
 
-        if False:
-            self.logger.log("DISPLAYING GRADIENT VECTOR")
+        if verbose:
+            self.logger.log("TOTAL GRADIENT VECTOR")
             self.logger.log(vec)
+            self.logger.log("VEGF COMPONENT")
+            self.logger.log(alpha_weight * vec_vegf)
+            if beta_weight > 0:
+                self.logger.log("GENERALIZED ANASTOMOTIC COMPONENT")
+                self.logger.log(beta_weight * anastomotic_force_vector)
+            if gamma_used :
+                self.logger.log("MACROPHAGE OVERRIDE COMPONENT")
+                self.logger.log(gamma_weight * normalized_macrophage_vector)
 
         # PROBLEM HERE?
         angle, primary_vector, base_case = self.sprout_dict[sprout_id].calculate_angle(vec)
         if verbose:
             self.logger.log(f"Angle of segments to gradient: {angle}")
 
-        # if base_case:
-        #     if angle > max_angle:
-        #         if verbose:
-        #             self.logger.log(f"Angle adjusted to: {max_angle}")
-        #         vec = self._adjust_secondary_vector(primary_vector,vec,max_angle)
-        # else:
+        max_angle = 80
+        stochastic_angle = 5
         if angle < max_angle:
             if verbose:
                 self.logger.log(f"Angle adjusted to: {max_angle}")
@@ -581,11 +649,100 @@ class GrowthHandler():
 
         step_loc = loc + step_size*vec
         self.sprout_dict[sprout_id].add_step(step_loc)
+        # Update Sprout-Sprout macrophage location reference
+        # This is technically in the wrong location as it should be updated for other sprouts after a growth instance.
+        if self.sprout_dict[sprout_id].check_has_macrophage():
+            if self.sprout_dict[sprout_id].macrophage_connection["type"] == "Sprout":
+                target_id = self.sprout_dict[sprout_id].macrophage_connection["id"]
+                self.sprout_dict[target_id].macrophage_connection["position"] += 1
 
         if verbose:
             self.logger.log("################## SPROUT GROWN ##################")
 
         return step_loc
+
+    def _evaluate_weighting(self, sprout_id):
+        locs = []
+        for loc in self.sprout_dict[sprout_id].shadow_node_dict.values():
+            locs.append(loc)
+        locs = np.array(locs)
+        # self.logger.log(locs)
+        locs = np.hsplit(locs,3)
+        vegf_values = self.sample_vegf_values(locs)
+        max_val = max(vegf_values)
+        alpha = 2 - 2*self._sigmoid_weight(max_val,x=1.5,y=3.5,k=1)
+        beta = self._sigmoid_weight(max_val,x=2,y=3.5,k=3)
+        gamma = self._sigmoid_weight(max_val,x=3,y=5,k=10)
+        self.logger.log(f"Sprout {sprout_id} has alpha={alpha}, beta={beta}, gamma={gamma}")
+        # # self.logger.log(vegf_values)
+        # if all(value <= 2.0 for value in vegf_values):
+        #     alpha = 1.0
+        #     beta = 0.0
+        #     gamma = 0.0
+        #     self.logger.log("Weighting on VEGF")
+        # elif all(value <= 3.0 for value in vegf_values):
+        #     alpha = 1.0
+        #     beta = 0.5
+        #     gamma = 0.0
+        #     self.logger.log("Weighting on Middle")
+        # else:
+        #     alpha = 0.8
+        #     beta = 1.0
+        #     gamma = 0.5
+        #     self.logger.log("Weighting on Anastomosis")
+
+        return alpha, beta, gamma
+
+    @staticmethod
+    def _sigmoid_weight(score, x, y, k=5):
+        """
+        Calculate weight using a sigmoid function.
+
+        Parameters:
+        - score (float): The score value for which to calculate the weight.
+        - x (float): Lower bound of the transition range.
+        - y (float): Upper bound of the transition range.
+        - k (float): Steepness of the sigmoid curve. Higher values make the transition more abrupt.
+
+        Returns:
+        - weight (float): The calculated weight between 0 and 1.
+        """
+        return 1 / (1 + np.exp(-k * (score - (x + y) / 2) / (y - x)))
+
+
+    def generalized_anastomotic_force(self, sprout_id:int):
+        """TIPS ONLY AT THE MOMENT"""
+        # This is our generalized anastomotic force that exists between a tip and other tips and the segments
+        # This is intended to give rise to the behaviour that sprouts tend to grow towards the arterial side of the system.
+        # Get information about current sprout
+        current_tip_loc = self.sprout_dict[sprout_id].get_tip_loc()
+        current_tension = self.sprout_dict[sprout_id].oxygen_tension_score.reshape(-1)
+
+        # Create dummy vector
+        anastomotic_force_vector = np.ndarray([3])
+        
+        # Iterate through all sprouts
+        for keys in self.sprout_dict.keys():
+            # Ignore current sprout
+            if (keys != sprout_id):
+                # Get information about other sprout
+                other_tip_loc = self.sprout_dict[keys].get_tip_loc()
+                other_tension = self.sprout_dict[keys].oxygen_tension_score.reshape(-1)
+                # Calculate direction vector from current tip to other tips
+                vec = other_tip_loc - current_tip_loc
+                # self.logger.log(f"vec = {vec}")
+                # Calculate distance between tips
+                dist = np.linalg.norm(vec)
+                # Calculate oxygen tension difference
+                o2_tension_diff = np.abs(other_tension-current_tension)
+                # Calculate contribution: dq*(pi-px)/(|pi-px|^2)
+                contribution = o2_tension_diff * vec / (dist*dist)
+                anastomotic_force_vector += contribution
+
+        # normalize the anastomotic force vector
+        anastomotic_force_vector /= np.linalg.norm(anastomotic_force_vector)
+
+        return anastomotic_force_vector
 
     def macrophage_connection_finder(self, sprout_id:int, verbose=True):
         # This function checks if there are any possible macrophage connections for the specified sprout
@@ -605,7 +762,9 @@ class GrowthHandler():
         # Iterate through all sprouts
         for keys in self.sprout_dict.keys():
             # Ignore current sprout and sprouts that already have macrophage connections
-            if (keys != sprout_id) and (not self.sprout_dict[sprout_id].check_has_macrophage()):
+            if (keys != sprout_id) and (not self.sprout_dict[keys].check_has_macrophage()):
+                # self.logger.log(f"Current Sprout = {sprout_id}")
+                # self.logger.log(f"Checking Sprout = {keys}")
                 # Find the closest point on the sprout
                 closest_point, closest_distance = self.sprout_dict[keys].in_search_radius(filopodia_length,macrophage_size,tip_location)
                 # Check if any points in search radius
@@ -622,7 +781,8 @@ class GrowthHandler():
             # Add a sprout type macrophage connection to the current sprout based on the candidate
             self.sprout_dict[sprout_id].add_macrophage_connection("Sprout",candidate_sprout,candidate_point)
             if verbose:
-                self.logger.log(f"Connection created between sprout {sprout_id} and sprout {candidate_sprout}")
+                self.logger.log(f"Connection created between Sprout {sprout_id} and Sprout {candidate_sprout}")
+                self.logger.log(f"Candidate Sprout tip id {self.sprout_dict[candidate_sprout].tip_node} and Target point {candidate_point}")
             # mirror this connection to the other sprout.
             self.macrophage_mirror_sprout_connection(sprout_id)
             return
@@ -660,7 +820,8 @@ class GrowthHandler():
         tip_location = self.sprout_dict[sprout_id].get_tip_loc()
         marcophage_target = self.sprout_dict[sprout_id].macrophage_connection
         if marcophage_target["type"] == "Sprout":
-            target_loc = self.sprout_dict[marcophage_target["id"]].shadow_node_dict[marcophage_target["position"]]
+            target_sprout = self.sprout_dict[marcophage_target["id"]]
+            target_loc = target_sprout.shadow_node_dict[marcophage_target["position"]]
         elif marcophage_target["type"] == "Segment":
             # self.logger.log(f"fractional pos: {marcophage_target['position']}")
             target_loc = marcophage_target["position"]
@@ -687,11 +848,16 @@ class GrowthHandler():
 
         ###### THIS IS A LIKELY NON BIOLOGICAL ACTION
         # Cut target sprout to ensure tip-tip pulling connection
-        if verbose:
-            if target_sprout_pos < self.sprout_dict[target_sprout_id].tip_node:
+        
+        if target_sprout_pos < self.sprout_dict[target_sprout_id].tip_node:
+            if verbose:
                 self.logger.log(f"Target sprout of length: {self.sprout_dict[target_sprout_id].tip_node} cut to {target_sprout_pos} for tip-tip reasons")
-        self.sprout_dict[target_sprout_id].sever_sprout(target_sprout_pos)
+            self.sprout_dict[target_sprout_id].sever_sprout(target_sprout_pos)
         self.sprout_dict[target_sprout_id].add_macrophage_connection("Sprout",sprout_id,sprout_pos)
+
+        self.logger.log(f"Mirroring Connection")
+        self.logger.log(f"Connection created between Sprout {target_sprout_id} and Sprout {sprout_id}")
+        self.logger.log(f"Candidate Sprout tip id {self.sprout_dict[sprout_id].tip_node} and Target point {sprout_pos}")
         
         return
 
@@ -917,9 +1083,16 @@ class GrowthHandler():
                 self.logger.log(anastomosis_id)
 
                 # Remove the sprouts from the iteration process.
-                self.logger.log(f"Primary sporut id: {primary_sprout_id}, Target sprout id: {target_sprout_id}, sprout_dict: {self.sprout_dict}")
+                self.logger.log(f"Primary sprout id: {primary_sprout_id}, Target sprout id: {target_sprout_id}")
                 self.sprout_dict.pop(primary_sprout_id)
                 self.sprout_dict.pop(target_sprout_id)
+                for keys in self.sprout_dict.keys():
+                    if self.sprout_dict[keys].check_has_macrophage():
+                        if self.sprout_dict[keys].macrophage_connection["type"] == "Sprout":
+                            if self.sprout_dict[keys].macrophage_connection["id"] in [primary_sprout_id, target_sprout_id]:
+                                self.sprout_dict[keys].remove_macrophage_connection()
+
+                self.logger.log(f"Remaining sprouts: {self.sprout_dict.keys()}")
 
                 self.anastomosis_pairs = {key: value for key, value in self.anastomosis_pairs.items() if (value[0][2] != primary_sprout_id) and value[-1] == "sprouts"}
                 self.anastomosis_pairs = {key: value for key, value in self.anastomosis_pairs.items() if (value[0][2] != target_sprout_id) and value[-1] == "sprouts"}
@@ -989,6 +1162,11 @@ class GrowthHandler():
 
             # Remove the sprouts from the iteration process.
             self.sprout_dict.pop(primary_sprout_id)
+            for keys in self.sprout_dict.keys():
+                    if self.sprout_dict[keys].check_has_macrophage():
+                        if self.sprout_dict[keys].macrophage_connection["type"] == "Sprout":
+                            if self.sprout_dict[keys].macrophage_connection["id"] in [primary_sprout_id]:
+                                self.sprout_dict[keys].remove_macrophage_connection()
 
             self.anastomosis_pairs = {key: value for key, value in self.anastomosis_pairs.items() if (value[0][2] != primary_sprout_id) and value[-1] == "sprouts"}
 
@@ -1007,9 +1185,14 @@ class GrowthHandler():
             if not self.tissue.check_point_in_bounds(tip_loc):
                 keys_to_remove.append(keys)
 
-        for keys in keys_to_remove:
-            base_loc = self.sprout_dict[keys].get_base_loc()
-            self.sprout_dict.pop(keys)
+        for sprout_id in keys_to_remove:
+            base_loc = self.sprout_dict[sprout_id].get_base_loc()
+            self.sprout_dict.pop(sprout_id)
+            for keys in self.sprout_dict.keys():
+                    if self.sprout_dict[keys].check_has_macrophage():
+                        if self.sprout_dict[keys].macrophage_connection["type"] == "Sprout":
+                            if self.sprout_dict[keys].macrophage_connection["id"] in [sprout_id]:
+                                self.sprout_dict[keys].remove_macrophage_connection()
             
             # Find the index of the entry with matching values
             index_to_remove = None
@@ -1028,12 +1211,12 @@ class GrowthHandler():
                 raise ValueError(f"No base inhibition point matching removed sprout {i}")
 
             if verbose:
-                self.logger.log(f"Sprout {keys} killed for being out of bounds")
+                self.logger.log(f"Sprout {sprout_id} killed for being out of bounds")
                 self.logger.log(f"Number of Sprouts remaining: {len(self.sprout_dict.keys())}")
 
         return
 
-    def visualize_geometry(self,display=False,off_screen=False,first=False):
+    def visualize_geometry(self,display=False,off_screen=True,first=False):
         plotter = pv.Plotter(off_screen)
         for geometry in self.initial_geo:
             plotter.add_mesh(geometry, color='blue')
@@ -1121,6 +1304,8 @@ class GrowthHandler():
                 macrophage_connection = self.sprout_dict[keys].macrophage_connection
                 xyz1 = self.sprout_dict[keys].get_tip_loc()
                 if macrophage_connection["type"] == "Sprout":
+                    self.logger.log(f"macrophage_connection_id: {macrophage_connection['id']}")
+                    self.logger.log(f"macrophage_connection_position: {macrophage_connection['position']}")
                     xyz2 = self.sprout_dict[macrophage_connection["id"]].shadow_node_dict[macrophage_connection["position"]]
                 elif macrophage_connection["type"] == "Segment":
                     xyz2 = macrophage_connection["position"]
@@ -1135,7 +1320,7 @@ class GrowthHandler():
         # set the save string
         string = f'growth_{self.age}.vtk'
         # combine the tree geo with the fused sprouts geo
-        final_vtk_mesh = self.vtk_mesh
+        final_vtk_mesh = copy.copy(self.vtk_mesh)
         for mesh in self.vtk_augment_mesh:
             final_vtk_mesh += mesh
 
@@ -1282,7 +1467,7 @@ class GrowthHandler():
         self.make_sprout_bases()
         self.make_sprouts()
         self.past_first_growth = False
-        self.l1 = self.step_size * 4
+        self.l1 = self.step_size * 3
         # self.visualize_geometry(True)
 
     def take_growth_step(self,visualize=False):
