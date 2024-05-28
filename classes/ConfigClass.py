@@ -3,6 +3,7 @@ import json
 import sys
 import os
 import logging
+import shutil
 
 class Config:
     """
@@ -73,6 +74,8 @@ class Config:
         self.test_name = config["RUN_PARAMETERS"]["test_name"]
 
         self.setup_output_folder()
+        self.lock_file = "instance_lock.txt"
+        self.add_to_lock_file()
 
         filepath = self.return_filepath("output")
         run_name = Path(self.test_name)
@@ -83,6 +86,8 @@ class Config:
         log_dir = os.path.dirname(filepath)
         if not os.path.exists(log_dir):
             os.makedirs(log_dir)
+        
+        self.test_case_set = False
         
         self.logger = Logger(filepath)
 
@@ -100,11 +105,16 @@ class Config:
         self.age_to_load = age
         return
 
-    def set_growth_type(self, type:int):
-        self.growth_type = type
-        path = Path(f"./config/growth_types/growth_type_{type}.json")
+    def set_growth_case(self, case:int):
+        self.growth_case = case
+        self.test_case_set = True
+        path = Path(f"./config/Weights/config_{case}.json")
         with open(path, "r") as f:
             self.growth_params = json.load(f)
+
+        self.logger.log(self.growth_params)
+        
+        self.setup_case_folder()
         return
 
     def toggle_initial_geo(self):
@@ -199,12 +209,51 @@ class Config:
         if not os.path.exists(path):
             os.makedirs(path)
         # Create sub folders if not present
-        sub_folders = ["tissue_results", "segment_results", "tree_results", "attractor_results"]
+        sub_folders = ["tissue_results", "segment_results", "tree_results", "attractor_results", "test_metrics"]
         for sub_folder_string in sub_folders:
             sub_folder_path = Path.joinpath(filepath, sub_folder_string)
             if not os.path.exists(sub_folder_path):
                 os.makedirs(sub_folder_path)
+
         return
+    
+    def setup_case_folder(self):
+        if self.test_case_set is False:
+            raise ValueError(f"No test case has been set as of yet")
+        
+        cases = [self.growth_case]
+        filepath = self.return_filepath("output")
+        run_name = str(Path(self.test_name))  # Convert Path object to string
+        filepath = Path.joinpath(filepath, run_name)
+        filepath = Path.joinpath(filepath, "test_metrics")
+        for case in cases:
+            case_path = Path.joinpath(filepath, f"case_{case}")
+            if not os.path.exists(case_path):
+                os.makedirs(case_path)
+            else:
+                # Delete current content of the folder
+                shutil.rmtree(case_path)
+                # Recreate the folder
+                os.makedirs(case_path)
+        return
+
+    
+    def add_to_lock_file(self):
+        # Add a unique string to the lock file
+        with open(self.lock_file, "a") as f:
+            f.write(str(os.getpid()) + "\n")
+
+    def remove_from_lock_file(self):
+        # Remove the process ID from the lock file
+        pid = str(os.getpid())
+        with open(self.lock_file, "r+") as f:
+            lines = f.readlines()
+            f.seek(0)
+            for line in lines:
+                if line.strip() != pid:
+                    f.write(line)
+            f.truncate()
+    
 
     def __str__(self):
       return f"""
@@ -212,7 +261,6 @@ class Config:
           Node: {self.return_filepath('node')}
           Segment: {self.return_filepath('segment')}
           Junction: {self.return_filepath('junction')}
-          Fencis: {self.return_filepath('fenics')}
           Matrix A: {self.return_filepath('mat_A')}
           Vector b: {self.return_filepath('vec_b')}
           Vector x: {self.return_filepath('vec_x')}

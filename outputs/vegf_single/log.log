@@ -1,744 +1,165 @@
+{'test_name': 'Test_x_1.0204081632653061_Steepness_1.0', 'x_position': 1.0204081632653061, 'steepness_value': 1.0}
+
+        Tree Information:
+          Number of Nodes: 3
+          Number of Segments: 2
+          Number of Junctions: 1
+          Tree Age: 0
+        
+ENTERING GROWTH LOOP
 ###############################################################
 Beginning Picard for Haemodynamics and Haematocrit:
-  Maximum Iterations = 500
+  Maximum Iterations = 100
   Haemodynamic Tolerance = 1e-06
-  Haemodynamic Relaxation = 0.8
-  Haematocrit Tolerance = 1e-08
-  Haematocrit Relaxation = 0.6
+  Haemodynamic Relaxation = 0.9
+  Haematocrit Tolerance = 1e-06
+  Haematocrit Relaxation = 0.7
 ###############################################################
+Time to Initialize: 8.654594421386719e-05
+Time to do segment contributions: 0.027373552322387695
+Time to do junction marking: 0.016812562942504883
+Time to do junction contributions: 0.0005443096160888672
+Time to do boundary contributions: 0.0021924972534179688
+Time to do all junction operations: 0.02521657943725586
+Time for 1D build with Haematocrit: 0.05359697341918945
+Time for 3D build with P: 3.5907227993011475
+Time for Interpolation: 0.03856706619262695
+Time for Assembly: 0.1157071590423584
+Time to build Matrix: 3.802680253982544
+Time to convert to PETSc: 0.10519766807556152
+Time to solve system: 1.4442486763000488
+Time for Haematocrit Solution: 0.00027871131896972656
 ###############################################################
 Iteration 1:
-  norm_diff_utx = 10000
-  norm_diff_ptx = 10000
-  norm_diff_uvx = 10000
-  norm_diff_pvx = 10000
-  Norm of Haemodynamic Update = 40000
+  norm_diff_utx = 0.0381564
+  norm_diff_ptx = 0.000434847
+  norm_diff_uvx = 6.9936e-09
+  norm_diff_pvx = 1.16944e-10
+  Norm of Haemodynamic Update = 0.0385913
   Convergence Rate Haemodynamic = inf
-  Norm of Haematocrit Update = 10000
+  Norm of Haematocrit Update = 1.94417e-05
   Convergence Rate Haematocrit = inf
 ###############################################################
+Time to Initialize: 2.1219253540039062e-05
+Time to do segment contributions: 0.0017273426055908203
+Time for 1D build with Haematocrit: 0.004859447479248047
+Time for Assembly: 0.14236187934875488
+Time to build Matrix: 0.15100884437561035
+Time to convert to PETSc: 0.08190703392028809
+Time to solve system: 1.3562724590301514
+Time for Haematocrit Solution: 0.0002551078796386719
 ###############################################################
 Iteration 2:
-  norm_diff_utx = 0.12622892992578535
-  norm_diff_ptx = 0.6094837801484643
-  norm_diff_uvx = 0.3999743435432896
-  norm_diff_pvx = 0.20000020941627802
-  Norm of Haemodynamic Update = 1.3356872630338172
-  Convergence Rate Haemodynamic = 3.339218157584543e-05
-  Norm of Haematocrit Update = 7.1709488039197485e-06
-  Convergence Rate Haematocrit = 7.170948803919748e-10
+  norm_diff_utx = 0.00380333
+  norm_diff_ptx = 4.34837e-05
+  norm_diff_uvx = 1.98556e-05
+  norm_diff_pvx = 1.09942e-07
+  Norm of Haemodynamic Update = 0.00386678
+  Convergence Rate Haemodynamic = 0.100198
+  Norm of Haematocrit Update = 5.83292e-06
+  Convergence Rate Haematocrit = 0.300021
 ###############################################################
+Time to Initialize: 2.8848648071289062e-05
+Time to do segment contributions: 0.0018033981323242188
+Time for 1D build with Haematocrit: 0.009441852569580078
+Time for Assembly: 0.11226201057434082
+Time to build Matrix: 0.12187671661376953
+Time to convert to PETSc: 0.08042407035827637
+Time to solve system: 1.3479523658752441
+Time for Haematocrit Solution: 0.0002560615539550781
 ###############################################################
 Iteration 3:
-  norm_diff_utx = 0.07719820315965058
-  norm_diff_ptx = 0.9289063861701522
-  norm_diff_uvx = 0.06665630797373277
-  norm_diff_pvx = 0.03333339124569611
-  Norm of Haemodynamic Update = 1.1060942885492318
-  Convergence Rate Haemodynamic = 0.8281087341035964
-  Norm of Haematocrit Update = 3.6531159789486553e-06
-  Convergence Rate Haematocrit = 0.5094327234565957
+  norm_diff_utx = 0.000380163
+  norm_diff_ptx = 4.34784e-06
+  norm_diff_uvx = 7.94255e-06
+  norm_diff_pvx = 4.39863e-08
+  Norm of Haemodynamic Update = 0.000392498
+  Convergence Rate Haemodynamic = 0.101505
+  Norm of Haematocrit Update = 1.74993e-06
+  Convergence Rate Haematocrit = 0.30001
 ###############################################################
+Time to Initialize: 2.7179718017578125e-05
+Time to do segment contributions: 0.0018582344055175781
+Time for 1D build with Haematocrit: 0.004063129425048828
+Time for Assembly: 0.11269044876098633
+Time to build Matrix: 0.1169288158416748
+Time to convert to PETSc: 0.08118176460266113
+Time to solve system: 1.349442720413208
+Time for Haematocrit Solution: 0.00025463104248046875
 ###############################################################
 Iteration 4:
-  norm_diff_utx = 0.021686547365017978
-  norm_diff_ptx = 0.2894623348046541
-  norm_diff_uvx = 0.012897936724800177
-  norm_diff_pvx = 0.006451656497914202
-  Norm of Haemodynamic Update = 0.3304984753923864
-  Convergence Rate Haemodynamic = 0.2987977415794025
-  Norm of Haematocrit Update = 9.656736257961312e-07
-  Convergence Rate Haematocrit = 0.2643424493941324
+  norm_diff_utx = 3.80094e-05
+  norm_diff_ptx = 4.34636e-07
+  norm_diff_uvx = 2.5814e-06
+  norm_diff_pvx = 1.42972e-08
+  Norm of Haemodynamic Update = 4.10397e-05
+  Convergence Rate Haemodynamic = 0.10456
+  Norm of Haematocrit Update = 5.2499e-07
+  Convergence Rate Haematocrit = 0.300006
 ###############################################################
+Time to Initialize: 2.8371810913085938e-05
+Time to do segment contributions: 0.0031244754791259766
+Time for 1D build with Haematocrit: 0.006484270095825195
+Time for Assembly: 0.14368009567260742
+Time to build Matrix: 0.15404391288757324
+Time to convert to PETSc: 0.08414602279663086
+Time to solve system: 1.3617067337036133
+Time for Haematocrit Solution: 0.0002548694610595703
 ###############################################################
 Iteration 5:
-  norm_diff_utx = 0.017087742446530392
-  norm_diff_ptx = 0.24401377878413266
-  norm_diff_uvx = 0.0025621781137191903
-  norm_diff_pvx = 0.0012820598750261497
-  Norm of Haemodynamic Update = 0.2649457592194084
-  Convergence Rate Haemodynamic = 0.8016550118872707
-  Norm of Haematocrit Update = 6.752368040414288e-07
-  Convergence Rate Haematocrit = 0.6992391487183288
+  norm_diff_utx = 3.79934e-06
+  norm_diff_ptx = 4.34321e-08
+  norm_diff_uvx = 7.94296e-07
+  norm_diff_pvx = 4.39945e-09
+  Norm of Haemodynamic Update = 4.64147e-06
+  Convergence Rate Haemodynamic = 0.113097
+  Norm of Haematocrit Update = 1.575e-07
+  Convergence Rate Haematocrit = 0.300005
 ###############################################################
+Time to Initialize: 2.2172927856445312e-05
+Time to do segment contributions: 0.0018324851989746094
+Time for 1D build with Haematocrit: 0.005340576171875
+Time for Assembly: 0.12893986701965332
+Time to build Matrix: 0.13844823837280273
+Time to convert to PETSc: 0.08869433403015137
+Time to solve system: 1.3531205654144287
+Time for Haematocrit Solution: 0.0002529621124267578
 ###############################################################
 Iteration 6:
-  norm_diff_utx = 0.00924162018440456
-  norm_diff_ptx = 0.11766450700551642
-  norm_diff_uvx = 0.0005111658701591525
-  norm_diff_pvx = 0.0002560914021572689
-  Norm of Haemodynamic Update = 0.1276733844622374
-  Convergence Rate Haemodynamic = 0.48188498973674
-  Norm of Haematocrit Update = 9.566089444176502e-08
-  Convergence Rate Haematocrit = 0.14167014278430207
-###############################################################
-###############################################################
-Iteration 7:
-  norm_diff_utx = 0.00575327758323041
-  norm_diff_ptx = 0.07994349027944958
-  norm_diff_uvx = 0.00010211994017330666
-  norm_diff_pvx = 5.1203611256871587e-05
-  Norm of Haemodynamic Update = 0.08585009141411018
-  Convergence Rate Haemodynamic = 0.6724196415385425
-  Norm of Haematocrit Update = 1.4258069726712887e-07
-  Convergence Rate Haematocrit = 1.4904804946594659
-###############################################################
-###############################################################
-Iteration 8:
-  norm_diff_utx = 0.003402229311857759
-  norm_diff_ptx = 0.04439078842263118
-  norm_diff_uvx = 2.029337018582089e-05
-  norm_diff_pvx = 1.0242362519653195e-05
-  Norm of Haemodynamic Update = 0.04782355346719442
-  Convergence Rate Haemodynamic = 0.5570588531642987
-  Norm of Haematocrit Update = 5.6603745626202815e-09
-  Convergence Rate Haematocrit = 0.039699445093997636
-###############################################################
-###############################################################
-Iteration 9:
-  norm_diff_utx = 0.002056063920789903
-  norm_diff_ptx = 0.02785161881679682
-  norm_diff_uvx = 4.063678475946657e-06
-  norm_diff_pvx = 2.0476462328460374e-06
-  Norm of Haemodynamic Update = 0.029913794062295516
-  Convergence Rate Haemodynamic = 0.6255033742487479
-  Norm of Haematocrit Update = 3.529588719740072e-08
-  Convergence Rate Haematocrit = 6.235609818206388
-###############################################################
-###############################################################
-Iteration 10:
-  norm_diff_utx = 0.001231353451618978
-  norm_diff_ptx = 0.016247929289172482
-  norm_diff_uvx = 7.807279049801988e-07
-  norm_diff_pvx = 4.1020817927947866e-07
-  Norm of Haemodynamic Update = 0.017480473676875722
-  Convergence Rate Haemodynamic = 0.5843616373259979
-  Norm of Haematocrit Update = 8.389479211321985e-09
-  Convergence Rate Haematocrit = 0.23768999386250897
-###############################################################
-###############################################################
-Iteration 11:
-  norm_diff_utx = 0.0007407652243236458
-  norm_diff_ptx = 0.009903020501195446
-  norm_diff_uvx = 1.638541427218434e-07
-  norm_diff_pvx = 8.171289767808629e-08
-  Norm of Haemodynamic Update = 0.01064403129255949
-  Convergence Rate Haemodynamic = 0.6089097749473511
-  Norm of Haematocrit Update = 1.0136513047347607e-08
-  Convergence Rate Haematocrit = 1.2082410352323085
-###############################################################
-###############################################################
-Iteration 12:
-  norm_diff_utx = 0.0004446282920058679
-  norm_diff_ptx = 0.005879721669885088
-  norm_diff_uvx = 2.385686803829439e-08
-  norm_diff_pvx = 1.6571398379422573e-08
-  Norm of Haemodynamic Update = 0.0063243903901573735
-  Convergence Rate Haemodynamic = 0.5941724724708691
-  Norm of Haematocrit Update = 4.0339341143798984e-09
-  Convergence Rate Haematocrit = 0.3979607282639908
-###############################################################
-###############################################################
-Iteration 13:
-  norm_diff_utx = 0.000267197447958236
-  norm_diff_ptx = 0.0035463288839819203
-  norm_diff_uvx = 8.730994053585743e-09
-  norm_diff_pvx = 3.1900518727567506e-09
-  Norm of Haemodynamic Update = 0.0038135382529860826
-  Convergence Rate Haemodynamic = 0.602989065779538
-  Norm of Haematocrit Update = 3.235807044064724e-09
-  Convergence Rate Haematocrit = 0.8021467263260289
-###############################################################
-###############################################################
-Iteration 14:
-  norm_diff_utx = 0.00016044981725376865
-  norm_diff_ptx = 0.002118886135710585
-  norm_diff_uvx = 2.751959622580852e-09
-  norm_diff_pvx = 7.182733140449891e-10
-  Norm of Haemodynamic Update = 0.00227933942319729
-  Convergence Rate Haemodynamic = 0.5976967508881073
-  Norm of Haematocrit Update = 1.6137805054659333e-09
-  Convergence Rate Haematocrit = 0.4987258150717017
-###############################################################
-###############################################################
-Iteration 15:
-  norm_diff_utx = 9.638076299798762e-05
-  norm_diff_ptx = 0.0012731873915240778
-  norm_diff_uvx = 1.7664904070898927e-09
-  norm_diff_pvx = 9.91192183189232e-11
-  Norm of Haemodynamic Update = 0.0013695700201316907
-  Convergence Rate Haemodynamic = 0.600862691266296
-  Norm of Haematocrit Update = 1.0983425058708165e-09
-  Convergence Rate Haematocrit = 0.6806021650098576
-###############################################################
-###############################################################
-Iteration 16:
-  norm_diff_utx = 5.787686257334862e-05
-  norm_diff_ptx = 0.0007624390418244735
-  norm_diff_uvx = 1.069776903954072e-09
-  norm_diff_pvx = 4.8941747842014334e-11
-  Norm of Haemodynamic Update = 0.0008203170231164739
-  Convergence Rate Haemodynamic = 0.5989595355172834
-  Norm of Haematocrit Update = 6.058673279477466e-10
-  Convergence Rate Haematocrit = 0.5516196675529617
-###############################################################
-###############################################################
-Iteration 17:
-  norm_diff_utx = 3.475734257355395e-05
-  norm_diff_ptx = 0.00045751041935331634
-  norm_diff_uvx = 6.228967511690796e-10
-  norm_diff_pvx = 9.262008572253622e-12
-  Norm of Haemodynamic Update = 0.0004922683940856301
-  Convergence Rate Haemodynamic = 0.6000953048803606
-  Norm of Haematocrit Update = 3.838536451215387e-10
-  Convergence Rate Haematocrit = 0.6335605625438915
-###############################################################
-###############################################################
-Iteration 18:
-  norm_diff_utx = 2.0869773471961558e-05
-  norm_diff_ptx = 0.00027420018217885224
-  norm_diff_uvx = 3.838994746948373e-10
-  norm_diff_pvx = 9.453697962187446e-12
-  Norm of Haemodynamic Update = 0.0002950703490039865
-  Convergence Rate Haemodynamic = 0.5994094939856305
-  Norm of Haematocrit Update = 2.210248782244429e-10
-  Convergence Rate Haematocrit = 0.5758050784028905
-###############################################################
-###############################################################
-Iteration 19:
-  norm_diff_utx = 1.2530763127910634e-05
-  norm_diff_ptx = 0.00016445688723472089
-  norm_diff_uvx = 2.248982183100736e-10
-  norm_diff_pvx = 4.777895311150813e-12
-  Norm of Haemodynamic Update = 0.00017698788003874514
-  Convergence Rate Haemodynamic = 0.5998158765737386
-  Norm of Haematocrit Update = 1.3666638248289853e-10
-  Convergence Rate Haematocrit = 0.6183303145816855
-###############################################################
-###############################################################
-Iteration 20:
-  norm_diff_utx = 7.523020102102508e-06
-  norm_diff_ptx = 9.859303850525535e-05
-  norm_diff_uvx = 1.368600745305468e-10
-  norm_diff_pvx = 3.062256180890821e-12
-  Norm of Haemodynamic Update = 0.00010611619852968856
-  Convergence Rate Haemodynamic = 0.5995676003716087
-  Norm of Haematocrit Update = 8.040162283643799e-11
-  Convergence Rate Haematocrit = 0.5883057806589626
-###############################################################
-###############################################################
-Iteration 21:
-  norm_diff_utx = 4.516312785428153e-06
-  norm_diff_ptx = 5.912275946248288e-05
-  norm_diff_uvx = 8.053651306988458e-11
-  norm_diff_pvx = 1.7798129382154702e-12
-  Norm of Haemodynamic Update = 6.363915456423704e-05
-  Convergence Rate Haemodynamic = 0.5997119708960593
-  Norm of Haematocrit Update = 4.9013483204746784e-11
-  Convergence Rate Haematocrit = 0.6096081332146183
-###############################################################
-###############################################################
-Iteration 22:
-  norm_diff_utx = 2.7110766625987295e-06
-  norm_diff_ptx = 3.5448254353651954e-05
-  norm_diff_uvx = 4.859780525521282e-11
-  norm_diff_pvx = 1.0780477428757062e-12
-  Norm of Haemodynamic Update = 3.815938069210368e-05
-  Convergence Rate Haemodynamic = 0.5996211130301204
-  Norm of Haematocrit Update = 2.8508565613254677e-11
-  Convergence Rate Haematocrit = 0.5816474110636912
-###############################################################
-###############################################################
-Iteration 23:
-  norm_diff_utx = 1.6273258638072795e-06
-  norm_diff_ptx = 2.1255736418553734e-05
-  norm_diff_uvx = 2.8241932650004136e-11
-  norm_diff_pvx = 6.253325599480039e-13
-  Norm of Haemodynamic Update = 2.2883091149626222e-05
-  Convergence Rate Haemodynamic = 0.599671449970922
-  Norm of Haematocrit Update = 1.656063441357895e-11
-  Convergence Rate Haematocrit = 0.5809003033768666
-###############################################################
-###############################################################
-Iteration 24:
-  norm_diff_utx = 9.767402659523794e-07
-  norm_diff_ptx = 1.2744798292477341e-05
-  norm_diff_uvx = 1.7489738168437344e-11
-  norm_diff_pvx = 3.8713094937485137e-13
-  Norm of Haemodynamic Update = 1.3721556435298838e-05
-  Convergence Rate Haemodynamic = 0.5996373630458125
-  Norm of Haematocrit Update = 1.0972809430017082e-11
-  Convergence Rate Haematocrit = 0.6625838815099916
-###############################################################
-###############################################################
-Iteration 25:
-  norm_diff_utx = 5.862186393014326e-07
-  norm_diff_ptx = 7.641957571905866e-06
-  norm_diff_uvx = 1.0809924128543537e-11
-  norm_diff_pvx = 2.402559885891288e-13
-  Norm of Haemodynamic Update = 8.228187261387415e-06
-  Convergence Rate Haemodynamic = 0.5996540771585009
-  Norm of Haematocrit Update = 5.603788596464792e-12
-  Convergence Rate Haematocrit = 0.5106977052873203
-###############################################################
-###############################################################
-Iteration 26:
-  norm_diff_utx = 3.5181633890054043e-07
-  norm_diff_ptx = 4.582131179155634e-06
-  norm_diff_uvx = 5.17455195748905e-12
-  norm_diff_pvx = 1.2073973340280623e-13
-  Norm of Haemodynamic Update = 4.933952813347866e-06
-  Convergence Rate Haemodynamic = 0.5996403164645424
-  Norm of Haematocrit Update = 3.538098330035795e-12
-  Convergence Rate Haematocrit = 0.6313761251214652
-###############################################################
-###############################################################
-Iteration 27:
-  norm_diff_utx = 2.1113021651374192e-07
-  norm_diff_ptx = 2.7474879255285372e-06
-  norm_diff_uvx = 2.861123945356123e-12
-  norm_diff_pvx = 5.810534839647704e-14
-  Norm of Haemodynamic Update = 2.9586210612715727e-06
-  Convergence Rate Haemodynamic = 0.5996451877828238
-  Norm of Haematocrit Update = 1.855681380535145e-12
-  Convergence Rate Haematocrit = 0.524485530767137
-###############################################################
-###############################################################
-Iteration 28:
-  norm_diff_utx = 1.2669617799804181e-07
-  norm_diff_ptx = 1.6474071775200388e-06
-  norm_diff_uvx = 1.3661774056409275e-12
-  norm_diff_pvx = 2.2001011517196062e-14
-  Norm of Haemodynamic Update = 1.7741047436964977e-06
-  Convergence Rate Haemodynamic = 0.5996390571673998
-  Norm of Haematocrit Update = 1.3669269820350006e-13
-  Convergence Rate Haematocrit = 0.07366172859054089
-###############################################################
-###############################################################
-Iteration 29:
-  norm_diff_utx = 7.602498824884486e-08
-  norm_diff_ptx = 9.87797864218026e-07
-  norm_diff_uvx = 1.6878337178978877e-12
-  norm_diff_pvx = 2.8650763262065005e-14
-  Norm of Haemodynamic Update = 1.063824568951352e-06
-  Convergence Rate Haemodynamic = 0.5996402257145107
-  Norm of Haematocrit Update = 1.5218674781322662e-12
-  Convergence Rate Haematocrit = 11.133495044970136
-###############################################################
-###############################################################
-Iteration 30:
-  norm_diff_utx = 4.5617288854455414e-08
-  norm_diff_ptx = 5.922896241867342e-07
-  norm_diff_uvx = 2.4951950272280123e-12
-  norm_diff_pvx = 5.203358891455277e-14
-  Norm of Haemodynamic Update = 6.379094602698059e-07
-  Convergence Rate Haemodynamic = 0.5996378339885634
-  Norm of Haematocrit Update = 8.142962162724335e-13
-  Convergence Rate Haematocrit = 0.5350638133563314
+  norm_diff_utx = 3.79484e-07
+  norm_diff_ptx = 4.34542e-09
+  norm_diff_uvx = 2.40279e-07
+  norm_diff_pvx = 1.33092e-09
+  Norm of Haemodynamic Update = 6.25439e-07
+  Convergence Rate Haemodynamic = 0.13475
+  Norm of Haematocrit Update = 4.72505e-08
+  Convergence Rate Haematocrit = 0.300004
 ###############################################################
 ###############################################################
 Summary:
-  Iterations: 30
-  Average Convergence Rate Haemodynamic: 0.5809931219884901
-  Average Convergence Rate Haematocrit: 1.1040338540619032
-  Total Computational Time: 213.14496445655823 seconds
+  Iterations: 6
+  Average Convergence Rate Haemodynamic: 0.110822
+  Average Convergence Rate Haematocrit: 0.300009
+  Total Computational Time: 13.3541 seconds
 ###############################################################
 ###############################################################
 Beginning Picard for Oxygen:
-  Maximum Iterations = 10000
-  Oxygen Tolerance = 1e-08
-  Oxygen Relaxation Rate = 0.5
+  Maximum Iterations = 400
+  Oxygen Tolerance = 1e-06
+  Oxygen Relaxation Rate = 0.75
 ###############################################################
 ###############################################################
 Iteration 1:
-  norm_diff_otx = 10000
-  norm_diff_ovx = 10000
-  Norm of Oxygen Update = 20000
+  norm_diff_otx = 9.38203e-08
+  norm_diff_ovx = 9.19024e-08
+  Norm of Oxygen Update = 1.85723e-07
   Convergence Rate Oxygen = inf
 ###############################################################
 ###############################################################
-Iteration 2:
-  norm_diff_otx = 1.0144009161953433
-  norm_diff_ovx = 0.5341390413645206
-  Norm of Oxygen Update = 1.548539957559864
-  Convergence Rate Oxygen = 7.74269978779932e-05
-###############################################################
-###############################################################
-Iteration 3:
-  norm_diff_otx = 0.3820215277033972
-  norm_diff_ovx = 0.17398287107323684
-  Norm of Oxygen Update = 0.5560043987766341
-  Convergence Rate Oxygen = 0.3590507277918529
-###############################################################
-###############################################################
-Iteration 4:
-  norm_diff_otx = 0.3237869099262989
-  norm_diff_ovx = 0.0736067768674247
-  Norm of Oxygen Update = 0.39739368679372356
-  Convergence Rate Oxygen = 0.7147311921777981
-###############################################################
-###############################################################
-Iteration 5:
-  norm_diff_otx = 0.2830445840617774
-  norm_diff_ovx = 0.03396209469515094
-  Norm of Oxygen Update = 0.31700667875692834
-  Convergence Rate Oxygen = 0.7977144310334201
-###############################################################
-###############################################################
-Iteration 6:
-  norm_diff_otx = 0.11697154330566809
-  norm_diff_ovx = 0.016363534356640074
-  Norm of Oxygen Update = 0.13333507766230815
-  Convergence Rate Oxygen = 0.4206065253424698
-###############################################################
-###############################################################
-Iteration 7:
-  norm_diff_otx = 0.06594289092191057
-  norm_diff_ovx = 0.008044078391364971
-  Norm of Oxygen Update = 0.07398696931327553
-  Convergence Rate Oxygen = 0.5548950104537311
-###############################################################
-###############################################################
-Iteration 8:
-  norm_diff_otx = 0.03884295841717077
-  norm_diff_ovx = 0.004008462083722391
-  Norm of Oxygen Update = 0.04285142050089316
-  Convergence Rate Oxygen = 0.5791752371887505
-###############################################################
-###############################################################
-Iteration 9:
-  norm_diff_otx = 0.02439116534810806
-  norm_diff_ovx = 0.002018615692242341
-  Norm of Oxygen Update = 0.0264097810403504
-  Convergence Rate Oxygen = 0.6163105150691547
-###############################################################
-###############################################################
-Iteration 10:
-  norm_diff_otx = 0.058062159681084635
-  norm_diff_ovx = 0.0010475895148673307
-  Norm of Oxygen Update = 0.059109749195951966
-  Convergence Rate Oxygen = 2.238176420533008
-###############################################################
-###############################################################
-Iteration 11:
-  norm_diff_otx = 0.021341949196020064
-  norm_diff_ovx = 0.0005362958084800823
-  Norm of Oxygen Update = 0.021878245004500144
-  Convergence Rate Oxygen = 0.37012921391313297
-###############################################################
-###############################################################
-Iteration 12:
-  norm_diff_otx = 0.012648078331025369
-  norm_diff_ovx = 0.00028168301747323935
-  Norm of Oxygen Update = 0.012929761348498608
-  Convergence Rate Oxygen = 0.5909871356609765
-###############################################################
-###############################################################
-Iteration 13:
-  norm_diff_otx = 0.008169719576735448
-  norm_diff_ovx = 0.00015143028942092083
-  Norm of Oxygen Update = 0.008321149866156369
-  Convergence Rate Oxygen = 0.6435656190299763
-###############################################################
-###############################################################
-Iteration 14:
-  norm_diff_otx = 0.00547592577389328
-  norm_diff_ovx = 8.378550283035704e-05
-  Norm of Oxygen Update = 0.005559711276723636
-  Convergence Rate Oxygen = 0.6681421878166135
-###############################################################
-###############################################################
-Iteration 15:
-  norm_diff_otx = 0.0037550919081046816
-  norm_diff_ovx = 4.79687521399763e-05
-  Norm of Oxygen Update = 0.003803060660244658
-  Convergence Rate Oxygen = 0.6840392371033014
-###############################################################
-###############################################################
-Iteration 16:
-  norm_diff_otx = 0.002614425840675188
-  norm_diff_ovx = 2.851834549699185e-05
-  Norm of Oxygen Update = 0.0026429441861721796
-  Convergence Rate Oxygen = 0.6949518880411847
-###############################################################
-###############################################################
-Iteration 17:
-  norm_diff_otx = 0.0018389565677535595
-  norm_diff_ovx = 1.7617219523698387e-05
-  Norm of Oxygen Update = 0.001856573787277258
-  Convergence Rate Oxygen = 0.7024642430932925
-###############################################################
-###############################################################
-Iteration 18:
-  norm_diff_otx = 0.0013026170981923486
-  norm_diff_ovx = 1.1279477094150195e-05
-  Norm of Oxygen Update = 0.0013138965752864987
-  Convergence Rate Oxygen = 0.7076996262095148
-###############################################################
-###############################################################
-Iteration 19:
-  norm_diff_otx = 0.000927246122498887
-  norm_diff_ovx = 7.448035727571632e-06
-  Norm of Oxygen Update = 0.0009346941582264586
-  Convergence Rate Oxygen = 0.7113909692797898
-###############################################################
-###############################################################
-Iteration 20:
-  norm_diff_otx = 0.0006623487826489016
-  norm_diff_ovx = 5.04210541518008e-06
-  Norm of Oxygen Update = 0.0006673908880640817
-  Convergence Rate Oxygen = 0.7140206046975053
-###############################################################
-###############################################################
-Iteration 21:
-  norm_diff_otx = 0.00047431475461950576
-  norm_diff_ovx = 3.4792199893675277e-06
-  Norm of Oxygen Update = 0.00047779397460887327
-  Convergence Rate Oxygen = 0.7159132423800733
-###############################################################
-###############################################################
-Iteration 22:
-  norm_diff_otx = 0.00034028236271241703
-  norm_diff_ovx = 2.4349705878986034e-06
-  Norm of Oxygen Update = 0.00034271733330031566
-  Convergence Rate Oxygen = 0.7172910323552476
-###############################################################
-###############################################################
-Iteration 23:
-  norm_diff_otx = 0.0002444546806028029
-  norm_diff_ovx = 1.7216337738539928e-06
-  Norm of Oxygen Update = 0.0002461763143766569
-  Convergence Rate Oxygen = 0.7183071600319031
-###############################################################
-###############################################################
-Iteration 24:
-  norm_diff_otx = 0.0001757912778385219
-  norm_diff_ovx = 1.226140086403857e-06
-  Norm of Oxygen Update = 0.00017701741792492575
-  Convergence Rate Oxygen = 0.7190676258727473
-###############################################################
-###############################################################
-Iteration 25:
-  norm_diff_otx = 0.00012651214762242157
-  norm_diff_ovx = 8.777224237166634e-07
-  Norm of Oxygen Update = 0.00012738987004613824
-  Convergence Rate Oxygen = 0.7196459621852869
-###############################################################
-###############################################################
-Iteration 26:
-  norm_diff_otx = 9.110204083407429e-05
-  norm_diff_ovx = 6.305574676798069e-07
-  Norm of Oxygen Update = 9.17325983017541e-05
-  Convergence Rate Oxygen = 0.7200933501896992
-###############################################################
-###############################################################
-Iteration 27:
-  norm_diff_otx = 6.563422442661624e-05
-  norm_diff_ovx = 4.5412071016162334e-07
-  Norm of Oxygen Update = 6.608834513677786e-05
-  Convergence Rate Oxygen = 0.720445581617349
-###############################################################
-###############################################################
-Iteration 28:
-  norm_diff_otx = 4.730409358542241e-05
-  norm_diff_ovx = 3.276173004237126e-07
-  Norm of Oxygen Update = 4.7631710885846125e-05
-  Convergence Rate Oxygen = 0.7207278497784521
-###############################################################
-###############################################################
-Iteration 29:
-  norm_diff_otx = 3.4103828206306706e-05
-  norm_diff_ovx = 2.3663580712186116e-07
-  Norm of Oxygen Update = 3.4340464013428565e-05
-  Convergence Rate Oxygen = 0.720958020922841
-###############################################################
-###############################################################
-Iteration 30:
-  norm_diff_otx = 2.459352609638453e-05
-  norm_diff_ovx = 1.710612237523174e-07
-  Norm of Oxygen Update = 2.476458732013685e-05
-  Convergence Rate Oxygen = 0.7211488846060105
-###############################################################
-###############################################################
-Iteration 31:
-  norm_diff_otx = 1.773920841106648e-05
-  norm_diff_ovx = 1.2372802644603082e-07
-  Norm of Oxygen Update = 1.7862936437512514e-05
-  Convergence Rate Oxygen = 0.7213096752469447
-###############################################################
-###############################################################
-Iteration 32:
-  norm_diff_otx = 1.2797637763962805e-05
-  norm_diff_ovx = 8.952655625318284e-08
-  Norm of Oxygen Update = 1.2887164320215989e-05
-  Convergence Rate Oxygen = 0.7214471352623018
-###############################################################
-###############################################################
-Iteration 33:
-  norm_diff_otx = 9.234146679158584e-06
-  norm_diff_ovx = 6.479614727315061e-08
-  Norm of Oxygen Update = 9.298942826431734e-06
-  Convergence Rate Oxygen = 0.7215662495933693
-###############################################################
-###############################################################
-Iteration 34:
-  norm_diff_otx = 6.663869429703516e-06
-  norm_diff_ovx = 4.690531308549958e-08
-  Norm of Oxygen Update = 6.710774742789016e-06
-  Convergence Rate Oxygen = 0.7216707176340527
-###############################################################
-###############################################################
-Iteration 35:
-  norm_diff_otx = 4.809633011729697e-06
-  norm_diff_ovx = 3.395814661200337e-08
-  Norm of Oxygen Update = 4.843591158341701e-06
-  Convergence Rate Oxygen = 0.7217633349333212
-###############################################################
-###############################################################
-Iteration 36:
-  norm_diff_otx = 3.471741537322937e-06
-  norm_diff_ovx = 2.4586464858390906e-08
-  Norm of Oxygen Update = 3.496328002181328e-06
-  Convergence Rate Oxygen = 0.721846226876499
-###############################################################
-###############################################################
-Iteration 37:
-  norm_diff_otx = 2.5062709129661736e-06
-  norm_diff_ovx = 1.7801934522131575e-08
-  Norm of Oxygen Update = 2.524072847488305e-06
-  Convergence Rate Oxygen = 0.7219210685935525
-###############################################################
-###############################################################
-Iteration 38:
-  norm_diff_otx = 1.8094632593045835e-06
-  norm_diff_ovx = 1.2889860704404524e-08
-  Norm of Oxygen Update = 1.822353120008988e-06
-  Convergence Rate Oxygen = 0.7219891144672802
-###############################################################
-###############################################################
-Iteration 39:
-  norm_diff_otx = 1.3064993045660168e-06
-  norm_diff_ovx = 9.333208090149275e-09
-  Norm of Oxygen Update = 1.315832512656166e-06
-  Convergence Rate Oxygen = 0.7220513402197684
-###############################################################
-###############################################################
-Iteration 40:
-  norm_diff_otx = 9.434160949013129e-07
-  norm_diff_ovx = 6.757979139826656e-09
-  Norm of Oxygen Update = 9.501740740411395e-07
-  Convergence Rate Oxygen = 0.7221086763718119
-###############################################################
-###############################################################
-Iteration 41:
-  norm_diff_otx = 6.81285970467841e-07
-  norm_diff_ovx = 4.893254683833131e-09
-  Norm of Oxygen Update = 6.861792251516742e-07
-  Convergence Rate Oxygen = 0.7221615953309675
-###############################################################
-###############################################################
-Iteration 42:
-  norm_diff_otx = 4.92022975416454e-07
-  norm_diff_ovx = 3.5429995120261255e-09
-  Norm of Oxygen Update = 4.955659749284801e-07
-  Convergence Rate Oxygen = 0.7222106947626393
-###############################################################
-###############################################################
-Iteration 43:
-  norm_diff_otx = 3.5536044867203685e-07
-  norm_diff_ovx = 2.5653491886238737e-09
-  Norm of Oxygen Update = 3.5792579786066073e-07
-  Convergence Rate Oxygen = 0.7222566034972768
-###############################################################
-###############################################################
-Iteration 44:
-  norm_diff_otx = 2.56672134123816e-07
-  norm_diff_ovx = 1.8574214366842089e-09
-  Norm of Oxygen Update = 2.585295555605002e-07
-  Convergence Rate Oxygen = 0.7222993064644779
-###############################################################
-###############################################################
-Iteration 45:
-  norm_diff_otx = 1.854012458394319e-07
-  norm_diff_ovx = 1.3448181076005984e-09
-  Norm of Oxygen Update = 1.867460639470325e-07
-  Convergence Rate Oxygen = 0.722339322257222
-###############################################################
-###############################################################
-Iteration 46:
-  norm_diff_otx = 1.3392739562228446e-07
-  norm_diff_ovx = 9.73691733588308e-10
-  Norm of Oxygen Update = 1.3490108735587276e-07
-  Convergence Rate Oxygen = 0.722377138798145
-###############################################################
-###############################################################
-Iteration 47:
-  norm_diff_otx = 9.674926157832098e-08
-  norm_diff_ovx = 7.049488097882207e-10
-  Norm of Oxygen Update = 9.74542103881092e-08
-  Convergence Rate Oxygen = 0.7224123415033885
-###############################################################
-###############################################################
-Iteration 48:
-  norm_diff_otx = 6.989501273256679e-08
-  norm_diff_ovx = 5.103954123401154e-10
-  Norm of Oxygen Update = 7.04054081449069e-08
-  Convergence Rate Oxygen = 0.7224460376264806
-###############################################################
-###############################################################
-Iteration 49:
-  norm_diff_otx = 5.049680803357261e-08
-  norm_diff_ovx = 3.695442121765001e-10
-  Norm of Oxygen Update = 5.086635224574911e-08
-  Convergence Rate Oxygen = 0.7224779116549837
-###############################################################
-###############################################################
-Iteration 50:
-  norm_diff_otx = 3.648376990548744e-08
-  norm_diff_ovx = 2.675391185758921e-10
-  Norm of Oxygen Update = 3.675130902406333e-08
-  Convergence Rate Oxygen = 0.7225072646551852
-###############################################################
-###############################################################
-Iteration 51:
-  norm_diff_otx = 2.636042347722962e-08
-  norm_diff_ovx = 1.9365250360639326e-10
-  Norm of Oxygen Update = 2.6554075980836014e-08
-  Convergence Rate Oxygen = 0.7225341541834451
-###############################################################
-###############################################################
-Iteration 52:
-  norm_diff_otx = 1.9046788991480722e-08
-  norm_diff_ovx = 1.4021914226374537e-10
-  Norm of Oxygen Update = 1.918700813374447e-08
-  Convergence Rate Oxygen = 0.7225635773427652
-###############################################################
-###############################################################
-Iteration 53:
-  norm_diff_otx = 1.376279220983799e-08
-  norm_diff_ovx = 1.0152611780028392e-10
-  Norm of Oxygen Update = 1.3864318327638275e-08
-  Convergence Rate Oxygen = 0.7225888596594118
-###############################################################
-###############################################################
-Iteration 54:
-  norm_diff_otx = 9.945018780449429e-09
-  norm_diff_ovx = 7.347764293257322e-11
-  Norm of Oxygen Update = 1.0018496423382002e-08
-  Convergence Rate Oxygen = 0.7226100978517138
-###############################################################
-###############################################################
-Iteration 55:
-  norm_diff_otx = 7.186540148674868e-09
-  norm_diff_ovx = 5.322791669428467e-11
-  Norm of Oxygen Update = 7.239768065369153e-09
-  Convergence Rate Oxygen = 0.7226401806634755
-###############################################################
-###############################################################
 Summary:
-  Iterations: 55
-  Average Convergence Rate Oxygen: 0.7039967693856192
-  Total Computational Time: 262.3181233406067 seconds
+  Iterations: 1
+  Average Convergence Rate Oxygen: nan
+  Total Computational Time: 4.02686 seconds
 ###############################################################
 ###############################################################
 Beginning Picard for VEGF:
@@ -748,19 +169,18 @@ Beginning Picard for VEGF:
 ###############################################################
 ###############################################################
 Iteration 1:
-  norm_diff_vtx = 10000
-  Norm of VEGF Update = 10000
+  norm_diff_vtx = 6.14936e-09
+  Norm of VEGF Update = 6.14936e-09
   Convergence Rate VEGF = inf
 ###############################################################
 ###############################################################
-Iteration 2:
-  norm_diff_vtx = 0.0
-  Norm of VEGF Update = 0.0
-  Convergence Rate VEGF = 0.0
-###############################################################
-###############################################################
 Summary:
-  Iterations: 2
-  Average Convergence Rate VEGF: 0.0
-  Total Computational Time: 4.64496636390686 seconds
+  Iterations: 1
+  Average Convergence Rate VEGF: nan
+  Total Computational Time: 1.94887 seconds
 ###############################################################
+STARTING GROWTH STEP
+Maximum Score = 0.05528850623294153
+Minimum Score = 0.0
+Mean Score = 0.026515384312427927
+Median Score = 0.024815466805612398

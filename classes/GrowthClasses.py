@@ -2,6 +2,7 @@ import getfem as gf
 import numpy as np
 import os
 import copy
+import json
 from classes.ConfigClass import Config, Logger
 from classes.GeometryClasses import TissueHandler, Tree, Segment, Node, Junction, Tissue, Sprout
 from classes.MatrixHandlerClasses import MatrixHandler, MatrixSolver
@@ -67,40 +68,63 @@ class GrowthHandler():
 
         self.otx = mat_handler.solution_oxygen["otx"]
         self.otfem = mat_handler.vtfem
+        self.filepath = mat_handler.filepath
+        self.run_name = mat_handler.run_name
 
         self.cells_1D = config.config_access["1D_CONDITIONS"]["num_cells"]
         self.logger = config.logger
         _,_,_,_,self.run_name = config.parse_run()
         self.output_path = os.path.join(config.return_filepath("output"),config.test_name)
-        
-
+        self.config = config
 
         self.l1 = 5e-5
         self.l2 = 0
 
+        self.activate_visualisation()
+
         self.step_size = 5e-6
-        self.sprout_growth_limit = 25e-5
+        self.sprout_growth_limit = 40e-5
         self.generation = 0
         self.age = 0
+        self.sigmoid_center = config.growth_params["x_position"]
+        self.sigmoid_steepness = config.growth_params["steepness_value"]
 
         self.reset_phase()
         self.reset_phase2()
 
-    def load_config(self, config:Config):
-        data = config.growth_params["GROWTH_PARAMETERS"]
-        self.growth_step_length = data["growth_step_length"]
-        self.growth_limit = data["growth_limit"]
-        self.search_radius_1 = data["search_radius_1"]
-        self.search_radius_2 = data["search_radius_2"]
-        self.attractor_source = data["attractor_source"]
-        self.attractor_diffusion = data["attractor_diffusion"]
-        self.attractor_decay = data["attractor_decay"]
-        self.inhibition_radius = data["inhibition_radius"]
-        self.max_angle = data["max_angle"]
-        self.stochastic = data["stochastic"]
-        self.stochastic_angle = data["stochastic_angle"]
-        self.inhibition_radius = data["inhibition_radius"]
+        self.total_num_generated_sprouts = 0
+        self.total_num_failed_sprouts = 0
+        self.sucessful_sprout_length_list = []
+        self.sucessful_sprout_bend_list = []
+        self.sucessful_sprout_delta_q_list = []
+        self.tree_starting_surface = tree.get_network_surface()
+        self.starting_oxygen_satisfaction = self.calculate_norm_of_o2_field()
+
+        self.set_weighting_eval_metric_max()
+
+    def load_growth_case(self):
+        data = self.config.growth_params
+        self.test_name = data["test_name"]
+        self.x_position = data["x_position"]
+        self.steepness_value = data["steepness_value"]
+
         return 
+
+    def activate_visualisation(self):
+        self.visualisation_state = True
+        return
+    
+    def deactivate_visualisation(self):
+        self.visualisation_state = False
+        return
+
+    def set_weighting_eval_metric_max(self):
+        self.weighting_evaluation_metric = "max"
+        return
+    
+    def set_weighting_eval_metric_acculmulate(self):
+        self.weighting_evaluation_metric = "acculmulate"
+        return
 
 
     def reset_phase(self):
@@ -218,6 +242,13 @@ class GrowthHandler():
         location_o2_values = np.array(location_o2_values[:,np.newaxis])
         self.o2_values = location_o2_values
         return location_o2_values
+
+    def calculate_norm_of_o2_field(self) -> float:
+        l1_norm = gf.asm('generic', self.mim, 0, 'u', -1, 'u', 1, self.otfem, self.otx)
+        self.logger.log(f"l1 norm {l1_norm}")
+        # l2_norm = gf.compute_L2_norm(self.otfem,self.otx,self.mim)
+        return l1_norm
+
 
     def oxygen_to_venousness(self,arr):
         # This function takes an array of evaluated oxygen values and returns an estimate of how venous the the vessel is.
@@ -384,7 +415,7 @@ class GrowthHandler():
 
     # def _check_inhibition_value(self):
 
-    def make_sprout_bases(self, corrective_step=0.05, verbose=False) -> Dict:
+    def make_sprout_bases(self, corrective_step=0.1, verbose=False) -> Dict:
         if self.phase != 2:
             raise ValueError("make_sprout_bases requires a processed array of locations sampled from the 1D space. As such it must be called after process_samples.")
 
@@ -393,6 +424,7 @@ class GrowthHandler():
 
         self.base_nodes = {}
         a = corrective_step
+        
 
         for sprouts in range(self.num_passed):
             location = self.processed_samples[sprouts,:3]
@@ -485,6 +517,7 @@ class GrowthHandler():
             new_sprout = Sprout(None,self.processed_samples[sprouts,:3],self.processed_samples[sprouts,4],\
                 self.tree,self.base_nodes[sprouts]["id"],oxygen_tension)
             self.sprout_dict.update({sprouts:new_sprout})
+            self.total_num_generated_sprouts += 1
 
         self.phase = 4
 
@@ -580,31 +613,34 @@ class GrowthHandler():
         vec_vegf = alpha_weight * vec_vegf
         vec = vec + vec_vegf
 
-        # Attractor Signal Component -> Now replaced with generalized anastomotic force.
-        """ # Vessel attractant contribution to growth step
-        beta_weight = 1.0
-        vessel_gradient = self.sample_vessel_attractor_gradient(loc,self.x_tree)
-        vec_vessel = self._grad_to_vector_normalized(vessel_gradient)
+        """ # Attractor Signal Component -> Now replaced with generalized anastomotic force.
+        # Vessel attractant contribution to growth step
+        # UTILIZE VESSEL ATTRACTOR GRADIENT ALONGSIDE GENERALIZED ANASTOMOTIC
+        if beta_weight >= 0.2:
+            vessel_gradient = self.sample_vessel_attractor_gradient(loc,self.x_tree)
+            vec_vessel = self._grad_to_vector_normalized(vessel_gradient)
+            vec += beta_weight * vec_vessel
         
-        # self.logger.log(f"vec_vessel = {vec_vessel}")
-        vec += beta_weight * vec_vessel
 
-        # Other tip cells attractant contribution to growth step
-        tip_gradients = self.sample_tip_attractor_gradient(loc,self.x_sprouts,sprout_id)
-        if len(tip_gradients.keys()) > 0:
-            gamma_weight = 1/len(tip_gradients.keys())
-            for key in tip_gradients.keys():
-                vec_tip = self._grad_to_vector_normalized(tip_gradients[key])
-                # self.logger.log(f"vec_tip = {vec_tip}")
-                vec += gamma_weight * vec_tip """
+        # # Other tip cells attractant contribution to growth step
+        # tip_gradients = self.sample_tip_attractor_gradient(loc,self.x_sprouts,sprout_id)
+        # if len(tip_gradients.keys()) > 0:
+        #     gamma_weight = 1/len(tip_gradients.keys())
+        #     for key in tip_gradients.keys():
+        #         vec_tip = self._grad_to_vector_normalized(tip_gradients[key])
+        #         # self.logger.log(f"vec_tip = {vec_tip}")
+        #         vec += gamma_weight * vec_tip """
 
 
-        if beta_weight >=0:
-            anastomotic_force_vector = self.generalized_anastomotic_force(sprout_id)
-            vec += beta_weight * anastomotic_force_vector
+        if beta_weight >= 0.2:
+            if len(self.sprout_dict) > 1:
+                anastomotic_force_vector = self.generalized_anastomotic_force(sprout_id)
+                vec += beta_weight * anastomotic_force_vector
+            else:
+                self.logger.log("Generalized anastomotic force excluded due to no other tips")
 
         # Macrophage Component Contribution.
-        if gamma_weight > 0:
+        if gamma_weight > 0.2:
             if not self.sprout_dict[sprout_id].check_has_macrophage():
                 self.macrophage_connection_finder(sprout_id)
             if self.sprout_dict[sprout_id].check_has_macrophage():
@@ -626,23 +662,24 @@ class GrowthHandler():
                 self.logger.log(gamma_weight * normalized_macrophage_vector)
 
         # PROBLEM HERE?
-        angle, primary_vector, base_case = self.sprout_dict[sprout_id].calculate_angle(vec)
-        if verbose:
-            self.logger.log(f"Angle of segments to gradient: {angle}")
+        # if self.sprout_dict[sprout_id].get_sprout_age() > 1:
+        #     angle, primary_vector, base_case = self.sprout_dict[sprout_id].calculate_angle(vec)
+        #     if verbose:
+        #         self.logger.log(f"Angle of segments to gradient: {angle}")
 
-        max_angle = 80
-        stochastic_angle = 5
-        if angle < max_angle:
-            if verbose:
-                self.logger.log(f"Angle adjusted to: {max_angle}")
-            vec = self._adjust_secondary_vector(primary_vector,vec,max_angle)
+        #     max_angle = 80
+        #     stochastic_angle = 5
+        #     if angle < max_angle:
+        #         if verbose:
+        #             self.logger.log(f"Angle adjusted to: {max_angle}")
+        #         vec = self._adjust_secondary_vector(primary_vector,vec,max_angle)
 
-        if stochastic:
-            random_factor = np.random.random()
-            random_angle = 2*stochastic_angle*random_factor - stochastic_angle
-            if verbose:
-                self.logger.log(f"Applying stochastic adjustment of: {random_angle}")
-            vec = self.add_stochastic_noise(primary_vector,stochastic_angle)
+            # if stochastic:
+            #     random_factor = np.random.random()
+            #     random_angle = 2*stochastic_angle*random_factor - stochastic_angle
+            #     if verbose:
+            #         self.logger.log(f"Applying stochastic adjustment of: {random_angle}")
+            #     vec = self.add_stochastic_noise(primary_vector,stochastic_angle)
 
         # normalize vector
         vec /= np.linalg.norm(vec)
@@ -670,9 +707,11 @@ class GrowthHandler():
         locs = np.hsplit(locs,3)
         vegf_values = self.sample_vegf_values(locs)
         max_val = max(vegf_values)
-        alpha = 2 - 2*self._sigmoid_weight(max_val,x=1.5,y=3.5,k=1)
-        beta = self._sigmoid_weight(max_val,x=2,y=3.5,k=3)
-        gamma = self._sigmoid_weight(max_val,x=3,y=5,k=10)
+        beta = self._sigmoid_weight(max_val,self.sigmoid_center,self.sigmoid_steepness)
+        alpha = 1-beta
+        gamma = beta
+        # beta = self._sigmoid_weight(max_val,x=2,y=3.5,k=3)
+        # gamma = self._sigmoid_weight(max_val,x=3,y=5,k=6)
         self.logger.log(f"Sprout {sprout_id} has alpha={alpha}, beta={beta}, gamma={gamma}")
         # # self.logger.log(vegf_values)
         # if all(value <= 2.0 for value in vegf_values):
@@ -694,20 +733,19 @@ class GrowthHandler():
         return alpha, beta, gamma
 
     @staticmethod
-    def _sigmoid_weight(score, x, y, k=5):
+    def _sigmoid_weight(score, x, k=5):
         """
         Calculate weight using a sigmoid function.
 
         Parameters:
         - score (float): The score value for which to calculate the weight.
-        - x (float): Lower bound of the transition range.
-        - y (float): Upper bound of the transition range.
+        - x (float): The score value at the centre of the transition range.
         - k (float): Steepness of the sigmoid curve. Higher values make the transition more abrupt.
 
         Returns:
         - weight (float): The calculated weight between 0 and 1.
         """
-        return 1 / (1 + np.exp(-k * (score - (x + y) / 2) / (y - x)))
+        return 1 / (1 + np.exp(-k * (score - x)))
 
 
     def generalized_anastomotic_force(self, sprout_id:int):
@@ -719,7 +757,7 @@ class GrowthHandler():
         current_tension = self.sprout_dict[sprout_id].oxygen_tension_score.reshape(-1)
 
         # Create dummy vector
-        anastomotic_force_vector = np.ndarray([3])
+        anastomotic_force_vector = np.zeros([3])
         
         # Iterate through all sprouts
         for keys in self.sprout_dict.keys():
@@ -1084,7 +1122,20 @@ class GrowthHandler():
 
                 # Remove the sprouts from the iteration process.
                 self.logger.log(f"Primary sprout id: {primary_sprout_id}, Target sprout id: {target_sprout_id}")
+                primary_tension = self.sprout_dict[primary_sprout_id].oxygen_tension_score
+                target_tension = self.sprout_dict[target_sprout_id].oxygen_tension_score
+                tension_diff = np.abs(target_tension-primary_tension)
+
+                bending = self.sprout_dict[primary_sprout_id].calculate_bending()
+                self.sucessful_sprout_bend_list.append(bending)
+                self.sucessful_sprout_length_list.append(self.sprout_dict[primary_sprout_id].get_sprout_age()*self.step_size)
+                self.sucessful_sprout_delta_q_list.append(tension_diff)
                 self.sprout_dict.pop(primary_sprout_id)
+
+                bending = self.sprout_dict[target_sprout_id].calculate_bending()
+                self.sucessful_sprout_bend_list.append(bending)
+                self.sucessful_sprout_length_list.append(self.sprout_dict[target_sprout_id].get_sprout_age()*self.step_size)
+                self.sucessful_sprout_delta_q_list.append(tension_diff)
                 self.sprout_dict.pop(target_sprout_id)
                 for keys in self.sprout_dict.keys():
                     if self.sprout_dict[keys].check_has_macrophage():
@@ -1161,6 +1212,15 @@ class GrowthHandler():
             self.logger.log(anastomosis_id)
 
             # Remove the sprouts from the iteration process.
+            bending = self.sprout_dict[primary_sprout_id].calculate_bending()
+            primary_tension = self.sprout_dict[primary_sprout_id].oxygen_tension_score
+            target_o2 = self.sample_oxygen_values(matching_point)
+            target_tension = target_o2/self.max_val
+            tension_diff = np.abs(target_tension-primary_tension)
+
+            self.sucessful_sprout_bend_list.append(bending)
+            self.sucessful_sprout_length_list.append(self.sprout_dict[primary_sprout_id].get_sprout_age()*self.step_size)
+            self.sucessful_sprout_delta_q_list.append(tension_diff)
             self.sprout_dict.pop(primary_sprout_id)
             for keys in self.sprout_dict.keys():
                     if self.sprout_dict[keys].check_has_macrophage():
@@ -1188,6 +1248,7 @@ class GrowthHandler():
         for sprout_id in keys_to_remove:
             base_loc = self.sprout_dict[sprout_id].get_base_loc()
             self.sprout_dict.pop(sprout_id)
+            self.total_num_failed_sprouts += 1
             for keys in self.sprout_dict.keys():
                     if self.sprout_dict[keys].check_has_macrophage():
                         if self.sprout_dict[keys].macrophage_connection["type"] == "Sprout":
@@ -1212,6 +1273,8 @@ class GrowthHandler():
 
             if verbose:
                 self.logger.log(f"Sprout {sprout_id} killed for being out of bounds")
+                self.logger.log(f"Tip location was {tip_loc}")
+                self.logger.log(f"Box is {self.tissue.bottom_corner()}, {self.tissue.top_corner()}")
                 self.logger.log(f"Number of Sprouts remaining: {len(self.sprout_dict.keys())}")
 
         return
@@ -1318,6 +1381,8 @@ class GrowthHandler():
 
     def save_geo_to_vtk(self):
         # set the save string
+        case = self.config.growth_case
+        filepath = self.filepath+"/test_metrics/"+f"case_{case}/"
         string = f'growth_{self.age}.vtk'
         # combine the tree geo with the fused sprouts geo
         final_vtk_mesh = copy.copy(self.vtk_mesh)
@@ -1334,10 +1399,7 @@ class GrowthHandler():
         for mesh in self.vtk_macrophage_meshes:
             final_vtk_mesh += mesh
 
-        final_vtk_mesh.save(string)
-        # plotter = pv.Plotter()
-        # plotter.add_mesh(final_vtk_mesh,)
-        # plotter.show()
+        final_vtk_mesh.save(filepath+string)
 
         return
         
@@ -1457,6 +1519,36 @@ class GrowthHandler():
                 mesh.cell_data["Radius"] = radii
                 mesh.cell_data["Type"] = segment_type
                 self.vtk_macrophage_meshes.append(mesh)
+        return
+
+    def save_sprout_metrics_to_json(self):
+        """ This function takes information collected about the characteristics of our sprouts and saves them to a json file """
+        information_dict = {}
+        information_dict.update({"Number of Sprouts Generated":self.total_num_generated_sprouts})
+        information_dict.update({"Number of Sprouts Failed":self.total_num_failed_sprouts})
+        information_dict.update({"Number of Sprouts Passed":self.total_num_generated_sprouts-self.total_num_failed_sprouts})
+        information_dict.update({"Bending of Sprouts":self.sucessful_sprout_bend_list})
+        information_dict.update({"Length of Sprouts":self.sucessful_sprout_length_list})
+        information_dict.update({"Oxygen Tension of Sprouts":self.sucessful_sprout_delta_q_list})
+        information_dict.update({"Starting Surface":self.tree_starting_surface})
+        information_dict.update({"Ending Surface":self.tree.get_network_surface()})
+        information_dict.update({"Starting Oxygen Level":self.starting_oxygen_satisfaction})
+
+        # Convert NumPy arrays within lists to lists
+        for key, value in information_dict.items():
+            if isinstance(value, list):
+                for i, item in enumerate(value):
+                    if isinstance(item, np.ndarray):
+                        information_dict[key][i] = item.tolist()
+
+        # Define the file path where you want to save the JSON file
+        case = self.config.growth_case
+        file_path = self.filepath+"/test_metrics/"+f"case_{case}/metrics_for_age_{self.age}"+".json"
+
+        # Write the dictionary to a JSON file
+        with open(file_path, 'w') as json_file:
+            json.dump(information_dict, json_file)
+        return
 
     def initialize_growth(self):
         self.reset_phase()
@@ -1477,7 +1569,7 @@ class GrowthHandler():
             self.grow_sprout(i)
         self.phase2 += 1
         if visualize == True:
-            self.visualize_geometry(True)
+            # self.visualize_geometry(True)
             self.save_geo_to_vtk()
         if self.past_first_growth == True:
             self.kill_out_of_bounds()
@@ -1492,18 +1584,21 @@ class GrowthHandler():
         self.sprout_growth_amount += self.step_size
         if self.sprout_growth_amount >= self.sprout_growth_limit:
             self.logger.log(F"MAXIMUM SPROUT GROWTH LIMIT REACHED")
+            self.total_num_failed_sprouts += len(self.sprout_dict.keys())
             self.sprout_dict = {}
 
-    def run_growth_process(self,visualize=True):
+    def run_growth_process(self):
         self.initialize_growth()
-        self.visualize_geometry(visualize,True,True)
-        self.save_geo_to_vtk()
+        if self.visualisation_state is True:
+            # self.visualize_geometry(self.visualisation_state,True,True)
+            self.save_geo_to_vtk()
         while len(self.sprout_dict) > 0:
-            self.take_growth_step(visualize)
+            self.take_growth_step(self.visualisation_state)
             #self.l1 += self.step_size/3
             self.age += 1
-        self.visualize_geometry(visualize,True)
-        self.save_geo_to_vtk()
+        if self.visualisation_state is True:
+            # self.visualize_geometry(self.visualisation_state,True)
+            self.save_geo_to_vtk()
         self.generation += 1
         
 

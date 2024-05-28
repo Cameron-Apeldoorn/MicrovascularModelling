@@ -103,108 +103,10 @@ class GetFEMHandler1D(Tree):
                 data["diffusivity_O2"],data["half_saturation"],data["hill_exponent"],data["P_O2_in"],data["P_O2_out"],\
                     data["beta_ov"],config.logger)
 
-    def build_1D_mesh_old(self, tree:Tree, verbose=False) -> Tuple[any,Dict]:
-        points_to_add = []
-        pair_list = []
-        node_point_ref = {}
-        segment_point_num_ref = {}
-        points = 0
-
-        # Iterate through the nodes of the tree and make 1D points for them
-        for keys in tree.node_dict.keys():
-            location = tree.node_dict[keys].location()
-            points_to_add.append(location)
-            node_point_ref.update({keys:points})
-            points += 1
-
-
-        # Iterate through the segments of the tree and make connectivity maps
-        for keys in tree.segment_dict.keys():
-            node_1_id = tree.segment_dict[keys].node_1_id
-            node_2_id = tree.segment_dict[keys].node_2_id
-
-            # Generate pusedo nodes in order to increase the cell count in 1D
-            # adjusting the connectivity as appropriate
-            if self.num_cells > 1:
-                first_pair = node_point_ref[node_1_id]
-                node_1_pos = tree.node_dict[node_1_id].location()
-                node_2_pos = tree.node_dict[node_2_id].location()
-
-                base_cell_size = 10e-5
-                adjusted_cell_size = base_cell_size / self.num_cells
-                length = tree.length(keys)
-
-                if length >= adjusted_cell_size:
-                    num_intervals = int(length // adjusted_cell_size)
-
-                    psuedo_points = np.linspace(node_1_pos,node_2_pos, num_intervals+1)[1:-1]
-                else:
-                    psuedo_points = np.array([node_1_pos,node_2_pos])[1:-1]
-                if verbose:
-                    self.logger.log(psuedo_points)
-
-                points_in_seg = 1
-                for i in range(len(psuedo_points)):
-                    already_exists, idx = self._point_already_exists(psuedo_points[i],points_to_add)
-                    if already_exists:
-                        if first_pair != idx:
-                            pair_list.append([first_pair,idx]) 
-                            first_pair = idx
-                    else:
-                        points_to_add.append(psuedo_points[i])
-                        pair_list.append([first_pair,points]) 
-                        first_pair = points
-                        points_in_seg += 1
-                        points += 1
-
-                pair_list.append([first_pair,node_point_ref[node_2_id]])
-                segment_point_num_ref.update({keys:points_in_seg})
-
-            else:
-                pair_list.append([node_1_id,node_2_id])
-
-        points_to_add = np.transpose(points_to_add)
-        pair_list = np.transpose(pair_list)
-
-        if verbose:
-            self.logger.log(points_to_add)
-            self.logger.log(pair_list)
-
-        mesh = gf.Mesh('ptND', points_to_add, pair_list)
-
-        sum_points = 0
-        for keys in tree.segment_dict.keys():
-            sum_points += segment_point_num_ref[keys]
-
-        if verbose:
-            self.logger.log(f"TOTAL CONVEXES IN MESH: {len(mesh.cvid())}")
-            self.logger.log(f"TOTAL POINTS IN SEGMENT REF: {sum_points}")
-            self.logger.log(f"CVID: {mesh.cvid()}")
-
-        offset = 0  
-        for keys in tree.segment_dict.keys():
-            first = True
-            for i in range(segment_point_num_ref[keys]):
-                convex_id = offset + i
-                if first == True:
-                    mesh.set_region(keys+1, convex_id)
-                    first = False
-                else:
-                    mesh.set_region(keys+100000, convex_id)
-                    mesh.region_merge(keys+1, keys+100000)
-                    mesh.delete_region(keys+100000)
-            offset += segment_point_num_ref[keys]
-
-        if verbose:
-            mesh.display()
-            self.logger.log(mesh)
-
-        mesh.save("mesh1D.txt")
-
-        return mesh, node_point_ref
 
     def build_1D_mesh(self, tree:Tree, verbose=False) -> Tuple[any,Dict]:
         node_point_ref = {}
+        segment_convex_id_ref = {}
         GT = gf.GeoTrans("GT_PK(1,1)")
         mesh = gf.Mesh('empty', 3)
 
@@ -238,9 +140,10 @@ class GetFEMHandler1D(Tree):
                 if i == 0:
                     first_pid = min(mesh.pid_from_cvid(convex_id)[0])
                     node_point_ref.update({node_1_id:first_pid})
+
             second_pid = max(mesh.pid_from_cvid(convex_id)[0])
             node_point_ref.update({node_2_id:second_pid})
-
+            segment_convex_id_ref.update({keys:convexes_in_seg})
             mesh.set_region(keys+1, np.transpose(convexes_in_seg))
 
         if verbose:
@@ -253,6 +156,7 @@ class GetFEMHandler1D(Tree):
             self.logger.log(node_point_ref)
 
         mesh.save("mesh1D.txt")
+        self.segment_convex_id_ref = segment_convex_id_ref
 
         return mesh, node_point_ref
 
@@ -476,6 +380,206 @@ class GetFEMHandler1D(Tree):
         return viscosity_vessel
     
     def _mark_junctions_in_mesh(self, mesh1D, tree:Tree, node_point_ref:Dict, verbose=False):
+        gf.util_trace_level(level=1)
+        # outflow is from the junction out
+        # inflow is into the junction
+        #find the frist empty non-segment region id
+        fer = tree.count_segments()+1
+        nb_extrema = 0
+        inflow_pids = {}
+        outflow_pids = {}
+        nb_junctions = 0
+        junction_pids = {}
+        nb_trivial = 0
+
+        # iterate through convexes
+        convex_ids = mesh1D.cvid()
+        for cvid in convex_ids:
+            # get the points associated with the convex
+            p0 = mesh1D.pid_from_cvid(cvid)[0][0]
+            p1 = mesh1D.pid_from_cvid(cvid)[0][1]
+
+            # check p0 for junctions
+            convexes_on_p0 = mesh1D.cvid_from_pid(p0, share=True)
+            convexes_on_p0_size = convexes_on_p0.size
+
+            # presumed extrema
+            if convexes_on_p0_size == 1:
+                nb_extrema += 1
+                # add the extrema as its own region
+                mesh1D.set_region(fer, [cvid,1])
+                # record the region associated with the extrema and the branch the convex is associated with
+                for keys in tree.segment_dict.keys():
+                    if cvid in mesh1D.region(keys+1)[0]:
+                        branch_region = keys+1
+                        break
+
+                # Check if inflow or outflow
+                node_for_pid = [k for k, v in node_point_ref.items() if v == p0][0]
+                node_type = tree.node_dict[node_for_pid].node_type()
+
+                if node_type == "Inlet":
+                    inflow_pids.update({p0:[fer,branch_region]})
+                    fer += 1
+                elif node_type == "Outlet":
+                    outflow_pids.update({p0:[fer,branch_region]})
+                    fer += 1
+                else:
+                    raise ValueError("Geometry comprehension error, node at p0 identified as extrema not specified as inlet or outlet")
+
+            # trivial inflow junction
+            elif convexes_on_p0_size == 2:
+                if verbose:
+                    self.logger.log(f"Entering trivial junction")
+                
+                # find the first branch region in which the point appears
+                for keys in tree.segment_dict.keys():
+                    if cvid in mesh1D.region(keys+1)[0]:
+                        branch_region = keys+1
+                        break
+
+                # check for triviality of convex
+                cv1 = mesh1D.cvid_from_pid(p0, share=True)[0]
+                cv2 = mesh1D.cvid_from_pid(p0, share=True)[1]
+
+                if cvid == cv1:
+                    first_cv = cv1
+                    other_cv = cv2
+                else:
+                    first_cv = cv2
+                    other_cv = cv1
+
+                is_trivial = first_cv in mesh1D.region(branch_region) and other_cv not in mesh1D.region(branch_region)
+                if verbose:
+                    self.logger.log(f"PID = {p0}")
+                    self.logger.log(f"First cv = {first_cv}, other cv = {other_cv}, trivial? = {is_trivial}")
+                if is_trivial:
+                    if verbose:
+                        self.logger.log("Applying Trivial Inflow Condition")
+                    if not p0 in junction_pids.keys():
+                        nb_trivial += 1
+                        mesh1D.set_region(fer, [cvid,1])
+                        junction_pids.update({p0:{"region":fer, "branches":[]}})
+                        fer += 1
+                    junction_pids[p0]["branches"].append(-branch_region)
+
+            # non-trivial inflow junction
+            elif convexes_on_p0_size == 3:
+                if not p0 in junction_pids.keys():
+                    nb_junctions += 1
+                    # add the junction as its own region
+                    mesh1D.set_region(fer, [cvid,1])
+                    junction_pids.update({p0:{"region":fer, "branches":[]}})
+                    fer += 1
+
+                for keys in tree.segment_dict.keys():
+                    if cvid in mesh1D.region(keys+1)[0]:
+                        branch_region = keys+1
+                        break
+                
+                junction_pids[p0]["branches"].append(-branch_region)
+
+
+            convexes_on_p1 = mesh1D.cvid_from_pid(p1, share=True)
+            convexes_on_p1_size = convexes_on_p1.size
+
+            if verbose:
+                self.logger.log(f"Convexes on p1 = {convexes_on_p1.size}")
+            # presumed outflow extrema
+            if convexes_on_p1_size == 1:
+                nb_extrema += 1
+                # add the extrema as its own region
+                mesh1D.set_region(fer, [cvid,0])
+                # record the region associated with the extrema and the branch the convex is associated with
+                for keys in tree.segment_dict.keys():
+                    if cvid in mesh1D.region(keys+1)[0]:
+                        branch_region = keys+1
+                        break
+
+                # Check if inflow or outflow
+                node_for_pid = [k for k, v in node_point_ref.items() if v == p1][0]
+                node_type = tree.node_dict[node_for_pid].node_type()
+
+                if node_type == "Inlet":
+                    inflow_pids.update({p1:[fer,branch_region]})
+                    fer += 1
+                elif node_type == "Outlet":
+                    outflow_pids.update({p1:[fer,branch_region]})
+                    fer += 1
+                else:
+                    raise ValueError("Geometry comprehension error, node at p1 identified as extrema not specified as inlet or outlet")
+
+            # trivial outflow junction
+            elif convexes_on_p1_size == 2:
+                if verbose:
+                    self.logger.log(f"Entering trivial junction")
+                
+                # find the first branch region in which the point appears
+                for keys in tree.segment_dict.keys():
+                    if cvid in mesh1D.region(keys+1)[0]:
+                        branch_region = keys+1
+                        break
+
+                # check for triviality of convex
+                cv1 = mesh1D.cvid_from_pid(p1, share=True)[0]
+                cv2 = mesh1D.cvid_from_pid(p1, share=True)[1]
+
+                if cvid == cv1:
+                    first_cv = cv1
+                    other_cv = cv2
+                else:
+                    first_cv = cv2
+                    other_cv = cv1
+
+                is_trivial = first_cv in mesh1D.region(branch_region) and other_cv not in mesh1D.region(branch_region)
+                if verbose:
+                    self.logger.log(f"PID = {p1}")
+                    self.logger.log(f"First cv = {first_cv}, other cv = {other_cv}, trivial? = {is_trivial}")
+                if is_trivial:
+                    if verbose:
+                        self.logger.log("Applying Trivial Outflow Condition")
+                    if not p1 in junction_pids.keys():
+                        nb_trivial += 1
+                        mesh1D.set_region(fer, [cvid,0])
+                        junction_pids.update({p1:{"region":fer, "branches":[]}})
+                        fer += 1
+                    junction_pids[p1]["branches"].append(branch_region)
+
+                
+
+            # non-trivial inflow junction
+            elif convexes_on_p1_size == 3:
+                if not p1 in junction_pids.keys():
+                    nb_junctions += 1
+                    # add the junction as its own region
+                    mesh1D.set_region(fer, [cvid,0])
+                    junction_pids.update({p1:{"region":fer, "branches":[]}})
+                    fer += 1
+
+                for keys in tree.segment_dict.keys():
+                    if cvid in mesh1D.region(keys+1)[0]:
+                        branch_region = keys+1
+                        break
+                
+                junction_pids[p1]["branches"].append(branch_region)
+
+        if verbose:
+            self.logger.log("THIS IS THE JUNCTION AND EXTREMA MARKING INFORMATION")
+            self.logger.log(f"Inflow pids = {inflow_pids}")
+            self.logger.log(f"Outflow pids = {outflow_pids}")
+            self.logger.log(f"Junction pids = {junction_pids}")
+            self.logger.log(mesh1D)
+
+            self.logger.log("Region double check")
+            for rid in mesh1D.regions():
+                cvfid = mesh1D.region(rid)
+                pids = mesh1D.pid_in_faces(cvfid)
+                for pid in pids:
+                    self.logger.log(f"Region {rid} contains Point {pid}")
+
+        return inflow_pids, outflow_pids, junction_pids
+
+    def _mark_junctions_in_mesh_new(self, mesh1D, tree:Tree, node_point_ref:Dict, verbose=False):
         gf.util_trace_level(level=1)
         # outflow is from the junction out
         # inflow is into the junction
@@ -1326,12 +1430,19 @@ class GetFEMHandler1D(Tree):
             # self.logger.log(f"buffer = {buffer}")
 
             # Check if any two entries in the stack are the same
-            for i in range(len(stack)):
-                for j in range(i + 1, len(stack)):
+            i = 0
+            while i < len(stack):
+                j = i + 1
+                while j < len(stack):
                     if stack[i] == stack[j]:
                         # self.logger.log("Matching stack entries.")
-                        a,b = stack.pop(j)
-                        stack[i] = (a,b-1)
+                        a, b = stack.pop(j)
+                        stack[i] = (a, b - 1)
+                        # After popping, do not increment j, because elements have shifted
+                    else:
+                        j += 1
+                i += 1
+
 
             for i, (node_id, incoming_edges_remaining) in enumerate(buffer):
                 if incoming_edges_remaining == 0:

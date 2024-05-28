@@ -7,43 +7,37 @@ import getfem as gf
 import sys
 import os
 import math
-import pyvista
+import pyvista as pv
 
 import matplotlib.pyplot as plt
 from matplotlib.colors import LogNorm
 
 
-def _sigmoid_weight(score, x, y, k=1):
-    """
-    Calculate weight using a sigmoid function.
+# Sample data: Replace these with your actual data
+x = np.linspace(0, 10, 100)
+y = np.linspace(0, 10, 100)
+x, y = np.meshgrid(x, y)
+z = np.sin(x) * np.cos(y)
 
-    Parameters:
-    - score (float): The score value for which to calculate the weight.
-    - x (float): Lower bound of the transition range.
-    - y (float): Upper bound of the transition range.
-    - k (float): Steepness of the sigmoid curve. Higher values make the transition more abrupt.
+# Flatten the data for PolyData
+points = np.c_[x.ravel(), y.ravel(), z.ravel()]
+print(len(x.ravel()))
+print(y.ravel())
+print(z.ravel())
 
-    Returns:
-    - weight (float): The calculated weight between 0 and 1.
-    """
-    return 1 / (1 + np.exp(-k * (score - (x + y) / 2) / (y - x)))
+# Create PolyData
+grid = pv.PolyData(points)
 
-scores = np.linspace(0,5,1000)
-output = []
-x = 2
-y = 4
-k = 5
+# Define the grid dimensions: number of points along each direction
+grid["values"] = z.ravel()
 
-# Calculate weights using sigmoid function
-weights = _sigmoid_weight(scores, x, y, k)
+# Plot the grid
+plotter = pv.Plotter()
+plotter.add_mesh(grid.delaunay_2d(), scalars="values", cmap="viridis", show_edges=True)
 
-# Plot results
-plt.figure(figsize=(8, 5))
-plt.plot(scores, weights, label=f'Sigmoid Weight (x={x}, y={y})', color='blue')
-plt.title('Sigmoid Weight Function')
-plt.xlabel('Score')
-plt.ylabel('Weight')
-plt.legend()
-plt.grid(True)
-plt.show()
-
+# Add title and labels
+plotter.add_text("Surface Plot", position="upper_edge", font_size=24, color="black")
+plotter.view_xy()  # Set the view to look from above
+plotter.set_background("white")
+plotter.show_grid()
+plotter.show()

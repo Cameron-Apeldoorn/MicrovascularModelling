@@ -2,6 +2,7 @@ import json
 import numpy as np
 import pyvista as pv
 from scipy.spatial import distance
+from scipy.integrate import simpson
 from operator import length_hint
 from typing import List, Dict, Tuple, Union
 from classes.ConfigClass import Config
@@ -1048,6 +1049,18 @@ class Tree(Node,Segment,Junction):
         
         return volume, length, area
 
+    def get_network_surface(self, verbose=False) -> float:
+        total_surface = 0
+        for seg_id in self.segment_dict.keys():
+            local_circumference = self.segment_dict[seg_id].circumference()
+            local_length = self.length(seg_id)
+            total_surface += local_length * local_circumference
+
+        if verbose:
+            print(f"The total surface area of the network is: {total_surface}")
+
+        return total_surface
+
     def break_segment(self, segment_id:int, new_node_location:List[float]) -> Tuple[int,List]:
         if segment_id in self.segment_dict:
             node_1_id = self.segment_dict[segment_id].node_1_id
@@ -1056,12 +1069,12 @@ class Tree(Node,Segment,Junction):
             node_1_loc = self.node_dict[node_1_id].location()
             node_2_loc = self.node_dict[node_2_id].location()
 
-            if np.allclose(new_node_location, node_1_loc, 1e-8):
+            if np.allclose(new_node_location, node_1_loc, 1e-9):
                 if self.get_junction_on_node(node_1_id) is False:
                     seg_ids = self.check_node_segment_ids(node_1_id)
                     self.add_junction(node_1_id, seg_ids[0][0], seg_ids[0][1])
                 return node_1_id, [segment_id]
-            if np.allclose(new_node_location, node_2_loc, 1e-8):
+            if np.allclose(new_node_location, node_2_loc, 1e-9):
                 if self.get_junction_on_node(node_2_id) is False:
                     seg_ids = self.check_node_segment_ids(node_2_id)
                     print(f"node id: {node_2_id}")
@@ -1198,6 +1211,14 @@ class Tree(Node,Segment,Junction):
                 node_side.append(2)
         return segment_ids, node_side
 
+    def count_segments_connected_to_node(self, node_id:int) -> int:
+        count = 0
+        for keys in self.segment_dict.keys():
+            if self.segment_dict[keys].node_1_id == node_id:
+                count += 1
+            if self.segment_dict[keys].node_2_id == node_id:
+                count += 1
+        return count
 
     def count_nodes(self) -> int:
         return int(length_hint(self.node_dict))
@@ -1712,12 +1733,39 @@ class Sprout():
         self.macrophage_connection = None
         self.num_macrophages = 0
         return
-        
+
     def check_has_macrophage(self):
         if self.num_macrophages == 0:
             return False
         else:
             return True
+
+    def get_sprout_age(self):
+        return len(self.shadow_node_dict.keys())
+
+    def calculate_bending(self):
+        # Check if sprout is long enough to make a second derviative
+        if self.get_sprout_age() < 3:
+            return 0
+        
+        second_derivatives = []
+        for i in range(1,self.get_sprout_age()-1):
+            p1 = self.shadow_node_dict[i-1]
+            p2 = self.shadow_node_dict[i]
+            p3 = self.shadow_node_dict[i+1]
+            p1_p2_grad = (p2-p1)/np.linalg.norm(p2-p1)
+            p2_p3_grad = (p3-p2)/np.linalg.norm(p3-p2)
+            second_derivative = (p2_p3_grad - p1_p2_grad) / (np.linalg.norm(p3-p1)/2)
+            second_derivatives.append(np.linalg.norm(second_derivative))
+
+        # Integrate the norm of second derivatives over the length of the line
+        line_length = 0
+        for i in range(0, self.get_sprout_age()-1):
+            line_length += np.linalg.norm(self.shadow_node_dict[i + 1] - self.shadow_node_dict[i])
+
+        bending = simpson(second_derivatives, dx=line_length / len(second_derivatives))
+
+        return bending
 
     def __str__(self):
         return f"""

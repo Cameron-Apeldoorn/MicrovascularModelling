@@ -1,72 +1,39 @@
-from classes.GeometryClasses import Node, Segment, Junction, Tree, TissueHandler
-from classes.ConfigClass import Config
-from classes.MatrixHandlerClasses import MatrixHandler, MatrixSolver
-from classes.GetFEMClasses import GetFEMHandler1D, GetFEMHandler3D
-from classes.GrowthClasses import GrowthHandler
-import numpy as np
-import getfem as gf
-import sys
-import os
-import math
-from pympler.classtracker import ClassTracker
+import json
 
-import pyvista as pv
-import matplotlib.pyplot as plt
-if len(sys.argv) < 2:
-    print("Usage: python test_picard.py <config_file_name>")
-    sys.exit(1)
+def generate_config_files(min_x, max_x, num_x_values, min_steepness, max_steepness, num_steepness_values):
+    configs = []
 
+    # Generate x values
+    x_values = [min_x + (max_x - min_x) * i / (num_x_values - 1) for i in range(num_x_values)]
 
-config_file = sys.argv[1]
+    # Generate steepness values
+    steepness_values = [min_steepness + (max_steepness - min_steepness) * i / (num_steepness_values - 1) for i in range(num_steepness_values)]
 
-config_string = "./config/"+ config_file +".json"
-config = Config.load_config(config_string)
+    # Generate configurations
+    for x in x_values:
+        for steepness in steepness_values:
+            test_name = f"Test_x_{x}_Steepness_{steepness}"
+            config = {
+                "test_name": test_name,
+                "x_position": x,
+                "steepness_value": steepness
+            }
+            configs.append(config)
 
-# CONFIG PARSER #
-cylinder_test, new_mesh, mesh_path, output_path, test_name = config.parse_run()
+    return configs
 
-my_tree = Tree().load_from_config(config)
+def save_configs_to_files(configs):
+    for i, config in enumerate(configs):
+        with open(f"config_{i}.json", "w") as file:
+            json.dump(config, file, indent=4)
 
-mesh_cells = config.config_access["3D_CONDITIONS"]["num_cells"]
-tissue_handler = TissueHandler()
-tissue_handler.add_tissue([0,5e-4],[0,5e-4],[0,5e-4],[mesh_cells,mesh_cells,mesh_cells])
-x,y,z = tissue_handler.current_tissue().tissue_limits()
-Node.set_limits(x,y,z)
-# cell_size = 8e-5
-# my_tree.apply_maximum_segment_length(cell_size)
+# Example usage
+min_x = 0
+max_x = 5
+num_x_values = 50
+min_steepness = 1
+max_steepness = 10
+num_steepness_values = 10
 
-print("ASFSDASDHASJFH")
-config.logger.log("BSDJHGIJSDFFD")
-
-# initialize getfem handlers
-getfem_handler_1D = GetFEMHandler1D.load_config(config)
-getfem_handler_3D = GetFEMHandler3D.load_config(config)
-
-# getfem_handler_1D.num_cells = 2
-
-# run solver handlers
-mat_handler = MatrixHandler(my_tree,tissue_handler.current_tissue(),getfem_handler_1D,getfem_handler_3D,mesh_path,config.logger,new_mesh)
-mat_handler.set_save_details(output_path, test_name)
-mat_handler.load_from_json(True,True,True,True)
-
-# print(mat_handler.solution_haemodynamic)
-# print("hx" in mat_handler.solution_haematocrit.keys())
-solver = MatrixSolver(config.logger,mat_handler)
-
-tracker = ClassTracker()
-tracker.track_object(getfem_handler_1D)
-tracker.track_object(getfem_handler_3D)
-tracker.track_object(mat_handler)
-tracker.track_object(solver)
-tracker.create_snapshot()
-
-
-mat_handler.reset_system()
-solver.iterative_solve_fluid(tolerance=1e-6, tolerance_h=1e-8, alpha=0.8, beta=0.6, max_iterations=100, save_specific=[0,1])
-tracker.create_snapshot()
-norms, convergence_rates = solver.iterative_solve_oxygen(tolerance=1e-8, max_iterations=400,alpha=0.50)
-tracker.create_snapshot()
-solver.iterative_solve_vegf(alpha=1)
-tracker.create_snapshot()
-
-tracker.stats.print_summary()
+configs = generate_config_files(min_x, max_x, num_x_values, min_steepness, max_steepness, num_steepness_values)
+save_configs_to_files(configs)
