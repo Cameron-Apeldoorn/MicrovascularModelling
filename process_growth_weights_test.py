@@ -5,6 +5,8 @@ from classes.GetFEMClasses import GetFEMHandler1D, GetFEMHandler3D
 from classes.GrowthClasses import GrowthHandler
 from pathlib import Path
 import os
+import glob
+import re
 import json
 import numpy as np
 import getfem as gf
@@ -21,16 +23,27 @@ def load_case_info(Info_Dictionary,case_number):
     Info_Dictionary.update({case_number:{"x":growth_params["x_position"],"y":growth_params["steepness_value"]}})
     return Info_Dictionary
 
+
+# Function to extract the numerical part from the filename
+def extract_number(filename):
+    match = re.search(r'(\d+)$', os.path.splitext(os.path.basename(filename))[0])
+    return int(match.group(1)) if match else -1
+
+
 def load_sprout_metrics(Info_Dictionary,case_number):
     path = Path(f"./outputs/vegf_bifurcation/test_metrics/case_{case_number}")
+    pattern = "metrics_for_age_*"
     # Iterate through each file in the folder
-    filenames = sorted(os.listdir(path))
+    # filenames = sorted(os.listdir(path))
+    filenames = sorted(glob.glob(os.path.join(path, pattern)), key=extract_number)
     generation = 1
     for filename in filenames:
         # Check if the path is a file
-        if os.path.isfile(os.path.join(path, filename)):
+        print(filename)
+        if os.path.isfile(filename):
+            print("here")
             # Process the file here
-            with open(os.path.join(path, filename), "r") as f:
+            with open(filename, "r") as f:
                 results = json.load(f)
                 Info_Dictionary[case_number][f"gen_{generation}"] = results
         generation += 1

@@ -3,8 +3,9 @@ import numpy as np
 import os
 import copy
 import json
+from collections import defaultdict
 from classes.ConfigClass import Config, Logger
-from classes.GeometryClasses import TissueHandler, Tree, Segment, Node, Junction, Tissue, Sprout
+from classes.GeometryClasses import TissueHandler, Tree, Segment, Node, Junction, Tissue, Sprout, GraphRepresentation
 from classes.MatrixHandlerClasses import MatrixHandler, MatrixSolver
 from scipy.spatial.transform import Rotation as R
 import pyvista as pv
@@ -138,8 +139,9 @@ class GrowthHandler():
 
     def reset_phase2(self):
         self.phase2 = 0
+        self.growth_vector_dict = {}
 
-    def sample_nodes(self, refinement=11, verbose=False) -> Union[List,any]:
+    def sample_nodes(self, polling_rate=11, verbose=False) -> Union[List,any]:
         if self.phase != 0:
             raise ValueError("sample_nodes should be the first method called in a sequence. If starting a new growth sequence first use .reset_phase()")
 
@@ -163,7 +165,7 @@ class GrowthHandler():
             node_2_pos = self.tree.node_dict[node_2_id].location()
 
             # Generate the points to add to the mesh
-            local_points = np.linspace(node_1_pos,node_2_pos, refinement)
+            local_points = np.linspace(node_1_pos,node_2_pos, polling_rate)
 
             # Add used ids to the used 1D list
             if node_1_id in used_ids:
@@ -588,7 +590,7 @@ class GrowthHandler():
 
 
 
-    def grow_sprout(self,sprout_id,stochastic=False,verbose=False):
+    def grow_sprout(self,sprout_id,stochastic=False,verbose=True):
         if self.phase != 4:
             raise ValueError("grow_sprout requires the establishment of the sprouts. As such it must be called after using make_sprouts.")
         if self.phase2 != 0:
@@ -597,12 +599,13 @@ class GrowthHandler():
         if verbose:
             self.logger.log("################## GROWING SPROUT ##################")
         self.logger.log(f"Growing Sprout: {sprout_id}")
+        beta_used = False
         gamma_used = False
 
         loc = self.sprout_dict[sprout_id].get_tip_loc()
         step_size = self.step_size
 
-        vec = np.array([0,0,0])
+        vec = np.array([0.0,0.0,0.0])
         alpha_weight, beta_weight, gamma_weight = self._evaluate_weighting(sprout_id)
 
         # VEGF contribution to growth step
@@ -610,8 +613,9 @@ class GrowthHandler():
         vec_vegf = self._grad_to_vector_normalized(vegf_gradient)
         
         # self.logger.log(f"vec_vegf = {vec_vegf}")
-        vec_vegf = alpha_weight * vec_vegf
-        vec = vec + vec_vegf
+        alpha_vec = alpha_weight * vec_vegf
+        vec += alpha_vec
+        
 
         """ # Attractor Signal Component -> Now replaced with generalized anastomotic force.
         # Vessel attractant contribution to growth step
@@ -632,21 +636,24 @@ class GrowthHandler():
         #         vec += gamma_weight * vec_tip """
 
 
-        if beta_weight >= 0.2:
-            if len(self.sprout_dict) > 1:
-                anastomotic_force_vector = self.generalized_anastomotic_force(sprout_id)
-                vec += beta_weight * anastomotic_force_vector
-            else:
-                self.logger.log("Generalized anastomotic force excluded due to no other tips")
+        if len(self.sprout_dict) > 1:
+            anastomotic_force_vector = self.generalized_anastomotic_force(sprout_id)
+            beta_vec = beta_weight * anastomotic_force_vector
+            vec += beta_vec
+            beta_used = True
+        else:
+            self.logger.log("Generalized anastomotic force excluded due to no other tips")
 
         # Macrophage Component Contribution.
-        if gamma_weight > 0.2:
-            if not self.sprout_dict[sprout_id].check_has_macrophage():
-                self.macrophage_connection_finder(sprout_id)
-            if self.sprout_dict[sprout_id].check_has_macrophage():
-                normalized_macrophage_vector, dist_to_target = self.macrophage_action_contribution(sprout_id)
-                vec += gamma_weight + normalized_macrophage_vector
-                gamma_used = True
+        if self.sprout_dict[sprout_id].check_has_macrophage():
+            self.macrophage_reevaluation(sprout_id)
+        if not self.sprout_dict[sprout_id].check_has_macrophage():
+            self.macrophage_connection_finder(sprout_id)
+        if self.sprout_dict[sprout_id].check_has_macrophage():
+            normalized_macrophage_vector, dist_to_target = self.macrophage_action_contribution(sprout_id)
+            gamma_vec = gamma_weight * normalized_macrophage_vector
+            vec += gamma_vec
+            gamma_used = True
 
 
         if verbose:
@@ -654,10 +661,10 @@ class GrowthHandler():
             self.logger.log(vec)
             self.logger.log("VEGF COMPONENT")
             self.logger.log(alpha_weight * vec_vegf)
-            if beta_weight > 0:
+            if beta_used:
                 self.logger.log("GENERALIZED ANASTOMOTIC COMPONENT")
                 self.logger.log(beta_weight * anastomotic_force_vector)
-            if gamma_used :
+            if gamma_used:
                 self.logger.log("MACROPHAGE OVERRIDE COMPONENT")
                 self.logger.log(gamma_weight * normalized_macrophage_vector)
 
@@ -693,6 +700,15 @@ class GrowthHandler():
                 target_id = self.sprout_dict[sprout_id].macrophage_connection["id"]
                 self.sprout_dict[target_id].macrophage_connection["position"] += 1
 
+        current_sprout_growth_dict = {}
+        current_sprout_growth_dict.update({"alpha":alpha_vec})
+        if beta_used is True:
+            current_sprout_growth_dict.update({"beta":beta_vec})
+        if gamma_used is True:
+            current_sprout_growth_dict.update({"gamma":gamma_vec})
+        
+        self.growth_vector_dict.update({sprout_id:current_sprout_growth_dict})
+
         if verbose:
             self.logger.log("################## SPROUT GROWN ##################")
 
@@ -706,8 +722,12 @@ class GrowthHandler():
         # self.logger.log(locs)
         locs = np.hsplit(locs,3)
         vegf_values = self.sample_vegf_values(locs)
-        max_val = max(vegf_values)
-        beta = self._sigmoid_weight(max_val,self.sigmoid_center,self.sigmoid_steepness)
+        if self.weighting_evaluation_metric == "max":
+            sigmoid_pos = max(vegf_values)
+        elif self.weighting_evaluation_metric == "acculmulate":
+            expected_steps = 30
+            sigmoid_pos = sum(vegf_values) / expected_steps
+        beta = self._sigmoid_weight(sigmoid_pos,self.sigmoid_center,self.sigmoid_steepness/4)
         alpha = 1-beta
         gamma = beta
         # beta = self._sigmoid_weight(max_val,x=2,y=3.5,k=3)
@@ -852,7 +872,36 @@ class GrowthHandler():
 
         return
 
-    def macrophage_action_contribution(self, sprout_id:int, verbose=True) -> Tuple[List,float]:
+    def macrophage_reevaluation(self, sprout_id:int, verbose=True):
+        if not self.sprout_dict[sprout_id].check_has_macrophage():
+            if verbose:
+                self.logger.log(f"Sprout {sprout_id} attempted to reevaluate nonexistent macrophage")
+            return
+
+        tip_location = self.sprout_dict[sprout_id].get_tip_loc()
+        marcophage_target = self.sprout_dict[sprout_id].macrophage_connection
+        if marcophage_target["type"] == "Sprout":
+            target_sprout = self.sprout_dict[marcophage_target["id"]]
+            target_loc = target_sprout.shadow_node_dict[marcophage_target["position"]]
+        elif marcophage_target["type"] == "Segment":
+            # self.logger.log(f"fractional pos: {marcophage_target['position']}")
+            target_loc = marcophage_target["position"]
+            # target_loc = self.tree.get_fractional_segment_position(marcophage_target["id"],marcophage_target["position"])
+
+        macrophage_vector = target_loc - tip_location
+        dist_to_target = np.linalg.norm(macrophage_vector)
+
+        maximum_macrophage_length = 120e-6
+        if dist_to_target >= maximum_macrophage_length:
+            if verbose:
+                self.logger.log(f"Macrophage attached to Sprout {sprout_id} removed due to excess length")
+            if marcophage_target["type"] == "Sprout":
+                target_sprout.remove_macrophage_connection()
+            self.sprout_dict[sprout_id].remove_macrophage_connection()
+
+        return
+
+    def macrophage_action_contribution(self, sprout_id:int, verbose=False) -> Tuple[List,float]:
         if not self.sprout_dict[sprout_id].check_has_macrophage():
             raise ValueError(f"Sprout {sprout_id} attempted to calculate macrophage action without a macrophage connection")
         tip_location = self.sprout_dict[sprout_id].get_tip_loc()
@@ -1399,6 +1448,11 @@ class GrowthHandler():
         for mesh in self.vtk_macrophage_meshes:
             final_vtk_mesh += mesh
 
+        self._generate_growth_vector_geometry_for_vtk()
+        for mesh in self.vtk_growth_vector_meshes:
+            final_vtk_mesh += mesh
+
+
         final_vtk_mesh.save(filepath+string)
 
         return
@@ -1406,62 +1460,73 @@ class GrowthHandler():
 
 
     def _initialize_geometry_for_vtk(self):
-        # Iterate through newly added line segments and add them to a mesh
-        point_list = []
-        node_ids = []  # List to store node IDs
-        for keys in self.tree.node_dict.keys():
-            point = self.tree.node_dict[keys].spatial_location
-            point_list.append(point)
-            node_ids.append(keys)  # Append node ID to the list
-
-        line_connectivity = []
-        radii = []
-        segment_type = []
+        # Iterate through existing line segments and add them to a mesh
+        vtk_meshes = []
         for keys in self.tree.segment_dict.keys():
-            line_connectivity.extend([2, self.tree.segment_dict[keys].node_1_id, self.tree.segment_dict[keys].node_2_id])
-            radii.append(self.tree.segment_dict[keys].radius)
+            point_list = []
+            line_connectivity = []
+            radii = []
+            segment_type = []
+            node_list = []  # List to store node IDs
+            line_connectivity.extend([2, 0, 1])
             segment_type.append("Original")
 
-        number_of_lines = self.tree.count_segments()
-        mesh = pv.PolyData(point_list, lines=line_connectivity, n_lines=number_of_lines)
-        mesh.cell_data["Radius"] = radii
-        mesh.cell_data["Type"] = segment_type
+            node_1_id = self.tree.segment_dict[keys].node_1_id
+            node_2_id = self.tree.segment_dict[keys].node_2_id
+            node_iterator = [node_1_id,node_2_id]
+            for node_id in node_iterator:
+                node_list.append(node_id)
+                # Update positions dictionary
+                point = self.tree.node_dict[node_id].spatial_location
+                point_list.append(point)
+                radii.append(self.tree.segment_dict[keys].radius)
 
-        self.vtk_mesh = mesh
+            line_connectivity.extend([2, 0, 1])
+            segment_type.append("Newly Grown")
+            number_of_lines = 1
+            mesh = pv.PolyData(point_list, lines=line_connectivity, n_lines=number_of_lines)
+            mesh.point_data["Radius"] = radii
+            mesh.cell_data["Type"] = np.array(segment_type, dtype=str)
+
+            vtk_meshes.append(mesh)
+
+        for i, mesh in enumerate(vtk_meshes):
+            if i == 0:
+                self.vtk_mesh = mesh
+            else:
+                self.vtk_mesh += mesh
+
         self.vtk_augment_mesh = []
 
         return
 
     def _add_new_segments_to_geometry_for_vtk(self,segment_ids:List):
         # Iterate through newly added line segments and add them to an auxiallary mesh
-        point_list = []
-        node_list = []
-        id_positions = {}
-        line_connectivity = []
-        radii = []
-        segment_type = []
         for keys in segment_ids:
+            point_list = []
+            node_list = []
+            line_connectivity = []
+            radii = []
+            segment_type = []
+        
             node_1_id = self.tree.segment_dict[keys].node_1_id
             node_2_id = self.tree.segment_dict[keys].node_2_id
             node_iterator = [node_1_id,node_2_id]
             for node_id in node_iterator:
-                if node_id not in node_list:
-                    node_list.append(node_id)
-                    # Update positions dictionary
-                    id_positions[node_id] = node_list.index(node_id)
-                    point = self.tree.node_dict[node_id].spatial_location
-                    point_list.append(point)
+                node_list.append(node_id)
+                # Update positions dictionary
+                point = self.tree.node_dict[node_id].spatial_location
+                point_list.append(point)
+                radii.append(self.tree.segment_dict[keys].radius)
 
-            line_connectivity.extend([2, id_positions[node_1_id], id_positions[node_2_id]])
-            radii.append(self.tree.segment_dict[keys].radius)
+            line_connectivity.extend([2, 0, 1])
             segment_type.append("Newly Grown")
+            number_of_lines = 1
+            mesh = pv.PolyData(point_list, lines=line_connectivity, n_lines=number_of_lines)
+            mesh.point_data["Radius"] = radii
+            mesh.cell_data["Type"] = segment_type
 
-        number_of_lines = len(segment_ids)
-        mesh = pv.PolyData(point_list, lines=line_connectivity, n_lines=number_of_lines)
-        mesh.cell_data["Radius"] = radii
-        mesh.cell_data["Type"] = segment_type
-
-        self.vtk_augment_mesh.append(mesh)
+            self.vtk_augment_mesh.append(mesh)
 
         return
 
@@ -1480,6 +1545,7 @@ class GrowthHandler():
                     if i == 0:
                         xyz = sprout.shadow_node_dict[i]
                         point_list.append(xyz)
+                        radii.append(6e-6)
                     xyz = sprout.shadow_node_dict[i+1]
                     point_list.append(xyz)
                     line_connectivity.extend([2, i, i+1])
@@ -1487,10 +1553,76 @@ class GrowthHandler():
                     segment_type.append("Sprout")
                     number_of_lines += 1
                 mesh = pv.PolyData(point_list, lines=line_connectivity, n_lines=number_of_lines)
-                mesh.cell_data["Radius"] = radii
+                mesh.point_data["Radius"] = radii
                 mesh.cell_data["Type"] = segment_type
                 self.vtk_sprout_meshes.append(mesh)
 
+        return
+
+    def _generate_growth_vector_geometry_for_vtk(self):
+        # Iterate through macrophage connections and build mesh objects for vtk saving
+        self.vtk_growth_vector_meshes = []
+        for keys in self.growth_vector_dict.keys():
+            if "alpha" in  self.growth_vector_dict[keys].keys():
+                point_list = []
+                line_connectivity = []
+                radii = []
+                segment_type = []
+                tip = self.sprout_dict[keys].tip_node
+                xyz = self.sprout_dict[keys].shadow_node_dict[tip-1]
+                point_list.append(xyz)
+                radii.append(2e-6)
+                alpha_vector = self.growth_vector_dict[keys]["alpha"]
+                alpha_vector = alpha_vector * self.step_size * 5
+                point_list.append(xyz+alpha_vector)
+                radii.append(2e-6)
+                line_connectivity.extend([2, 0, 1])
+                segment_type.append("Alpha Vector")
+                number_of_lines = 1
+                mesh = pv.PolyData(point_list, lines=line_connectivity, n_lines=number_of_lines)
+                mesh.point_data["Radius"] = radii
+                mesh.cell_data["Type"] = segment_type
+                self.vtk_growth_vector_meshes.append(mesh)
+            if "beta" in  self.growth_vector_dict[keys].keys():
+                point_list = []
+                line_connectivity = []
+                radii = []
+                segment_type = []
+                tip = self.sprout_dict[keys].tip_node
+                xyz = self.sprout_dict[keys].shadow_node_dict[tip-1]
+                point_list.append(xyz)
+                radii.append(2e-6)
+                beta_vector = self.growth_vector_dict[keys]["beta"]
+                beta_vector = beta_vector * self.step_size * 5
+                point_list.append(xyz+beta_vector)
+                radii.append(2e-6)
+                line_connectivity.extend([2, 0, 1])
+                segment_type.append("Beta Vector")
+                number_of_lines = 1
+                mesh = pv.PolyData(point_list, lines=line_connectivity, n_lines=number_of_lines)
+                mesh.point_data["Radius"] = radii
+                mesh.cell_data["Type"] = segment_type
+                self.vtk_growth_vector_meshes.append(mesh)
+            if "gamma" in  self.growth_vector_dict[keys].keys():
+                point_list = []
+                line_connectivity = []
+                radii = []
+                segment_type = []
+                tip = self.sprout_dict[keys].tip_node
+                xyz = self.sprout_dict[keys].shadow_node_dict[tip-1]
+                point_list.append(xyz)
+                radii.append(2e-6)
+                gamma_vector = self.growth_vector_dict[keys]["gamma"]
+                gamma_vector = gamma_vector * self.step_size * 5
+                point_list.append(xyz+gamma_vector)
+                radii.append(2e-6)
+                line_connectivity.extend([2, 0, 1])
+                segment_type.append("Gamma Vector")
+                number_of_lines = 1
+                mesh = pv.PolyData(point_list, lines=line_connectivity, n_lines=number_of_lines)
+                mesh.point_data["Radius"] = radii
+                mesh.cell_data["Type"] = segment_type
+                self.vtk_growth_vector_meshes.append(mesh)
         return
 
     def _generate_macrophage_geometry_for_vtk(self):
@@ -1505,18 +1637,19 @@ class GrowthHandler():
                 macrophage_connection = self.sprout_dict[keys].macrophage_connection
                 xyz = self.sprout_dict[keys].get_tip_loc()
                 point_list.append(xyz)
+                radii.append(4e-6)
                 if macrophage_connection["type"] == "Sprout":
                     target_loc = self.sprout_dict[macrophage_connection["id"]].shadow_node_dict[macrophage_connection["position"]]
                 elif macrophage_connection["type"] == "Segment":
                     target_loc = macrophage_connection["position"]
                     # target_loc = self.tree.get_fractional_segment_position(macrophage_connection["id"],macrophage_connection["position"])
                 point_list.append(target_loc)
-                line_connectivity.extend([2, 0, 1])
                 radii.append(4e-6)
+                line_connectivity.extend([2, 0, 1])
                 segment_type.append("Macrophage")
                 number_of_lines = 1
                 mesh = pv.PolyData(point_list, lines=line_connectivity, n_lines=number_of_lines)
-                mesh.cell_data["Radius"] = radii
+                mesh.point_data["Radius"] = radii
                 mesh.cell_data["Type"] = segment_type
                 self.vtk_macrophage_meshes.append(mesh)
         return
@@ -1598,9 +1731,127 @@ class GrowthHandler():
             self.age += 1
         if self.visualisation_state is True:
             # self.visualize_geometry(self.visualisation_state,True)
+            self.reset_phase2()
             self.save_geo_to_vtk()
         self.generation += 1
+
+
+    def run_maintenance_process(self):
+        # setup for maintenance
+        self.initialize_maintenance()
         
+        # retrieve information about the system
+        wss_dict = self.get_wss()
+        # arteriogenesis or regression based on wss
+        self.perform_radial_adjustments()
+
+        # check if pathways can be pruned without breaking the sim
+        self.check_and_mark_vital_pathways()
+        # check if pathways fit the criteria for pruning
+        self.check_for_pruning()
+        # prune the pathways
+        self.perform_pruning()
+
+        # make microadjustments in junction angle and curvature
+        self.calculate_tensions()
+        self.adjust_positions()
+
+        return
+
+    def get_wss(self):
+        wss_dict = {}
+        for segment_id in self.tree.segment_dict.keys():
+            wss_in_segment = self.calculate_wss_in_segment(segment_id)
+            wss_dict.update({segment_id:wss_in_segment})
+
+        return wss_dict
+
+    def calculate_wss_in_segment(self, segment_id:int) -> float:
+        # Formula for wss: tw = D dP / (4L)
+        diameter = 2*self.tree.segment_dict[segment_id].radius
+        length = self.tree.length(segment_id)
+
+        # Get node ids associated with the segment in the tree representation
+        node_1_id = self.tree.segment_dict[segment_id].node_1_id
+        node_2_id = self.tree.segment_dict[segment_id].node_2_id
+
+        # Get the coordinates associated with those node ids
+        node_1_pos = self.tree.node_dict[node_1_id].location()
+        node_2_pos = self.tree.node_dict[node_2_id].location()
+
+        # Get the mesh point ids associated with the coordinates
+        pid1 = self.matrix_handler.pvfem.mesh.pid_from_coords(node_1_pos)
+        pid2 = self.matrix_handler.pvfem.mesh.pid_from_coords(node_2_pos)
+
+        # Access the value of the solution at the points on the mesh
+        # INTERPOLATION MAY BE NECESSARY HERE
+        pressure1 = self.matrix_handler.solution_haemodynamic["pvx"][pid1]
+        pressure2 = self.matrix_handler.solution_haemodynamic["pvx"][pid2]
+
+        # Stress does not care about pressure direction
+        wss = abs(diameter * (pressure1-pressure2) / (4*length))
+
+        return wss
+
+    def perform_radial_adjustments(self, wss_solution, lower_bound=1, upper_bound=2, standard_radial_step_size=1e-6):
+        for segment_id in self.tree.segment_dict.keys():
+            wss_score = wss_solution[segment_id]
+            if wss_score <= lower_bound:
+                radius = self.tree.segment_dict[segment_id].radius()
+                self.tree.segment_dict[segment_id].radius(radius-standard_radial_step_size)
+            if wss_score >= upper_bound:
+                radius = self.tree.segment_dict[segment_id].radius()
+                self.tree.segment_dict[segment_id].radius(radius+standard_radial_step_size)
+
+    def check_and_mark_vital_pathways(self):
+        """
+        Function to make a graph representation of the tree and then evaluate where the critical connections that if broken would disconnect the graph are.
+
+        returns: A dictionary with keys being segment ids and values being a boolean stating if the segment is critical to the structure.
+        """
+        graph = self._make_connectivity_graph()
+        critical_connections = graph.find_critical_connections()
+        
+        return critical_connections
+
+
+    def _make_connectivity_graph(self) -> GraphRepresentation:
+        """
+        Function to build a connectivity graph of the tree
+
+        returns: A graph representation of the tree.
+        """
+        graph = GraphRepresentation()
+        graph.build_undirected(self.tree)
+        return graph
+
+
+
+    def check_for_pruning(self, pruning_threshold):
+        pruning_dict = {}
+        for segment_id in self.tree.segment_dict.keys():
+            radius = self.tree.segment_dict[segment_id].radius()
+            if radius <= pruning_threshold:
+                pruning_dict.update({segment_id:True})
+            else:
+                pruning_dict.update({segment_id:False})
+            
+        return pruning_dict
+
+    def perform_pruning(self, pruning_dict, vital_pathway_dict):
+        for segment_id in self.tree.segment_dict.keys():
+            segment_is_prunable = pruning_dict[segment_id]
+            segment_is_vital = vital_pathway_dict[segment_id]
+            if segment_is_prunable and not segment_is_vital:
+                self.tree.remove_segment(segment_id)
+        return
+    
+    def calculate_tensions(self):
+        return
+    
+    def adjust_positions(self):
+        return
+
 
         
 

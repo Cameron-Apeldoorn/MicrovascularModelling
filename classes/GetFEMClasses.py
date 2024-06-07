@@ -1,6 +1,6 @@
 from cmath import nan
 from classes.ConfigClass import Config, Logger, MemoryHandler
-from classes.GeometryClasses import TissueHandler, Tree, Segment, Node, Junction, Tissue, DirectedGraph
+from classes.GeometryClasses import TissueHandler, Tree, Segment, Node, Junction, Tissue, GraphRepresentation
 import numpy as np
 import time
 from scipy.special import logit, expit
@@ -1334,21 +1334,13 @@ class GetFEMHandler1D(Tree):
 
         return x_output, self.h_element_dict
 
-    def _make_directed_graph(self,tree:Tree,direction:np.ndarray) -> DirectedGraph:
-        graph = DirectedGraph()
-        for seg_id in tree.segment_dict.keys():
-            node_1_id = tree.segment_dict[seg_id].node_1_id
-            node_2_id = tree.segment_dict[seg_id].node_2_id
-            if direction[seg_id] > 0:
-                graph.add_edge(node_1_id,node_2_id,seg_id)
-            elif direction[seg_id] < 0:
-                graph.add_edge(node_2_id,node_1_id,seg_id)
-            else:
-                raise ValueError("Undetermined vessel flow direction in directional graph building.")
+    def _make_directed_graph(self,tree:Tree,direction:np.ndarray) -> GraphRepresentation:
+        graph = GraphRepresentation()
+        graph.build_directed(tree,direction)
         return graph
 
 
-    def _populate_haematocrit_directed_dfs(self, tree:Tree, graph:DirectedGraph, h_value:float, verbose=False):
+    def _populate_haematocrit_directed_dfs(self, tree:Tree, graph:GraphRepresentation, h_value:float, verbose=False):
         start_nodes = tree.get_node_ids_inlet()
         stack = [(start_node, 0) for start_node in start_nodes]  # List of tuples: [(node, incoming_edges_remaining), ...]
         buffer = []

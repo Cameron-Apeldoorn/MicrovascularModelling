@@ -66,8 +66,8 @@ def main():
 
     for i in range(max_iter):
         if i != 50:
-            solver.iterative_solve_fluid(tolerance=1e-6, tolerance_h=1e-6, alpha=0.9, beta=0.7, max_iterations=100)
-            norms, convergence_rates = solver.iterative_solve_oxygen(tolerance=1e-6, max_iterations=400,alpha=0.75)
+            solver.iterative_solve_fluid(tolerance=1e-8, tolerance_h=1e-8, alpha=0.9, beta=0.7, max_iterations=100)
+            norms, convergence_rates = solver.iterative_solve_oxygen(tolerance=1e-8, max_iterations=400,alpha=0.75)
             solver.iterative_solve_vegf(alpha=1)
             solver.solve_post_processing()
             # mat_handler.save_post_process()
@@ -80,6 +80,7 @@ def main():
         config.logger.log("STARTING GROWTH STEP")
         growth_handler = GrowthHandler(my_tree, mat_handler, solver, tissue_handler.current_tissue(), config)
         # growth_handler.deactivate_visualisation()
+        growth_handler.set_weighting_eval_metric_acculmulate()
         growth_handler.load_growth_case()
         if i != 0:
             growth_handler.age = age

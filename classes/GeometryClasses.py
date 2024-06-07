@@ -79,6 +79,7 @@ class Node:
          Returns the [x,y,z] spatial location
     
     """
+
     __NODE_COUNT = 0
     __INLET_COUNT = 0
     __OUTLET_COUNT = 0
@@ -86,13 +87,19 @@ class Node:
     __Y_LIM = [0, 100]
     __Z_LIM = [0, 100]
 
-
     def __init__(self, node_id:int, spatial_location:List[float], _node_type:int, junction_id:int=None):
-        if node_id == None:
+        """
+        Initializes a Node object with a unique ID, spatial location, node type, and optional junction ID.
+
+        :param node_id: A unique id number representing the node.
+        :param spatial_location: An XYZ coordinate representing the location of the node in 3D space.
+        :param _node_type: An int indicating whether the node is an inlet, an outlet, or a junction.
+        :param junction_id: A unique id number representing the junction associated with the node, if it is a junction.
+        """
+        if node_id is None:
             self.node_id = self.__NODE_COUNT
         else:
             self.node_id = node_id
-        
 
         if spatial_location[0] < Node.__X_LIM[0] or spatial_location[0] > Node.__X_LIM[1]:
             raise ValueError("The x coordinate of this node is not within the spatial limits")
@@ -104,34 +111,63 @@ class Node:
             self.spatial_location = spatial_location
 
         self._node_type = _node_type
-
         self.junction_id = junction_id
 
     @classmethod
     def increment_count(cls, amount=1):
+        """
+        Adds or subtracts from the __NODE_COUNT attribute.
+
+        :param amount: The amount to add to the __NODE_COUNT attribute. Defaults to 1.
+        """
         cls.__NODE_COUNT += amount
 
     @classmethod
     def reset_count(cls):
+        """
+        Resets the __NODE_COUNT, __INLET_COUNT, and __OUTLET_COUNT attributes to 0.
+        """
         cls.__NODE_COUNT = 0
         cls.__INLET_COUNT = 0
         cls.__OUTLET_COUNT = 0
 
     @classmethod
     def increment_inlet(cls, amount=1):
+        """
+        Adds or subtracts from the __INLET_COUNT attribute.
+
+        :param amount: The amount to add to the __INLET_COUNT attribute. Defaults to 1.
+        """
         cls.__INLET_COUNT += amount
 
     @classmethod
     def increment_outlet(cls, amount=1):
+        """
+        Adds or subtracts from the __OUTLET_COUNT attribute.
+
+        :param amount: The amount to add to the __OUTLET_COUNT attribute. Defaults to 1.
+        """
         cls.__OUTLET_COUNT += amount
 
     @classmethod
     def set_limits(cls, xlim, ylim, zlim):
+        """
+        Sets the values of the limits on valid spatial location coordinates.
+
+        :param xlim: A range of valid X coordinate values.
+        :param ylim: A range of valid Y coordinate values.
+        :param zlim: A range of valid Z coordinate values.
+        """
         cls.__X_LIM = xlim
         cls.__Y_LIM = ylim
         cls.__Z_LIM = zlim
     
     def node_type(self):
+        """
+        Returns the type of node indicated by _node_type as a string.
+
+        :return: A string representing the type of node ('Inlet', 'Outlet', 'Internal').
+        """
         if self._node_type == 0:
             return "Inlet"
         elif self._node_type == 1:
@@ -142,25 +178,51 @@ class Node:
             raise ValueError("The node_type is not correctly set, valid values are: 0, 1, 2")
 
     def x_coord(self):
+        """
+        Returns the x component of the spatial location.
+
+        :return: The x coordinate of the node.
+        """
         return self.spatial_location[0]
 
     def y_coord(self):
+        """
+        Returns the y component of the spatial location.
+
+        :return: The y coordinate of the node.
+        """
         return self.spatial_location[1]
 
     def z_coord(self):
+        """
+        Returns the z component of the spatial location.
+
+        :return: The z coordinate of the node.
+        """
         return self.spatial_location[2]
 
     def location(self):
-        return np.array([self.spatial_location[0],self.spatial_location[1],self.spatial_location[2]])
+        """
+        Returns the [x, y, z] spatial location.
+
+        :return: A numpy array representing the XYZ coordinates of the node.
+        """
+        return np.array([self.spatial_location[0], self.spatial_location[1], self.spatial_location[2]])
 
     def __str__(self):
+        """
+        Returns a string representation of the node information.
+
+        :return: A string representing the node's ID, coordinates, type, and junction ID.
+        """
         return f"""
         Node Information:
           Node ID: {self.node_id}
           XYZ coordinate: {self.spatial_location}
           Node Type: {self.node_type()}
           Junction ID: {self.junction_id}
-      """  
+      """
+ 
 
 class Segment:
     """
@@ -937,6 +999,13 @@ class Tree(Node,Segment,Junction):
             segment_id = temp_segment.segment_id
 
         return segment_id
+    
+    def remove_segment(self, segment_id:int):
+        # NEED TO CHECK THAT THE SEGMENT BEING REMOVED EXISTS
+        if not segment_id in self.segment_dict:
+            raise ValueError(f"Attempted to remove nonexistant segment id: {segment_id}")
+        
+
 
     def add_junction(self, node_id:int, segment_1_id:int, segment_2_id:int, segment_3_id:int = None, junction_id:int = None):
         # NEED TO CHECK IF THE NODES AND SEGMENTS THAT ARE BEING ADDED EXIST
@@ -1777,7 +1846,7 @@ class Sprout():
       """  
 
 
-class DirectedGraph():
+class GraphRepresentation():
     """
     A class used to handle the formation of directed graphs to navigate the vascular tree.
 
@@ -1793,24 +1862,49 @@ class DirectedGraph():
     incoming_edges_count : dict
         A dictionary of the form {node_id:number of incoming segments}
 
+    edge_list : dict
+        A dictionary of the form {node_id_1:{node_id_2:edge_id}}
+
     ----------
     Class Methods
     ----------  
     ----------
     Instance Methods
     ----------  
-    add_edge(amount=0)
-        Adds an edge to the graph
+    add_directed_edge(u,v,edge_id)
+        Adds a directed edge to the graph
 
     reset_graph()
         Resets the graph
+
+    build_directed(tree, direction)
+        Takes information about the geometry of the tree and the directionality to add all of the directed edges to the graph
+
+    build_undirected(tree)
+        Takes information about the geometry of the tree to add all of the edges to the graph
+
+    add_undirected_edge(u,v,edge_id)
+        Adds an undirected edge to the graph
+
+    _dfs(self, u, parent, time, discovery_time, low, visited, bridges)
+        A recursive depth first search algorithm used to determine the location of critical bridges in the graph
+
+    find_critical_connections()
+        Finds critical bridges in the graph using _dfs and returns a dictionary of the form {edge_id:bool_is_critical}
 
     """
 
     def __init__(self):
         self.reset_graph()
 
-    def add_edge(self, u, v, edge_id):
+    def add_directed_edge(self, u:int, v:int, edge_id:int):
+        """
+        Function used to add an undirected edge to the graph using node adjacency and edge information
+
+        :param u: A graph vertex ID associated with the starting point of the edge.
+        :param v: A graph vertex ID associated with the ending point of the edge.
+        :param edge_id: A graph edge ID associated with the pair of vertex ID's u and v.
+        """
         if u not in self.adjacency_list:
             self.adjacency_list[u] = []
             self.incoming_edges_count[u] = 0
@@ -1827,10 +1921,118 @@ class DirectedGraph():
         return
 
     def reset_graph(self):
+        """
+        Resets the dictionaries containing the graph information.
+        """
         self.adjacency_list = {}
         self.incoming_edges_count = {}
         self.edge_list = {}
         return
+
+    def build_directed(self,tree:Tree,direction:np.ndarray):
+        """
+        Takes a tree object and a numpy array indicating direction associated with the segments of the tree to build a directed graph
+
+        :param tree: A Tree object.
+        :param direction: A numpy array indicating flow direction derived from the haemodynamic solution associated with the tree object.
+        """
+        for seg_id in tree.segment_dict.keys():
+            node_1_id = tree.segment_dict[seg_id].node_1_id
+            node_2_id = tree.segment_dict[seg_id].node_2_id
+            if direction[seg_id] > 0:
+                self.add_directed_edge(node_1_id,node_2_id,seg_id)
+            elif direction[seg_id] < 0:
+                self.add_directed_edge(node_2_id,node_1_id,seg_id)
+            else:
+                raise ValueError("Undetermined vessel flow direction in directional graph building.")
+
+    def build_undirected(self, tree:Tree):
+        """
+        Takes a tree object to build an undirected graph
+
+        :param tree: A Tree object.
+        """
+        self.connectivity_graph = []
+        for segment_id in tree.segment_dict.keys():
+            node_1_id = tree.segment_dict[segment_id].node_1_id
+            node_2_id = tree.segment_dict[segment_id].node_2_id
+            self.add_undirected_edge(node_1_id,node_2_id,segment_id) #(u, v, id) where u and v are the vertices and id is the edge ID.
+        
+        return
+
+    def add_undirected_edge(self, u:int, v:int, edge_id:int):
+        """
+        Function to add an undirected edge to the graph.
+
+        :param u: A graph vertex ID associated with the starting point of the edge.
+        :param v: A graph vertex ID associated with the ending point of the edge.
+        :param edge_id: A graph edge ID associated with the pair of vertex ID's u and v.
+        """
+        if u not in self.adjacency_list:
+            self.adjacency_list[u] = []
+            self.edge_list[u] = {}
+
+        if v not in self.adjacency_list:
+            self.adjacency_list[v] = []
+            self.edge_list[v] = {}
+
+        self.adjacency_list[u].append(v)
+        self.adjacency_list[v].append(u)
+        self.edge_list[u][v] = edge_id
+        self.edge_list[v][u] = edge_id
+
+    def _dfs(self, u:int, parent:int, time:int, discovery_time:list, low:list, visited:list, bridges:list) -> int:
+        """
+        Performs a Depth-First Search (DFS) to find bridges in the graph.
+
+        :param u: The current vertex.
+        :param parent: The parent vertex in the DFS tree.
+        :param time: The current discovery time.
+        :param discovery_time: List storing discovery times of visited vertices.
+        :param low: List storing the lowest discovery times reachable from each vertex.
+        :param visited: List indicating whether a vertex has been visited.
+        :param bridges: List to store the found bridges.
+        :return: Updated discovery time.
+        """
+        visited[u] = True
+        discovery_time[u] = low[u] = time
+        time += 1
+
+        for v in self.adjacency_list[u]:
+            if not visited[v]:
+                time = self._dfs(v, u, time, discovery_time, low, visited, bridges)
+                low[u] = min(low[u], low[v])
+                
+                if low[v] > discovery_time[u]:
+                    bridges.append((u, v, self.edge_list[u][v]))
+            elif v != parent:
+                low[u] = min(low[u], discovery_time[v])
+        
+        return time
+
+    def find_critical_connections(self) -> dict:
+        """
+        Finds all bridges (critical connections) in the undirected graph.
+
+        :return: A dictionary with edge IDs as keys and boolean values indicating whether the edge is critical.
+        """
+        n = len(self.adjacency_list)
+        discovery_time = [-1] * n
+        low = [-1] * n
+        visited = [False] * n
+        bridges = []
+
+        time = 0
+        for i in self.adjacency_list.keys():
+            if not visited[i]:
+                time = self._dfs(i, -1, time, discovery_time, low, visited, bridges)
+        
+        edge_id_map = {self.edge_list[u][v]: False for u in self.edge_list for v in self.edge_list[u]}
+        
+        for edge_id in bridges:
+            edge_id_map[edge_id] = True
+        
+        return edge_id_map
 
     def __str__(self):
         return f"""

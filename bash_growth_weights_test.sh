@@ -45,8 +45,8 @@ create_lock_file
 
 # Run the process level instances in parallel
 for ((i=0; i<$num_cases; i++)); do
-    # for ((j=110; j<$num_tests; j++)); do
-    for j in "${j_values[@]}"; do
+    for ((j=0; j<$num_tests; j++)); do
+    # for j in "${j_values[@]}"; do
         sub_config_file="${sub_config_files[$i]}"
         log_file="$sub_config_file.log"
         instance_dir="$output_dir/${sub_config_file%.*}"  # Create a folder for each instance
