@@ -87,6 +87,7 @@ def main():
         # tracker.track_object(growth_handler)
         growth_handler.run_growth_process()
         growth_handler.save_sprout_metrics_to_json()
+        growth_handler.get_vessels_from_segments()
         age = growth_handler.age
         config.logger.log("ENDING GROWTH STEP")
         mat_handler.reset_system()

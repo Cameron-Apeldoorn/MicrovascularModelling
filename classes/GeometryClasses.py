@@ -247,22 +247,22 @@ class Segment:
         A unique id number representing the segment
 
     radius : int
-        A value for the radius of the segment in m
+        A value for the radius of the segment in meters
 
-    node_1_id :
+    node_1_id : int
         The id number associated with the first node of the segment
 
-    node_2_id :
+    node_2_id : int
         The id number associated with the second node of the segment
 
     ----------
     Class Methods
     ----------  
-    increment_count(amount=0)
-        Adds or subtracts from the __SEGMENT_COUNT Attribute
+    increment_count(amount=1)
+        Adds or subtracts from the __SEGMENT_COUNT attribute
 
     reset_count()
-        Resets the __SEGMENT_COUNT Attribute
+        Resets the __SEGMENT_COUNT attribute
 
     set_default_radius(default_radius)
         Sets the default radius of a newly created segment
@@ -270,8 +270,11 @@ class Segment:
     ----------
     Instance Methods
     ----------  
+    radius
+        Returns the radius of the segment
+    
     set_radius(radius)
-        Set the radius of the segment
+        Sets the radius of the segment
     
     area()
         Returns the area of the segment based on its radius
@@ -285,15 +288,21 @@ class Segment:
     __DEFAULT_RADIUS = 4e-6
     __RADIUS_RANGE = [4e-6, 20e-4]
 
-
     def __init__(self, segment_id:int, radius:float, node_1_id:int, node_2_id:int):
-        if segment_id == None:
+        """
+        Initializes a Segment object with a unique ID, radius, and node IDs.
+
+        :param segment_id: A unique id number representing the segment.
+        :param radius: A value for the radius of the segment in meters.
+        :param node_1_id: The id number associated with the first node of the segment.
+        :param node_2_id: The id number associated with the second node of the segment.
+        """
+        if segment_id is None:
             self.segment_id = self.__SEGMENT_COUNT
         else:
             self.segment_id = segment_id
-        
 
-        if radius == None:
+        if radius is None:
             radius = self.__DEFAULT_RADIUS
 
         if radius < Segment.__RADIUS_RANGE[0]:
@@ -308,22 +317,46 @@ class Segment:
 
     @classmethod
     def increment_count(cls, amount:int=1):
+        """
+        Adds or subtracts from the __SEGMENT_COUNT attribute.
+
+        :param amount: The amount to add to the __SEGMENT_COUNT attribute. Defaults to 1.
+        """
         cls.__SEGMENT_COUNT += amount
 
     @classmethod
     def reset_count(cls):
+        """
+        Resets the __SEGMENT_COUNT attribute to 0.
+        """
         cls.__SEGMENT_COUNT = 0
 
     @classmethod
     def set_default_radius(cls, default_radius:int):
+        """
+        Sets the default radius of a newly created segment.
+
+        :param default_radius: The default radius value to be set.
+        """
         cls.__DEFAULT_RADIUS = default_radius
 
     @property
     def radius(self):
+        """
+        Returns the radius of the segment.
+
+        :return: The radius of the segment.
+        """
         return self._radius
 
     @radius.setter
     def radius(self, radius:float):
+        """
+        Sets the radius of the segment, ensuring it is within the valid range.
+
+        :param radius: The radius value to be set.
+        :raises ValueError: If the radius is outside the valid range.
+        """
         if radius < Segment.__RADIUS_RANGE[0]:
             raise ValueError("The provided radius was too small.")
         elif radius > Segment.__RADIUS_RANGE[1]:
@@ -332,19 +365,34 @@ class Segment:
             self._radius = radius
 
     def area(self):
+        """
+        Returns the area of the segment based on its radius.
+
+        :return: The area of the segment.
+        """
         return np.pi * self.radius * self.radius
 
     def circumference(self):
+        """
+        Returns the circumference of the segment based on its radius.
+
+        :return: The circumference of the segment.
+        """
         return 2 * np.pi * self.radius
 
     def __str__(self):
+        """
+        Returns a string representation of the segment information.
+
+        :return: A string representing the segment's ID, radius, and associated node IDs.
+        """
         return f"""
         Segment Information:
           Segment ID: {self.segment_id}
           Segment Radius: {self.radius}
           Node 1 ID: {self.node_1_id}
           Node 2 ID: {self.node_2_id}
-      """  
+      """
     
 
 
@@ -373,17 +421,17 @@ class Junction:
     segment_2_id : int
         The id number associated with the second segment of the junction
 
-    segment_3_id : int
-        The id number associated with the third segment of the junction
+    segment_3_id : int, optional
+        The id number associated with the third segment of the junction (default is None)
 
     ----------
     Class Methods
     ----------  
-    increment_count(amount=0)
-        Adds or subtracts from the __JUNCTION_COUNT Attribute
+    increment_count(amount=1)
+        Adds or subtracts from the __JUNCTION_COUNT attribute
 
     reset_count()
-        Resets the __JUNCTION_COUNT Attribute
+        Resets the __JUNCTION_COUNT attribute
 
     ----------
     Instance Methods
@@ -394,12 +442,23 @@ class Junction:
     is_bifurcation()
         Returns true if the junction connects three segments
 
+    segments_in_junction()
+        Returns the number of segments connected by the junction
     """
 
     __JUNCTION_COUNT = 0
 
-    def __init__(self, junction_id:int, node_id:int, segment_1_id:int, segment_2_id:int, segment_3_id:int = None):
-        if junction_id == None:
+    def __init__(self, junction_id:int, node_id:int, segment_1_id:int, segment_2_id:int, segment_3_id:int=None):
+        """
+        Initializes a Junction object with a unique ID, node ID, and segment IDs.
+
+        :param junction_id: A unique id number representing the junction.
+        :param node_id: A unique id number representing the node associated with the junction.
+        :param segment_1_id: The id number associated with the first segment of the junction.
+        :param segment_2_id: The id number associated with the second segment of the junction.
+        :param segment_3_id: The id number associated with the third segment of the junction (optional).
+        """
+        if junction_id is None:
             self.junction_id = self.__JUNCTION_COUNT
         else:
             self.junction_id = junction_id
@@ -410,31 +469,51 @@ class Junction:
         self.segment_3_id = segment_3_id
 
     @classmethod
-    def increment_count(cls, amount=1):
+    def increment_count(cls, amount:int=1):
+        """
+        Adds or subtracts from the __JUNCTION_COUNT attribute.
+
+        :param amount: The amount to add to the __JUNCTION_COUNT attribute. Defaults to 1.
+        """
         cls.__JUNCTION_COUNT += amount
 
     @classmethod
     def reset_count(cls):
+        """
+        Resets the __JUNCTION_COUNT attribute to 0.
+        """
         cls.__JUNCTION_COUNT = 0
 
-    def is_connection(self)-> bool:
-        if self.segment_3_id == None:
-            return True
-        else:
-            return False
+    def is_connection(self) -> bool:
+        """
+        Checks if the junction connects only two segments.
+
+        :return: True if the junction connects only two segments, otherwise False.
+        """
+        return self.segment_3_id is None
 
     def is_bifurcation(self) -> bool:
-        if self.segment_3_id != None:
-            return True
-        else:
-            return False
+        """
+        Checks if the junction connects three segments.
 
-    def segments_in_junction(self):
-        if self.segment_3_id == None:
-            return 2
-        return 3
+        :return: True if the junction connects three segments, otherwise False.
+        """
+        return self.segment_3_id is not None
+
+    def segments_in_junction(self) -> int:
+        """
+        Returns the number of segments connected by the junction.
+
+        :return: The number of segments connected by the junction.
+        """
+        return 2 if self.segment_3_id is None else 3
 
     def __str__(self):
+        """
+        Returns a string representation of the junction information.
+
+        :return: A string representing the junction's ID, node ID, and associated segment IDs.
+        """
         return f"""
         Junction Information:
           Junction ID: {self.junction_id}
@@ -442,8 +521,8 @@ class Junction:
           Segment 1 ID: {self.segment_1_id}
           Segment 2 ID: {self.segment_2_id}
           Segment 3 ID: {self.segment_3_id}
-      """  
-class Tissue():
+      """
+class Tissue:
     """
     A class used to handle the information needed to define the tissue space.
 
@@ -454,130 +533,198 @@ class Tissue():
         Min and Max X coordinate values for the tissue
 
     __Y_LIM : [int, int]
-        Min and Max X coordinate values for the tissue
+        Min and Max Y coordinate values for the tissue
 
     __Z_LIM : [int, int]
-        Min and Max X coordinate values for the tissue
+        Min and Max Z coordinate values for the tissue
 
     __TISSUE_COUNT : int
         An integer stating the total number of tissues generated in the system
+
     ----------
     Instance Attributes
     ----------
-    tissue_id: int
+    tissue_id : int
         A unique id number representing the tissue
 
-    x_values: [int, int]
+    x_values : [int, int]
         The x coordinates defining the opposite sides of the tissue block
 
-    y_values: [int, int]
+    y_values : [int, int]
         The y coordinates defining the opposite sides of the tissue block
 
-    z_values: [int, int]
+    z_values : [int, int]
         The z coordinates defining the opposite sides of the tissue block
 
-    num_cells: [int, int, int]
-        A list of integers specifiying the number of cells in the tissue mesh in each of the cardinal directions
+    num_cells : [int, int, int]
+        A list of integers specifying the number of cells in the tissue mesh in each of the cardinal directions
 
-    cell_type: int
+    cell_type : int
         An int specifying the type of cells making up the mesh of the tissue, 0 = Tetrahedron
-
 
     ----------
     Class Methods
-    ----------      
-    increment_count(amount=0)
-        Adds or subtracts from the __TISSUE_COUNT Attribute
+    ----------
+    increment_count(amount=1)
+        Adds or subtracts from the __TISSUE_COUNT attribute
 
     reset_count()
-        Resets the __TISSUE_COUNT Attribute
+        Resets the __TISSUE_COUNT attribute
 
-    set_limits([x_min,x_max], [y_min,y_max], [z_min,z_max])
+    set_limits([x_min, x_max], [y_min, y_max], [z_min, z_max])
         Sets the values of the limits on valid spatial location coordinates
 
     ----------
     Instance Methods
-    ----------  
-    bottom_corner():
+    ----------
+    bottom_corner()
         Returns the XYZ coordinates of the bottom corner of the tissue
 
-    top_corner():
+    top_corner()
         Returns the XYZ coordinates of the top corner of the tissue
 
-    define_box([x_min,x_max], [y_min,y_max], [z_min,z_max])
+    define_box([x_min, x_max], [y_min, y_max], [z_min, z_max])
         Sets the values of the limits on valid spatial location coordinates
 
-    define_cells([x_cells,y_cells,z_cells], cell_type)
-        Sets the cell characterstics of the tissue mesh 
-    
+    define_cells([x_cells, y_cells, z_cells], cell_type)
+        Sets the cell characteristics of the tissue mesh
+
+    tissue_limits()
+        Returns the limits of the tissue block in XYZ directions
+
+    check_point_in_bounds(point)
+        Checks if a given point is within the bounds of the tissue block
     """
 
     __X_LIM = [0, 100]
     __Y_LIM = [0, 100]
     __Z_LIM = [0, 100]
+    __TISSUE_COUNT = 0
 
+    def __init__(self, x_values: List[float], y_values: List[float], z_values: List[float], num_cells: List[int], cell_type: int = 0, tissue_id: int = None):
+        """
+        Initializes a Tissue object with specified coordinates, number of cells, and cell type.
 
-    def __init__(self, x_values:List[float], y_values:List[float], z_values:List[int], num_cells:int, cell_type=0, tissue_id:int = None):
-        if tissue_id == None:
+        :param x_values: The x coordinates defining the opposite sides of the tissue block.
+        :param y_values: The y coordinates defining the opposite sides of the tissue block.
+        :param z_values: The z coordinates defining the opposite sides of the tissue block.
+        :param num_cells: A list of integers specifying the number of cells in the tissue mesh in each of the cardinal directions.
+        :param cell_type: An int specifying the type of cells making up the mesh of the tissue (default is 0, Tetrahedron).
+        :param tissue_id: A unique id number representing the tissue (default is None).
+        """
+        if tissue_id is None:
             self.tissue_id = self.__TISSUE_COUNT
         else:
             self.tissue_id = tissue_id
-        
+
         self.define_box(x_values, y_values, z_values)
         self.num_cells = num_cells
-
         self._cell_type = cell_type
 
     @classmethod
-    def increment_count(cls, amount=1):
+    def increment_count(cls, amount: int = 1):
+        """
+        Adds or subtracts from the __TISSUE_COUNT attribute.
+
+        :param amount: The amount to add to the __TISSUE_COUNT attribute (default is 1).
+        """
         cls.__TISSUE_COUNT += amount
 
     @classmethod
     def reset_count(cls):
+        """
+        Resets the __TISSUE_COUNT attribute to 0.
+        """
         cls.__TISSUE_COUNT = 0
 
     @classmethod
-    def set_limits(cls, xlim:float, ylim:float, zlim:float):
+    def set_limits(cls, xlim: List[int], ylim: List[int], zlim: List[int]):
+        """
+        Sets the values of the limits on valid spatial location coordinates.
+
+        :param xlim: A list of integers specifying the min and max X coordinate values.
+        :param ylim: A list of integers specifying the min and max Y coordinate values.
+        :param zlim: A list of integers specifying the min and max Z coordinate values.
+        """
         cls.__X_LIM = xlim
         cls.__Y_LIM = ylim
         cls.__Z_LIM = zlim
-    
-    def define_box(self, x_values:List[float], y_values:List[float], z_values:List[float]):
-        if x_values[0] < Tissue.__X_LIM[0] or x_values[0] > Tissue.__X_LIM[1] and x_values[1] < Tissue.__X_LIM[0] or x_values[1] > Tissue.__X_LIM[1]:
+
+    def define_box(self, x_values: List[float], y_values: List[float], z_values: List[float]):
+        """
+        Sets the values of the limits on valid spatial location coordinates for the tissue block.
+
+        :param x_values: The x coordinates defining the opposite sides of the tissue block.
+        :param y_values: The y coordinates defining the opposite sides of the tissue block.
+        :param z_values: The z coordinates defining the opposite sides of the tissue block.
+        """
+        if x_values[0] < Tissue.__X_LIM[0] or x_values[0] > Tissue.__X_LIM[1] or x_values[1] < Tissue.__X_LIM[0] or x_values[1] > Tissue.__X_LIM[1]:
             raise ValueError("The x coordinate of the tissue is not within the spatial limits")
-        elif y_values[0] < Tissue.__Y_LIM[0] or y_values[0] > Tissue.__Y_LIM[1] and y_values[1] < Tissue.__Y_LIM[0] or y_values[1] > Tissue.__Y_LIM[1]:
+        if y_values[0] < Tissue.__Y_LIM[0] or y_values[0] > Tissue.__Y_LIM[1] or y_values[1] < Tissue.__Y_LIM[0] or y_values[1] > Tissue.__Y_LIM[1]:
             raise ValueError("The y coordinate of the tissue is not within the spatial limits")
-        elif z_values[0] < Tissue.__Z_LIM[0] or z_values[0] > Tissue.__Z_LIM[1] and z_values[1] < Tissue.__Z_LIM[0] or z_values[1] > Tissue.__Z_LIM[1]:
+        if z_values[0] < Tissue.__Z_LIM[0] or z_values[0] > Tissue.__Z_LIM[1] or z_values[1] < Tissue.__Z_LIM[0] or z_values[1] > Tissue.__Z_LIM[1]:
             raise ValueError("The z coordinate of the tissue is not within the spatial limits")
-        else:
-            self.x_values = x_values
-            self.y_values = y_values
-            self.z_values = z_values
+
+        self.x_values = x_values
+        self.y_values = y_values
+        self.z_values = z_values
 
     @property
     def cell_type(self):
+        """
+        Returns the type of cells making up the mesh of the tissue.
+
+        :return: A string representing the cell type.
+        """
         if self._cell_type == 0:
             return "Tetrahedron"
         else:
-            raise ValueError("The node_type is not correctly set, valid values are currently: 0")
+            raise ValueError("The cell_type is not correctly set, valid values are currently: 0")
 
-    def define_cells(self, num_cells:int, cell_type = 0):
+    def define_cells(self, num_cells: List[int], cell_type: int = 0):
+        """
+        Sets the cell characteristics of the tissue mesh.
+
+        :param num_cells: A list of integers specifying the number of cells in the tissue mesh in each of the cardinal directions.
+        :param cell_type: An int specifying the type of cells making up the mesh of the tissue (default is 0, Tetrahedron).
+        """
         self.num_cells = num_cells
         self._cell_type = cell_type
 
     def bottom_corner(self) -> List[float]:
-        return [self.x_values[0],self.y_values[0],self.z_values[0]]
+        """
+        Returns the XYZ coordinates of the bottom corner of the tissue.
+
+        :return: A list of floats representing the bottom corner coordinates.
+        """
+        return [self.x_values[0], self.y_values[0], self.z_values[0]]
 
     def top_corner(self) -> List[float]:
-        return [self.x_values[1],self.y_values[1],self.z_values[1]]
+        """
+        Returns the XYZ coordinates of the top corner of the tissue.
 
-    def tissue_limits(self) -> Tuple[List,List,List]:
-        xlims = [self.x_values[0],self.x_values[1]]
-        ylims = [self.y_values[0],self.y_values[1]]
-        zlims = [self.z_values[0],self.z_values[1]]
-        return xlims,ylims,zlims
+        :return: A list of floats representing the top corner coordinates.
+        """
+        return [self.x_values[1], self.y_values[1], self.z_values[1]]
 
-    def check_point_in_bounds(self, point:List[float]) -> bool:
+    def tissue_limits(self) -> Tuple[List[float], List[float], List[float]]:
+        """
+        Returns the limits of the tissue block in XYZ directions.
+
+        :return: Three lists representing the limits in the X, Y, and Z directions.
+        """
+        xlims = [self.x_values[0], self.x_values[1]]
+        ylims = [self.y_values[0], self.y_values[1]]
+        zlims = [self.z_values[0], self.z_values[1]]
+        return xlims, ylims, zlims
+
+    def check_point_in_bounds(self, point: List[float]) -> bool:
+        """
+        Checks if a given point is within the bounds of the tissue block.
+
+        :param point: A list of floats representing the point's coordinates.
+        :return: True if the point is within the bounds, otherwise False.
+        """
         corner1 = np.array(self.bottom_corner())
         corner2 = np.array(self.top_corner())
         point = np.array(point)
@@ -585,6 +732,11 @@ class Tissue():
         return np.all(np.logical_and(corner1 <= point, point <= corner2))
 
     def __str__(self):
+        """
+        Returns a string representation of the tissue information.
+
+        :return: A string representing the tissue's ID, coordinates, number of cells, and cell type.
+        """
         return f"""
         Tissue Information:
           Tissue ID: {self.tissue_id}
@@ -592,78 +744,92 @@ class Tissue():
           Top coordinate: {self.top_corner()}
           Mesh elements: {self.num_cells}
           Cell Type: {self.cell_type()}
-      """  
+      """
 
 class TissueHandler(Tissue):
     """
     A class used to handle the information needed to define the tissue space.
 
     ----------
-    Class Attributes
-    ----------
-
-    ----------
     Instance Attributes
     ----------
-    tissue_dict: Dictionary of Tissue instances
+    tissue_dict : Dict[int, Tissue]
         A dictionary containing Tissue class instances
 
-    tissue_age: int
+    tissue_age : int
         An integer recording the number of generations the Tissue has gone through
 
     ----------
     Class Methods
-    ----------      
-    load_file(filepath)
+    ----------
+    load_file(filepath: str, age: int)
         Returns class instance from file
 
     ----------
     Instance Methods
-    ----------  
-    save_file(filepath)
+    ----------
+    save_file(filepath: str)
         Saves class instance to file
 
-    add_tissue(x_values, y_values, z_values, num_cells, cell_type, tissue_id = None)
+    add_tissue(x_values: List[int], y_values: List[int], z_values: List[int], num_cells: int, cell_type: int = 0, tissue_id: int = None)
         Adds a new Tissue instance to the handler
 
     grow_older()
         Increment the tissue age
 
-    volume(tissue_id, verbose = False)
+    volume(tissue_id: int, verbose: bool = False, units: str = "um3")
         Returns the volume of a tissue instance
 
-    count_tissue()
+    count_tissues()
         Returns the length of the tissue dictionary
 
     current_tissue()
         Returns the tissue which is currently most recent
-    
     """
 
-    def __init__(self, tissues:Dict[int,Tissue]=None, age:int=None):
+    def __init__(self, tissues: Dict[int, Tissue] = None, age: int = None):
+        """
+        Initializes a TissueHandler object with specified tissues and age.
+
+        :param tissues: A dictionary containing Tissue class instances (default is None).
+        :param age: An integer recording the number of generations the Tissue has gone through (default is None).
+        """
         Tissue.reset_count()
         self.tissue_dict = {}
-        if tissues != None:
-            for key, object in tissues.items():
-                self.tissue_dict.update({int(key): Tissue(object["x_values"],object["y_values"],object["z_values"],object["_num_cells"],object["_num_cells"],object["tissue_id"])})
+        if tissues is not None:
+            for key, obj in tissues.items():
+                self.tissue_dict.update({int(key): Tissue(obj["x_values"], obj["y_values"], obj["z_values"], obj["_num_cells"], obj["_num_cells"], obj["tissue_id"])})
 
-        if age != None:
-            self._tisue_age = age
+        if age is not None:
+            self._tissue_age = age
         else:
-            self._tisue_age = 0
+            self._tissue_age = 0
 
         Tissue.increment_count(self.count_tissues())
 
     @staticmethod
-    def to_jsons(dict):
+    def to_jsons(dict: Dict[int, Tissue]) -> str:
+        """
+        Converts a dictionary of Tissue objects to a JSON string.
+
+        :param dict: A dictionary containing Tissue class instances.
+        :return: A JSON string representation of the dictionary.
+        """
         json_string = ''
-        for key, object in dict.items():
-            json_string += json.dumps({key:object.__dict__}) 
+        for key, obj in dict.items():
+            json_string += json.dumps({key: obj.__dict__}) 
             json_string += ";\;"
         return json_string
 
     @classmethod
-    def load_file(cls, tissue_path:str, age:int):
+    def load_file(cls, tissue_path: str, age: int):
+        """
+        Returns a class instance from a file.
+
+        :param tissue_path: The file path to load the tissue data from.
+        :param age: An integer recording the number of generations the Tissue has gone through.
+        :return: An instance of the TissueHandler class.
+        """
         with open(tissue_path, "r") as f:
             data = json.load(f)
             tissues = {}
@@ -672,25 +838,48 @@ class TissueHandler(Tissue):
         
             return cls(tissues, age)
 
-    def save_file(self, tissue_path:str):
-        with open(tissue_path, "w") as f:
-            save_string = self.to_jsons(self.node_dict)
-            json.dump(save_string, f)
-        
+    def save_file(self, tissue_path: str):
+        """
+        Saves the class instance to a file.
 
-    def add_tissue(self, x_values:List[int], y_values:List[int], z_values:List[int], num_cells:int, cell_type=0, tissue_id:int = None):
+        :param tissue_path: The file path to save the tissue data to.
+        """
+        with open(tissue_path, "w") as f:
+            save_string = self.to_jsons(self.tissue_dict)
+            json.dump(save_string, f)
+
+    def add_tissue(self, x_values: List[int], y_values: List[int], z_values: List[int], num_cells: int, cell_type: int = 0, tissue_id: int = None) -> int:
+        """
+        Adds a new Tissue instance to the handler.
+
+        :param x_values: The x coordinates defining the opposite sides of the tissue block.
+        :param y_values: The y coordinates defining the opposite sides of the tissue block.
+        :param z_values: The z coordinates defining the opposite sides of the tissue block.
+        :param num_cells: A list of integers specifying the number of cells in the tissue mesh in each of the cardinal directions.
+        :param cell_type: An int specifying the type of cells making up the mesh of the tissue (default is 0, Tetrahedron).
+        :param tissue_id: A unique id number representing the tissue (default is None).
+        :return: The tissue_id of the newly added tissue.
+        """
         temp_tissue = Tissue(x_values, y_values, z_values, num_cells, cell_type, tissue_id)
         self.tissue_dict.update({temp_tissue.tissue_id: temp_tissue})
         Tissue.increment_count()
 
         return temp_tissue.tissue_id
 
-    def volume(self, tissue_id:int, verbose=False, units="um3") -> float:
+    def volume(self, tissue_id: int, verbose: bool = False, units: str = "um3") -> float:
+        """
+        Returns the volume of a tissue instance.
+
+        :param tissue_id: The unique id number representing the tissue.
+        :param verbose: If True, prints the volume of the tissue (default is False).
+        :param units: The units of the volume ("um3" or "m3", default is "um3").
+        :return: The volume of the tissue instance.
+        """
         if tissue_id in self.tissue_dict:
             bottom_corner = self.tissue_dict[tissue_id].bottom_corner()
             top_corner = self.tissue_dict[tissue_id].top_corner()
 
-            volume = (top_corner[0]-bottom_corner[0])*(top_corner[1]-bottom_corner[1])*(top_corner[2]-bottom_corner[2])
+            volume = (top_corner[0] - bottom_corner[0]) * (top_corner[1] - bottom_corner[1]) * (top_corner[2] - bottom_corner[2])
         else:
             raise ValueError("The provided tissue_id does not correspond to an existing tissue")
         
@@ -708,28 +897,52 @@ class TissueHandler(Tissue):
 
     @property
     def tissue_age(self) -> int:
+        """
+        Returns the age of the tissue.
+
+        :return: The age of the tissue.
+        """
         return self._tissue_age
         
     @tissue_age.setter
-    def tissue_age(self, new_age:int):
+    def tissue_age(self, new_age: int):
+        """
+        Sets the age of the tissue.
+
+        :param new_age: The new age of the tissue.
+        """
         if new_age < 0:
             raise ValueError("The age of the tissue must be >= 0")
         else:
             self._tissue_age = new_age
 
-    def count_tissues(self):
+    def count_tissues(self) -> int:
+        """
+        Returns the number of tissues in the tissue dictionary.
+
+        :return: The length of the tissue dictionary.
+        """
         return int(length_hint(self.tissue_dict))
 
     def current_tissue(self) -> Tissue:
-        return self.tissue_dict[self.count_tissues()-1]
+        """
+        Returns the most recent tissue.
 
+        :return: The tissue which is currently most recent.
+        """
+        return self.tissue_dict[self.count_tissues() - 1]
 
     def __str__(self):
+        """
+        Returns a string representation of the tissue handler information.
+
+        :return: A string representing the number of tissues and the tissue handler age.
+        """
         return f"""
         Tissue Handler Information:
           Number of Tissues: {self.count_tissues()}
           Tissue Handler Age: {self.tissue_age}
-      """  
+      """
 
 class Tree(Node,Segment,Junction):
     """
@@ -846,36 +1059,26 @@ class Tree(Node,Segment,Junction):
 
     @staticmethod
     def to_jsons(dict:Dict):
+        """
+        Converts a dictionary object to a json string for file saving purposes
+
+        :param dict: The dict to be converted to json
+        :return: The json string to be used for saving to file.
+        """
         json_string = ''
         for key, object in dict.items():
             json_string += json.dumps({key:object.__dict__}) 
             json_string += ";\;"
         return json_string
-
-    # @classmethod
-    # def load_file(cls, node_path, segment_path, junction_path, age):
-    #     with open(node_path, "r") as f:
-    #         data = json.load(f)
-    #         nodes = {}
-    #         for partial in data.split(";\;")[:-1]:
-    #             nodes.update(json.loads(partial))
-        
-    #     with open(segment_path, "r") as f:
-    #         data = json.load(f)
-    #         segments = {}
-    #         for partial in data.split(";\;")[:-1]:
-    #             segments.update(json.loads(partial))
-        
-    #     with open(junction_path, "r") as f:
-    #         data = json.load(f)
-    #         junctions = {}
-    #         for partial in data.split(";\;")[:-1]:
-    #             junctions.update(json.loads(partial))
-        
-    #         return cls(nodes, segments, junctions, age)
     
     @classmethod
     def load_from_config(cls, config:Config):
+        """
+        Loads an instance of the tree from file.
+
+        :param config: A config object which contains the filepath to the location the tree data is saved
+        :return: A Tree class object loaded from file.
+        """
         node_path = config.return_filepath("node")
         segment_path = config.return_filepath("segment")
         junction_path = config.return_filepath("junction")
@@ -903,18 +1106,13 @@ class Tree(Node,Segment,Junction):
         class_object.logger = config.logger
 
         return class_object
-    # def save_file(self, node_path, segment_path, junction_path):
-    #     with open(node_path, "w") as f:
-    #         save_string = self.to_jsons(self.node_dict)
-    #         json.dump(save_string, f)
-    #     with open(segment_path, "w") as f:
-    #         save_string = self.to_jsons(self.segment_dict)
-    #         json.dump(save_string, f)
-    #     with open(junction_path, "w") as f:
-    #         save_string = self.to_jsons(self.junction_dict)
-    #         json.dump(save_string, f)
 
     def save_from_config(self, config:Config):
+        """
+        Saves the current Tree class object to file
+
+        :param config: A config object which contains the filepath to the location the tree data is saved.
+        """
         node_path = config.return_filepath("node")
         segment_path = config.return_filepath("segment")
         junction_path = config.return_filepath("junction")
@@ -931,6 +1129,13 @@ class Tree(Node,Segment,Junction):
         
 
     def add_node(self, spatial_location:List[float], node_id:int = None):
+        """
+        Adds a node to the tree
+
+        :param spatial_location: A list detailing the x,y,z coordinates of the node.
+        :param node_id: An optional parameter specifying the desired node ID.
+        :return: The ID of the created node.
+        """
         for other_node_id, node in self.node_dict.items():
             if all(np.isclose(node.location(),spatial_location,atol=1e-10)):
                 return other_node_id
@@ -943,6 +1148,13 @@ class Tree(Node,Segment,Junction):
         
     
     def add_inlet(self, spatial_location:List[float], node_id:int = None):
+        """
+        Adds an inlet node to the tree
+
+        :param spatial_location: A list detailing the x,y,z coordinates of the node.
+        :param node_id: An optional parameter specifying the desired node ID.
+        :return: The ID of the created inlet node.
+        """
         for other_node_id, node in self.node_dict.items():
             if all(np.isclose(node.location(),spatial_location,atol=1e-10)):
                 if node._node_type != 0:
@@ -957,6 +1169,13 @@ class Tree(Node,Segment,Junction):
         return temp_node.node_id
 
     def add_outlet(self, spatial_location:List[float], node_id:int = None):
+        """
+        Adds an outlet node to the tree
+
+        :param spatial_location: A list detailing the x,y,z coordinates of the node.
+        :param node_id: An optional parameter specifying the desired node ID.
+        :return: The ID of the created outlet node.
+        """
         for other_node_id, node in self.node_dict.items():
             if all(np.isclose(node.location(),spatial_location,atol=1e-10)):
                 if node._node_type != 1:
@@ -971,6 +1190,15 @@ class Tree(Node,Segment,Junction):
         return temp_node.node_id
 
     def add_segment(self, node_1_id:int, node_2_id:int, segment_id:int = None, radius:float = None):
+        """
+        Adds a segment to the tree
+
+        :param node_1_id: The node ID of one end of the segment.
+        :param node_2_id: The node ID of the other end of the segment.
+        :param segment_id: An optional parameter specifying the desired segment ID.
+        :param radius: An optional parameter specifying the radius value of the segment.
+        :return: The ID of the created segment.
+        """
         # NEED TO CHECK IF THE NODES THAT ARE BEING ADDED EXIST
         if not (node_1_id in self.node_dict and node_2_id in self.node_dict):
             raise ValueError("Neither provided node id corresponded to an existing node")
@@ -1001,6 +1229,11 @@ class Tree(Node,Segment,Junction):
         return segment_id
     
     def remove_segment(self, segment_id:int):
+        """
+        Removes a segment from the tree
+
+        :param segment_id: The segment ID of the segment to be removed.
+        """
         # NEED TO CHECK THAT THE SEGMENT BEING REMOVED EXISTS
         if not segment_id in self.segment_dict:
             raise ValueError(f"Attempted to remove nonexistant segment id: {segment_id}")
@@ -1008,6 +1241,16 @@ class Tree(Node,Segment,Junction):
 
 
     def add_junction(self, node_id:int, segment_1_id:int, segment_2_id:int, segment_3_id:int = None, junction_id:int = None):
+        """
+        Adds a junction to the tree
+
+        :param node_id: The node ID upon which the junction is located.
+        :param segment_1_id: The segment ID of the first segment connected to the junction.
+        :param segment_2_id: The segment ID of the second segment connected to the junction.
+        :param segment_3_id: An optional segment ID of the third segment connected to the junction if it is a bifurcation.
+        :param junction_id: An optional parameter specifying the desired junction ID.
+        :return: The ID of the created Junction.
+        """
         # NEED TO CHECK IF THE NODES AND SEGMENTS THAT ARE BEING ADDED EXIST
         if not node_id in self.node_dict:
             raise ValueError("The provided node_id does not correspond to an existing node")
@@ -1049,21 +1292,44 @@ class Tree(Node,Segment,Junction):
 
     @property
     def tree_age(self):
+        """
+        Returns the age parameter of the tree
+
+        :return: The age of the tree.
+        """
         return self._tree_age
         
     @tree_age.setter
     def tree_age(self, new_age:int):
+        """
+        Sets the age of the tree
+
+        :param new_age: The age the tree is to be set to
+        """
         if new_age < 0:
             raise ValueError("The age of the tree must be >= 0")
         else:
             self._tree_age = new_age
 
     def grow_older(self, amount = 1, verbose=False):
+        """
+        Changes the age of the tree
+
+        :param amount: The amount to change the age of the tree
+        :param verbose: Boolean determining if the resulting age should be printed
+        """
         self.tree_age += amount
         if verbose:
             print("The tree has grown to be", self.tree_age, "generations old")
 
     def length(self, segment_id:int, verbose=False) -> float:
+        """
+        Returns the length of the specified segment
+
+        :param segment_id: The ID of the segment to get the length of.
+        :param verbose: Boolean determining if the length should be printed
+        :return: The length of the segment
+        """
         
         if segment_id in self.segment_dict:
             node_1_id = self.segment_dict[segment_id].node_1_id
@@ -1094,6 +1360,13 @@ class Tree(Node,Segment,Junction):
 
 
     def area(self, segment_id:int, verbose=False) -> float:
+        """
+        Returns the cross sectional area of the specified segment
+
+        :param segment_id: The ID of the segment to get the cross sectional area of.
+        :param verbose: Boolean determining if the area should be printed
+        :return: The cross sectional area of the segment
+        """
         if segment_id in self.segment_dict:
             area = self.segment_dict[segment_id].area()
         else:
@@ -1104,7 +1377,14 @@ class Tree(Node,Segment,Junction):
 
         return area
 
-    def volume(self, segment_id:int, verbose=False) -> Tuple[float,float,float]:
+    def volume(self, segment_id:int, verbose=False) -> float:
+        """
+        Returns the volume of the specified segment
+
+        :param segment_id: The ID of the segment to get the cross sectional area of.
+        :param verbose: Boolean determining if the volume should be printed
+        :return: The volume of the segment
+        """
         if segment_id in self.segment_dict:
             area = self.segment_dict[segment_id].area()
         else:
@@ -1116,9 +1396,15 @@ class Tree(Node,Segment,Junction):
         if verbose:
             print("The Volume of the segment is: ", volume)
         
-        return volume, length, area
+        return volume
 
     def get_network_surface(self, verbose=False) -> float:
+        """
+        Returns the total surface area of the tree
+
+        :param verbose: Boolean determining if the total surface area should be printed.
+        :return: The total surface area of the tree.
+        """
         total_surface = 0
         for seg_id in self.segment_dict.keys():
             local_circumference = self.segment_dict[seg_id].circumference()
@@ -1131,6 +1417,13 @@ class Tree(Node,Segment,Junction):
         return total_surface
 
     def break_segment(self, segment_id:int, new_node_location:List[float]) -> Tuple[int,List]:
+        """
+        Create a new node on the tree and then break a segment such that both ends of the segment now connect to the new node rather than eachother.
+
+        :param segment_id: The ID of the segment to be broken.
+        :param new_node_location: a list detailing the x,y,z coordiantes of the new node in space
+        :return: The ID of the new node and a list of the resulting segment IDs.
+        """
         if segment_id in self.segment_dict:
             node_1_id = self.segment_dict[segment_id].node_1_id
             node_2_id = self.segment_dict[segment_id].node_2_id
@@ -1172,6 +1465,12 @@ class Tree(Node,Segment,Junction):
         return new_node_id, [segment_id,new_segment_id]
 
     def subdivide_segment(self, segment_id:int, new_num_segments:int):
+        """
+        Take an existing segment and seperate it into n smaller segments
+
+        :param segment_id: The ID of the segment to be subdivided.
+        :param new_num_segments: The number of new segments that should result from the subdivision
+        """
 
         if segment_id in self.segment_dict:
             node_first_id = self.segment_dict[segment_id].node_1_id
@@ -1215,6 +1514,13 @@ class Tree(Node,Segment,Junction):
                 self.junction_dict[self.node_dict[node_last_id].junction_id].segment_3_id = segment_id_list[-1]
 
     def get_fractional_segment_position(self, segment_id:int, fraction:float) -> List[float]:
+        """
+        Returns the x,y,z coordinates of a specified point on the line made by a segment between node 1 and node 2.
+
+        :param segment_id: The ID of the segment in question.
+        :param fraction: The fraction between [0,1] that determines how far along the segments line to return
+        :return: x,y,z coordinates
+        """
         if not (fraction >= 0 and fraction <= 1):
             raise ValueError(f"Attempted to access fraction {fraction}, fraction must be in the range [0,1]")
         node_first_id = self.segment_dict[segment_id].node_1_id
@@ -1227,21 +1533,44 @@ class Tree(Node,Segment,Junction):
         return fractional_pos
 
     def check_node_in_junction(self,node_id:int) -> bool:
+        """
+        Returns a boolean describing if the node ID exists at a bifurcation of the network
+
+        :param node_id: The ID of the node in question.
+        :return: True/False, Is the node at a bifurcation?
+        """
         for keys in self.junction_dict.keys():
             if self.junction_dict[keys].node_id == node_id:
                 return self.junction_dict[keys].is_bifurcation()
         return False
 
-    def get_junction_on_node(self,node_id:int) -> bool:
+    def get_junction_on_node(self,node_id:int) -> Union[int,bool]:
+        """
+        Returns the junction ID associated with a node
+
+        :param node_id: The ID of the node in question.
+        :return: Junction ID/False
+        """
         for keys in self.junction_dict.keys():
             if self.junction_dict[keys].node_id == node_id:
                 return self.junction_dict[keys].junction_id
         return False
 
     def check_node_internal(self,node_id:int) -> bool:
+        """
+        Checks if the node is marked as 'Internal' in the tree
+
+        :param node_id: The ID of the node in question.
+        :return: True/False Internal or Not
+        """
         return self.node_dict[node_id].node_type() == "Internal"
 
     def get_node_ids_inlet(self) -> List:
+        """
+        Returns the list of nodes marked as inlets
+
+        :return: List of node IDs asscoiated with nodes marked as inlets
+        """
         inlet_list = []
         for id, node in self.node_dict.items():
             if node.node_type() == "Inlet":
@@ -1249,6 +1578,11 @@ class Tree(Node,Segment,Junction):
         return inlet_list
 
     def get_node_ids_outlet(self) -> List:
+        """
+        Returns the list of nodes marked as outlets
+
+        :return: List of node IDs asscoiated with nodes marked as outlets
+        """
         outlet_list = []
         for id, node in self.node_dict.items():
             if node.node_type() == "Outlet":
@@ -1256,6 +1590,11 @@ class Tree(Node,Segment,Junction):
         return outlet_list
 
     def get_node_ids_internal(self) -> List:
+        """
+        Returns the list of nodes marked as internal
+
+        :return: List of node IDs asscoiated with nodes marked as internal
+        """
         internal_list = []
         for id, node in self.node_dict.items():
             if node.node_type() == "Internal":
@@ -1263,12 +1602,24 @@ class Tree(Node,Segment,Junction):
         return internal_list
 
     def get_node_ids_by_type(self) -> Tuple[List,List,List]:
+        """
+        Returns the tuple of the lists of nodes that are inlets, outlets, and internal
+
+        :return: Tuple of the Lists of nodes that are inlets, outlets, and internal
+        """
         inlets = self.get_node_ids_inlet()
         outlets = self.get_node_ids_outlet()
         internals = self.get_node_ids_internal()
         return inlets,outlets,internals
 
     def check_node_segment_ids(self,node_id:int) -> Tuple[List,List]:
+        """
+        Finds the segment IDs and presumed side of the segment associated with the node ID
+
+        :param node_id: The node ID in question
+        :return: List of segment ID's, List of segment sides.
+        """
+        
         segment_ids = []
         node_side = []
         for keys in self.segment_dict.keys():
@@ -1281,6 +1632,12 @@ class Tree(Node,Segment,Junction):
         return segment_ids, node_side
 
     def count_segments_connected_to_node(self, node_id:int) -> int:
+        """
+        Counts the segments associated with the node ID
+
+        :param node_id: The node ID in question.
+        :return: the number of segments containing that node.
+        """
         count = 0
         for keys in self.segment_dict.keys():
             if self.segment_dict[keys].node_1_id == node_id:
@@ -1290,18 +1647,42 @@ class Tree(Node,Segment,Junction):
         return count
 
     def count_nodes(self) -> int:
+        """
+        Returns the number of nodes currently in the tree
+
+        :return: The number of nodes currently in the tree
+        """
         return int(length_hint(self.node_dict))
     
     def count_segments(self) -> int:
+        """
+        Returns the number of segments currently in the tree
+
+        :return: The number of segments currently in the tree
+        """
         return int(length_hint(self.segment_dict))
     
     def count_junctions(self) -> int:
+        """
+        Returns the number of junctions currently in the tree
+
+        :return: The number of junctions currently in the tree
+        """
         return int(length_hint(self.junction_dict))
 
     def specify_radius(self, segment_id:int, radius:float):
+        """
+        Changes the radius of a segment on the tree
+
+        :param segment_id: The segment you want to change the radius of
+        :param radius: The radius you want to change the segment to
+        """
         self.segment_dict[segment_id].radius = radius
 
     def populate_junctions(self):
+        """
+        Iterate through the tree to populate the junction information based on the node-segment connectivity
+        """
         for keys in self.node_dict.keys():
             node_id = self.node_dict[keys].node_id
             found = False
@@ -1327,6 +1708,11 @@ class Tree(Node,Segment,Junction):
 
 
     def __str__(self):
+        """
+        Returns a string representation of the tree information.
+
+        :return: A string representing the number of nodes, segments, junctions, and the age of the tree
+        """
         return f"""
         Tree Information:
           Number of Nodes: {self.count_nodes()}
@@ -1336,6 +1722,11 @@ class Tree(Node,Segment,Junction):
         """ 
 
     def visualize_geometry(self):
+        """
+        Create and display a basic 3D pl of the nodes and segments of the tree.
+
+        :return: A string representing the number of tissues and the tissue handler age.
+        """
         point_list = []
         node_ids = []  # List to store node IDs
         for keys in self.node_dict.keys():
@@ -1361,9 +1752,16 @@ class Tree(Node,Segment,Junction):
         # Show the plot
         plotter.show()
 
+        return
         
 
     def get_tangent_versor(self, segment_id:int) -> Tuple[float,float,float]:
+        """
+        Returns the normalized direction vector of a segment from node 1 to node 2
+
+        :param segment_id: The segment ID in question.
+        :return: The x,y,z components of the characteristic vector of the segment
+        """
         node_1_pos, node_2_pos = self.get_segment_node_locations(segment_id)
 
         lx = node_2_pos[0]-node_1_pos[0]
@@ -1379,6 +1777,12 @@ class Tree(Node,Segment,Junction):
         return x,y,z
 
     def get_segment_node_locations(self, segment_id:int) -> Tuple[List,List]:
+        """
+        Returns the spatial positions of the nodes associated with a segment
+
+        :param segment_id: The segment ID in question.
+        :return: The x,y,z positions of the two nodes defining the segment.
+        """
         if not segment_id in self.segment_dict:
             raise ValueError(f"Segment ID {segment_id} is not valid")
 
@@ -1391,12 +1795,23 @@ class Tree(Node,Segment,Junction):
         return node_1_pos, node_2_pos
 
     def get_midpoint(self, segment_id:int) -> List:
+        """
+        Returns the midpoint of the line of a segment from node 1 to node 2
+
+        :param segment_id: The segment ID in question.
+        :return: The x,y,z location of the midpoint of the segment
+        """
         pos1, pos2 = self.get_segment_node_locations(segment_id)
         mid_pos = [(x + y) / 2 for x, y in zip(pos1, pos2)]
 
         return mid_pos
 
     def push_nodes(self, tissue:Tissue):
+        """
+        Moves all nodes that exist outside fo the spatial constraints of the provided tissue into the tissue.
+
+        :param tissue: A Tissue object defining the spatial constraints of the tree.
+        """
         x0,y0,z0 = tissue.bottom_corner()
         x1,y1,z1 = tissue.top_corner()
         for keys in self.node_dict.keys():
@@ -1417,6 +1832,12 @@ class Tree(Node,Segment,Junction):
                 self.node_dict[keys].spatial_location[2] = z1 - 1e-7
 
     def apply_maximum_segment_length(self, cell_size:int, verbose=False):
+        """
+        Modifies the tree to enforce a maximum segment length by subdiving segments that are too long.
+
+        :param cell_size: The maximum allowed segment length.
+        :param verbose: Boolean determining if information about the subdivision is needed.
+        """
         # Create a copy of the dictionary keys before iterating
         key_list = list(self.segment_dict.keys())
 
@@ -1436,6 +1857,14 @@ class Tree(Node,Segment,Junction):
 
     @staticmethod
     def _distance_point_to_line(query_point: List[float], line_start: List[float], line_end: List[float]) -> Tuple[float, np.ndarray]:
+        """
+        Calculates the distance from the querry point to the a line specified by two points
+
+        :param query_point: x,y,z coordiantes specifying the location of the querry point
+        :param line_start: x,y,z coordiantes specifying the location of the start of the line
+        :param line_end: x,y,z coordiantes specifying the location of the end fo the line
+        :return: The distance between the point and the line and the location of the closest point on the line
+        """
         # Convert input lists to NumPy arrays for vectorized operations
         query_point = np.array(query_point)
         line_start = np.array(line_start)
@@ -1472,6 +1901,15 @@ class Tree(Node,Segment,Junction):
         return distance, closest_point
 
     def in_search_radius(self, l1:float, l2:float, query_point:List[float], segment_id:int) -> Tuple[Union[None,List[float]],float]:
+        """
+        Calculates if a point is within the sum of two distances of a segment.
+
+        :param l1: The first characteristic distance
+        :param l2: The second characteristic distance
+        :param query_point: x,y,z coordiantes specifying the location of the querry point
+        :param segment_id: The segment ID in question
+        :return: The distance between the point and the line and the location of the closest point on the line
+        """
         p1, p2 = self.get_segment_node_locations(segment_id)
         closest_distance, closest_point = self._distance_point_to_line(query_point, p1, p2)
 
@@ -1481,7 +1919,14 @@ class Tree(Node,Segment,Junction):
         else:
             return closest_point, closest_distance
             
-    def attach_sprout(self, sprout:"Sprout",use_base_raidus=True) -> int:
+    def attach_sprout(self, sprout:"Sprout",use_base_raidus=True) -> Tuple[int,List]:
+        """
+        Converts a Sprout object into a series of nodes, segments, and junctions on the tree.
+
+        :param sprout: The Sprout object to be attached
+        :param use_base_raidus: Boolean to determine if you use the radius of the segment the sprout connects to for the sprout size
+        :return: The ID of the node at the tip of the sprout and a list of the segment ID's generated
+        """
         # get information associated with the base of the sprout
         node_1_id = sprout.base_node_id
         base_segments = []
@@ -1519,6 +1964,13 @@ class Tree(Node,Segment,Junction):
             return tip_node_id, seg_ids
 
     def set_and_propagate_inhibition(self,inhibited_nodes:np.ndarray,inhibition_distance:float=120e-6) -> dict:
+        """
+        Takes a set of points on the tree and creates an inhbition map based on travel distance along the tree.
+
+        :param inhibited_nodes: Array containing x,y,z location, seg id for sources of inhibition.
+        :param inhibition_distance: Distance along the tree the inhibition should travel from the source points
+        :return: A dictionary containing the inhibition score of each node on the tree.
+        """
         # This function is to approximate the effect of delta-notch inhibition signalling 
         inhibitor_signal_dict = {}
         for keys in self.node_dict.keys():
@@ -1546,7 +1998,7 @@ class Tree(Node,Segment,Junction):
             to_propagate_from.extend([node_1_id, node_2_id])
 
         for node_ids in to_propagate_from:
-            self._propagate_inhibition(node_ids, inhibitor_signal_dict)
+            inhibitor_signal_dict = self._propagate_inhibition(node_ids, inhibitor_signal_dict)
 
         self.inhibited_nodes = inhibited_nodes
         self.num_inhibition_points = i+1
@@ -1554,7 +2006,14 @@ class Tree(Node,Segment,Junction):
 
         return inhibitor_signal_dict
 
-    def _propagate_inhibition(self, node_id:int, inhibitor_signal_dict:dict):
+    def _propagate_inhibition(self, node_id:int, inhibitor_signal_dict:dict) -> dict:
+        """
+        Recursively Propogates the inhibition signal throughout the tree
+
+        :param node_id: The node ID to propagate from.
+        :param inhibitor_signal_dict: A dictionary containing the inhibition score of each node on the tree.
+        :return: A dictionary containing the inhibition score of each node on the tree.
+        """
         node_signal = inhibitor_signal_dict[node_id]
         segment_ids, node_side = self.check_node_segment_ids(node_id)
         for i, seg_id in enumerate(segment_ids):
@@ -1569,9 +2028,20 @@ class Tree(Node,Segment,Junction):
             if other_node_signal > inhibitor_signal_dict[other_node_id]:
                 inhibitor_signal_dict.update({other_node_id:other_node_signal})
                 if other_node_signal > 0:
-                    self._propagate_inhibition(other_node_id,inhibitor_signal_dict)
+                    inhibitor_signal_dict = self._propagate_inhibition(other_node_id,inhibitor_signal_dict)
 
-    def measure_inhibition_signal(self,sorted_array:list,passed_array:list=None,inhibitor_signal_dict:dict=None,inhibition_range:float=8e-5) -> np.ndarray:
+        return inhibitor_signal_dict
+
+    def measure_inhibition_signal(self,sorted_array:list,passed_array:list=None,inhibitor_signal_dict:dict=None,inhibition_range:float=80e-6) -> np.ndarray:
+        """
+        Measures the inhibition score at locations on the tree.
+
+        :param sorted_array: An array containing the information about the points to evaluate the inhibition score of
+        :param passed_array: An array containing the information about the points causing inhibition
+        :param inhibitor_signal_dict: A dictionary containing the inhibition score of each node on the tree.
+        :param inhibition_range: The effective range of inhibition.
+        :return: A binary inhibited/non-inhibited array for the points evaluated.
+        """
         if passed_array is None:
             passed_array = self.inhibited_nodes
         if inhibitor_signal_dict is None:
@@ -1889,9 +2359,14 @@ class GraphRepresentation():
     _dfs(self, u, parent, time, discovery_time, low, visited, bridges)
         A recursive depth first search algorithm used to determine the location of critical bridges in the graph
 
-    find_critical_connections()
+    get_critical_connections()
         Finds critical bridges in the graph using _dfs and returns a dictionary of the form {edge_id:bool_is_critical}
 
+    traverse_segment(start_vertex,visited_edges)
+        Variant of dfs that explores to the next junciton or endpoint on the graph.
+
+    get_segments()
+        Finds the groups of edges in the graph that constitute continuous segments between junctions.
     """
 
     def __init__(self):
@@ -2010,7 +2485,7 @@ class GraphRepresentation():
         
         return time
 
-    def find_critical_connections(self) -> dict:
+    def get_critical_connections(self) -> dict:
         """
         Finds all bridges (critical connections) in the undirected graph.
 
@@ -2033,6 +2508,59 @@ class GraphRepresentation():
             edge_id_map[edge_id] = True
         
         return edge_id_map
+
+    def traverse_segment(self, start_vertex: int, visited_edges: set) -> list:
+        """
+        Traverses through the graph starting from a given vertex and collects all edges 
+        until a non-2-edge vertex is encountered.
+
+        :param start_vertex: The starting vertex for the traversal.
+        :param visited_edges: A set to track visited edges to avoid revisiting.
+        :return: A list of edge IDs that form the segment.
+        """
+        current_vertex = start_vertex
+        segment_edges = []
+
+        while current_vertex is not None:
+            next_vertex = None
+            for neighbor in self.adjacency_list[current_vertex]:
+                edge_id = self.edge_list[current_vertex][neighbor]
+                if (current_vertex, neighbor) not in visited_edges and (neighbor, current_vertex) not in visited_edges:
+                    visited_edges.add((current_vertex, neighbor))
+                    visited_edges.add((neighbor, current_vertex))
+                    segment_edges.append(edge_id)
+                    if len(self.adjacency_list[neighbor]) == 2:
+                        next_vertex = neighbor
+                        break
+                    else:
+                        next_vertex = None
+                        break
+            current_vertex = next_vertex
+
+        return segment_edges
+
+    def get_segments(self) -> list:
+        """
+        Finds all segments of edges between non-2-edge vertices in the graph.
+
+        :return: A list of lists, where each inner list contains edge IDs that form a segment.
+        """
+        visited_edges = set()
+        segments = []
+
+        for vertex in self.adjacency_list:
+            if len(self.adjacency_list[vertex]) != 2:
+                for neighbor in self.adjacency_list[vertex]:
+                    edge_id = self.edge_list[vertex][neighbor]
+                    if (vertex, neighbor) not in visited_edges and (neighbor, vertex) not in visited_edges:
+                        visited_edges.add((vertex, neighbor))
+                        visited_edges.add((neighbor, vertex))
+                        segment_edges = [edge_id]
+                        if len(self.adjacency_list[neighbor]) == 2:
+                            segment_edges.extend(self.traverse_segment(neighbor, visited_edges))
+                        segments.append(segment_edges)
+
+        return segments
 
     def __str__(self):
         return f"""

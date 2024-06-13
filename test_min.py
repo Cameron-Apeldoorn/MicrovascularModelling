@@ -14,107 +14,83 @@ from matplotlib.colors import LogNorm
 from collections import defaultdict
 
 
-class UnionFind:
-    def __init__(self, n):
-        self.parent = list(range(n))
-        self.rank = [0] * n
+class Graph:
+    def __init__(self):
+        self.adjacency_list = {}
+        self.edge_list = {}
 
-    def find(self, u):
-        if self.parent[u] != u:
-            self.parent[u] = self.find(self.parent[u])
-        return self.parent[u]
+    def add_undirected_edge(self, u: int, v: int, edge_id: int):
+        """
+        Function to add an undirected edge to the graph.
+        :param u: A graph vertex ID associated with the starting point of the edge.
+        :param v: A graph vertex ID associated with the ending point of the edge.
+        :param edge_id: A graph edge ID associated with the pair of vertex IDs u and v.
+        """
+        if u not in self.adjacency_list:
+            self.adjacency_list[u] = []
+            self.edge_list[u] = {}
 
-    def union(self, u, v):
-        root_u = self.find(u)
-        root_v = self.find(v)
-        
-        if root_u != root_v:
-            if self.rank[root_u] > self.rank[root_v]:
-                self.parent[root_v] = root_u
-            elif self.rank[root_u] < self.rank[root_v]:
-                self.parent[root_u] = root_v
-            else:
-                self.parent[root_v] = root_u
-                self.rank[root_u] += 1
+        if v not in self.adjacency_list:
+            self.adjacency_list[v] = []
+            self.edge_list[v] = {}
 
-def dfs(u, parent, time, graph, discovery_time, low, visited, bridges):
-    visited[u] = True
-    discovery_time[u] = low[u] = time
-    time += 1
+        self.adjacency_list[u].append(v)
+        self.adjacency_list[v].append(u)
+        self.edge_list[u][v] = edge_id
+        self.edge_list[v][u] = edge_id
 
-    for v, edge_id in graph[u]:
-        if not visited[v]:
-            time = dfs(v, u, time, graph, discovery_time, low, visited, bridges)
-            low[u] = min(low[u], low[v])
+    def find_segments(self):
+        visited_edges = set()
+        segments = []
+
+        def traverse_segment(start_vertex):
+            current_vertex = start_vertex
+            segment_edges = []
             
-            if low[v] > discovery_time[u]:
-                bridges.append((u, v, edge_id))
-        elif v != parent:
-            low[u] = min(low[u], discovery_time[v])
-    
-    return time
+            while current_vertex is not None:
+                next_vertex = None
+                for neighbor in self.adjacency_list[current_vertex]:
+                    edge_id = self.edge_list[current_vertex][neighbor]
+                    if (current_vertex, neighbor) not in visited_edges and (neighbor, current_vertex) not in visited_edges:
+                        visited_edges.add((current_vertex, neighbor))
+                        visited_edges.add((neighbor, current_vertex))
+                        segment_edges.append(edge_id)
+                        if len(self.adjacency_list[neighbor]) == 2:
+                            next_vertex = neighbor
+                            break
+                        else:
+                            next_vertex = None
+                            break
+                current_vertex = next_vertex
+            
+            return segment_edges
 
-def find_bridges(n, edges):
-    graph = defaultdict(list)
-    for u, v, edge_id in edges:
-        graph[u].append((v, edge_id))
-        graph[v].append((u, edge_id))
+        for vertex in self.adjacency_list:
+            if len(self.adjacency_list[vertex]) != 2:
+                for neighbor in self.adjacency_list[vertex]:
+                    edge_id = self.edge_list[vertex][neighbor]
+                    if (vertex, neighbor) not in visited_edges and (neighbor, vertex) not in visited_edges:
+                        visited_edges.add((vertex, neighbor))
+                        visited_edges.add((neighbor, vertex))
+                        segment_edges = [edge_id]
+                        if len(self.adjacency_list[neighbor]) == 2:
+                            segment_edges.extend(traverse_segment(neighbor))
+                        segments.append(segment_edges)
 
-    discovery_time = [-1] * n
-    low = [-1] * n
-    visited = [False] * n
-    bridges = []
-
-    time = 0
-    for i in range(n):
-        if not visited[i]:
-            time = dfs(i, -1, time, graph, discovery_time, low, visited, bridges)
-    
-    return bridges
-
-def is_critical_connection(n, edges, inlets, outlets):
-    bridges = find_bridges(n, edges)
-    critical_edges = set((u, v, edge_id) for u, v, edge_id in bridges)
-    
-    edge_id_map = {edge_id: False for u, v, edge_id in edges}
-
-    uf = UnionFind(n)
-    for u, v, edge_id in edges:
-        if (u, v, edge_id) not in critical_edges and (v, u, edge_id) not in critical_edges:
-            uf.union(u, v)
-
-    for edge in critical_edges:
-        u, v, edge_id = edge
-
-        # Temporarily remove the edge
-        uf_temp = UnionFind(n)
-        for u_, v_, edge_id_ in edges:
-            if (u, v, edge_id) == (u_, v_, edge_id_) or (v, u, edge_id) == (v_, u_, edge_id_):
-                continue
-            uf_temp.union(u_, v_)
-
-        is_critical = False
-        for inlet in inlets:
-            for outlet in outlets:
-                if uf_temp.find(inlet) != uf_temp.find(outlet):
-                    is_critical = True
-                    break
-            if is_critical:
-                break
-
-        edge_id_map[edge_id] = is_critical
-    
-    return edge_id_map
+        return segments
 
 # Example usage
-n = 10  # Number of points
-edges = [
-    (0, 1, 0), (2, 1, 1), (2, 0, 2), (1, 3, 3), 
-    (3, 4, 4), (3, 6, 5), (4, 7, 6), (6, 8, 7), 
-    (7, 9, 8), (6, 2, 9)
-]  # Connectivity with edge IDs
-inlets = [0]  # Inlet points
-outlets = [8]  # Outlet points
+graph = Graph()
+graph.add_undirected_edge(1, 2, 101)
+graph.add_undirected_edge(2, 3, 102)
+graph.add_undirected_edge(3, 4, 103)
+graph.add_undirected_edge(4, 5, 104)
+graph.add_undirected_edge(5, 6, 105)
+graph.add_undirected_edge(6, 7, 106)
+graph.add_undirected_edge(7, 8, 107)
+graph.add_undirected_edge(2, 9, 108)
+graph.add_undirected_edge(3, 10, 109)
+graph.add_undirected_edge(5, 11, 110)
 
-critical_connections = is_critical_connection(n, edges, inlets, outlets)
-print("Critical Connections:", critical_connections)
+segments = graph.find_segments()
+print("Segments:", segments)

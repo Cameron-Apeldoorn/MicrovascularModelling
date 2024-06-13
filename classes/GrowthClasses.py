@@ -508,6 +508,7 @@ class GrowthHandler():
         if self.phase != 3:
             raise ValueError("make_sprouts requires the establishment of sprout bases. As such it must be called after using make_sprout_bases.")
         self.sprout_dict = {}
+        self.sprout_data = {}
 
         if verbose:
             self.logger.log("################## MAKING SPROUT OBJECTS ##################")
@@ -519,6 +520,7 @@ class GrowthHandler():
             new_sprout = Sprout(None,self.processed_samples[sprouts,:3],self.processed_samples[sprouts,4],\
                 self.tree,self.base_nodes[sprouts]["id"],oxygen_tension)
             self.sprout_dict.update({sprouts:new_sprout})
+            self.sprout_data.update({sprouts:{"vegf_acculmulation":[],"growth_weighting":[],"min_dist":[],"macrophage_weighting":[]}})
             self.total_num_generated_sprouts += 1
 
         self.phase = 4
@@ -635,12 +637,14 @@ class GrowthHandler():
         #         # self.logger.log(f"vec_tip = {vec_tip}")
         #         vec += gamma_weight * vec_tip """
 
-
+        min_dist = np.inf
         if len(self.sprout_dict) > 1:
-            anastomotic_force_vector = self.generalized_anastomotic_force(sprout_id)
+            anastomotic_force_vector, dist = self.generalized_anastomotic_force(sprout_id)
             beta_vec = beta_weight * anastomotic_force_vector
             vec += beta_vec
             beta_used = True
+            if dist < min_dist:
+                min_dist = dist
         else:
             self.logger.log("Generalized anastomotic force excluded due to no other tips")
 
@@ -654,6 +658,12 @@ class GrowthHandler():
             gamma_vec = gamma_weight * normalized_macrophage_vector
             vec += gamma_vec
             gamma_used = True
+
+            if dist_to_target < min_dist:
+                min_dist = dist_to_target
+        
+
+
 
 
         if verbose:
@@ -702,12 +712,15 @@ class GrowthHandler():
 
         current_sprout_growth_dict = {}
         current_sprout_growth_dict.update({"alpha":alpha_vec})
+
         if beta_used is True:
             current_sprout_growth_dict.update({"beta":beta_vec})
         if gamma_used is True:
             current_sprout_growth_dict.update({"gamma":gamma_vec})
         
         self.growth_vector_dict.update({sprout_id:current_sprout_growth_dict})
+        self.sprout_data[sprout_id]["min_dist"].append(min_dist)
+
 
         if verbose:
             self.logger.log("################## SPROUT GROWN ##################")
@@ -724,12 +737,16 @@ class GrowthHandler():
         vegf_values = self.sample_vegf_values(locs)
         if self.weighting_evaluation_metric == "max":
             sigmoid_pos = max(vegf_values)
+            self.sprout_data[sprout_id]["vegf_acculmulation"].append(sigmoid_pos)
         elif self.weighting_evaluation_metric == "acculmulate":
             expected_steps = 30
             sigmoid_pos = sum(vegf_values) / expected_steps
+            self.sprout_data[sprout_id]["vegf_acculmulation"].append(sigmoid_pos)
         beta = self._sigmoid_weight(sigmoid_pos,self.sigmoid_center,self.sigmoid_steepness/4)
         alpha = 1-beta
         gamma = beta
+
+        self.sprout_data[sprout_id]["growth_weighting"].append(alpha)
         # beta = self._sigmoid_weight(max_val,x=2,y=3.5,k=3)
         # gamma = self._sigmoid_weight(max_val,x=3,y=5,k=6)
         self.logger.log(f"Sprout {sprout_id} has alpha={alpha}, beta={beta}, gamma={gamma}")
@@ -779,6 +796,7 @@ class GrowthHandler():
         # Create dummy vector
         anastomotic_force_vector = np.zeros([3])
         
+        min_dist = np.inf
         # Iterate through all sprouts
         for keys in self.sprout_dict.keys():
             # Ignore current sprout
@@ -791,6 +809,8 @@ class GrowthHandler():
                 # self.logger.log(f"vec = {vec}")
                 # Calculate distance between tips
                 dist = np.linalg.norm(vec)
+                if dist < min_dist:
+                    min_dist = dist
                 # Calculate oxygen tension difference
                 o2_tension_diff = np.abs(other_tension-current_tension)
                 # Calculate contribution: dq*(pi-px)/(|pi-px|^2)
@@ -800,7 +820,7 @@ class GrowthHandler():
         # normalize the anastomotic force vector
         anastomotic_force_vector /= np.linalg.norm(anastomotic_force_vector)
 
-        return anastomotic_force_vector
+        return anastomotic_force_vector, min_dist
 
     def macrophage_connection_finder(self, sprout_id:int, verbose=True):
         # This function checks if there are any possible macrophage connections for the specified sprout
@@ -1555,6 +1575,9 @@ class GrowthHandler():
                 mesh = pv.PolyData(point_list, lines=line_connectivity, n_lines=number_of_lines)
                 mesh.point_data["Radius"] = radii
                 mesh.cell_data["Type"] = segment_type
+                mesh.cell_data["VEGF_acculmulation"] = self.sprout_data[keys]["vegf_acculmulation"]
+                mesh.cell_data["growth_weighting"] = self.sprout_data[keys]["growth_weighting"]
+                mesh.cell_data["min_dist"] = self.sprout_data[keys]["min_dist"]
                 self.vtk_sprout_meshes.append(mesh)
 
         return
@@ -1810,7 +1833,7 @@ class GrowthHandler():
         returns: A dictionary with keys being segment ids and values being a boolean stating if the segment is critical to the structure.
         """
         graph = self._make_connectivity_graph()
-        critical_connections = graph.find_critical_connections()
+        critical_connections = graph.get_critical_connections()
         
         return critical_connections
 
@@ -1852,8 +1875,13 @@ class GrowthHandler():
     def adjust_positions(self):
         return
 
+    def get_vessels_from_segments(self) -> list:
+        graph = GraphRepresentation()
+        graph.build_undirected(self.tree)
+        vessel_list = graph.get_segments()
 
-        
+        self.logger.log(f"List of connected segments")
+        self.logger.log(vessel_list)
 
 
         
