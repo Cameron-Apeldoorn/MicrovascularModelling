@@ -10,6 +10,8 @@ from classes.MatrixHandlerClasses import MatrixHandler, MatrixSolver
 from scipy.spatial.transform import Rotation as R
 import pyvista as pv
 from typing import List, Dict, Tuple, Union
+import math
+import matplotlib.pyplot as plt
 
 class GrowthHandler():
     """
@@ -61,16 +63,15 @@ class GrowthHandler():
     def __init__(self, tree:Tree, mat_handler:MatrixHandler, solver:MatrixSolver, tissue:Tissue, config:Config):
         self.tree = tree
         self.tissue = tissue
-        self.vtx = mat_handler.solution_vegf["vtx"]
-        self.vtfem = mat_handler.vtfem
         self.mim = mat_handler.getfem_handler_3D.mim
         self.getfem_handler_3D = mat_handler.getfem_handler_3D
+        self.getfem_handler_1D = mat_handler.getfem_handler_1D
         self.solver = solver
-
-        self.otx = mat_handler.solution_oxygen["otx"]
-        self.otfem = mat_handler.vtfem
+        
         self.filepath = mat_handler.filepath
         self.run_name = mat_handler.run_name
+
+        self.mat_handler = mat_handler
 
         self.cells_1D = config.config_access["1D_CONDITIONS"]["num_cells"]
         self.logger = config.logger
@@ -93,15 +94,22 @@ class GrowthHandler():
         self.reset_phase()
         self.reset_phase2()
 
+        self.set_weighting_eval_metric_max()
+
+    def _get_growth_info(self):
+        self.vtx = self.mat_handler.solution_vegf["vtx"]
+        self.vtfem = self.mat_handler.vtfem
+        self.otx = self.mat_handler.solution_oxygen["otx"]
+        self.otfem = self.mat_handler.vtfem
+
+    def _initialize_statistics(self):
         self.total_num_generated_sprouts = 0
         self.total_num_failed_sprouts = 0
         self.sucessful_sprout_length_list = []
         self.sucessful_sprout_bend_list = []
         self.sucessful_sprout_delta_q_list = []
-        self.tree_starting_surface = tree.get_network_surface()
+        self.tree_starting_surface = self.tree.get_network_surface()
         self.starting_oxygen_satisfaction = self.calculate_norm_of_o2_field()
-
-        self.set_weighting_eval_metric_max()
 
     def load_growth_case(self):
         data = self.config.growth_params
@@ -533,7 +541,10 @@ class GrowthHandler():
     @staticmethod
     def _grad_to_vector_normalized(grad):
         vec = grad.flatten()
-        vec /= np.linalg.norm(vec)
+        norm = np.linalg.norm(vec)
+        if norm < 1e-16:
+            return vec
+        vec /= norm
         return vec
 
     @staticmethod
@@ -663,7 +674,8 @@ class GrowthHandler():
                 min_dist = dist_to_target
         
 
-
+        # normalize vector
+        vec /= np.linalg.norm(vec)
 
 
         if verbose:
@@ -698,8 +710,7 @@ class GrowthHandler():
             #         self.logger.log(f"Applying stochastic adjustment of: {random_angle}")
             #     vec = self.add_stochastic_noise(primary_vector,stochastic_angle)
 
-        # normalize vector
-        vec /= np.linalg.norm(vec)
+        
 
         step_loc = loc + step_size*vec
         self.sprout_dict[sprout_id].add_step(step_loc)
@@ -816,6 +827,11 @@ class GrowthHandler():
                 # Calculate contribution: dq*(pi-px)/(|pi-px|^2)
                 contribution = o2_tension_diff * vec / (dist*dist)
                 anastomotic_force_vector += contribution
+                if math.isnan(contribution[0]):
+                    self.logger.log(f"Current Sprout Info: {self.sprout_dict[sprout_id]}")
+                    self.logger.log(f"Other Sprout Info: {self.sprout_dict[keys]}")
+                    raise ValueError(f"Error by NaN Anastomosis: loc1: {current_tip_loc}, loc2: {other_tip_loc}, tension1: {current_tension}, tension2:{other_tension}, dist: {dist}")
+
 
         # normalize the anastomotic force vector
         anastomotic_force_vector /= np.linalg.norm(anastomotic_force_vector)
@@ -941,6 +957,10 @@ class GrowthHandler():
         if verbose:
             self.logger.log(f"Normalized macrophage direction vector for sprout {sprout_id} is: {normalized_macrophage_vector}")
             self.logger.log(f"Current Bridged length of Macrophage is: {dist_to_target}")
+
+        if math.isnan(normalized_macrophage_vector[0]):
+            raise ValueError(f"Error by NaN Macrophage: loc1: {target_loc}, loc2: {tip_location}, dist: {dist_to_target}")
+
 
         return normalized_macrophage_vector, dist_to_target
 
@@ -1458,19 +1478,20 @@ class GrowthHandler():
         for mesh in self.vtk_augment_mesh:
             final_vtk_mesh += mesh
 
-        # get the unfused sprouts geo and add them to the mesh
-        self._generate_sprout_geometry_for_vtk()
-        for mesh in self.vtk_sprout_meshes:
-            final_vtk_mesh += mesh
+        if self.process == 'growth':
+            # get the unfused sprouts geo and add them to the mesh
+            self._generate_sprout_geometry_for_vtk()
+            for mesh in self.vtk_sprout_meshes:
+                final_vtk_mesh += mesh
 
-        # get the macrophage geometry and add them to the mesh
-        self._generate_macrophage_geometry_for_vtk()
-        for mesh in self.vtk_macrophage_meshes:
-            final_vtk_mesh += mesh
+            # get the macrophage geometry and add them to the mesh
+            self._generate_macrophage_geometry_for_vtk()
+            for mesh in self.vtk_macrophage_meshes:
+                final_vtk_mesh += mesh
 
-        self._generate_growth_vector_geometry_for_vtk()
-        for mesh in self.vtk_growth_vector_meshes:
-            final_vtk_mesh += mesh
+            self._generate_growth_vector_geometry_for_vtk()
+            for mesh in self.vtk_growth_vector_meshes:
+                final_vtk_mesh += mesh
 
 
         final_vtk_mesh.save(filepath+string)
@@ -1489,7 +1510,7 @@ class GrowthHandler():
             segment_type = []
             node_list = []  # List to store node IDs
             line_connectivity.extend([2, 0, 1])
-            segment_type.append("Original")
+            segment_type.append(0)
 
             node_1_id = self.tree.segment_dict[keys].node_1_id
             node_2_id = self.tree.segment_dict[keys].node_2_id
@@ -1502,11 +1523,11 @@ class GrowthHandler():
                 radii.append(self.tree.segment_dict[keys].radius)
 
             line_connectivity.extend([2, 0, 1])
-            segment_type.append("Newly Grown")
+            segment_type.append(1)
             number_of_lines = 1
             mesh = pv.PolyData(point_list, lines=line_connectivity, n_lines=number_of_lines)
             mesh.point_data["Radius"] = radii
-            mesh.cell_data["Type"] = np.array(segment_type, dtype=str)
+            mesh.cell_data["Type"] = np.array(segment_type)
 
             vtk_meshes.append(mesh)
 
@@ -1540,11 +1561,11 @@ class GrowthHandler():
                 radii.append(self.tree.segment_dict[keys].radius)
 
             line_connectivity.extend([2, 0, 1])
-            segment_type.append("Newly Grown")
+            segment_type.append(1)
             number_of_lines = 1
             mesh = pv.PolyData(point_list, lines=line_connectivity, n_lines=number_of_lines)
             mesh.point_data["Radius"] = radii
-            mesh.cell_data["Type"] = segment_type
+            mesh.cell_data["Type"] = np.array(segment_type)
 
             self.vtk_augment_mesh.append(mesh)
 
@@ -1570,11 +1591,11 @@ class GrowthHandler():
                     point_list.append(xyz)
                     line_connectivity.extend([2, i, i+1])
                     radii.append(6e-6)
-                    segment_type.append("Sprout")
+                    segment_type.append(2)
                     number_of_lines += 1
                 mesh = pv.PolyData(point_list, lines=line_connectivity, n_lines=number_of_lines)
                 mesh.point_data["Radius"] = radii
-                mesh.cell_data["Type"] = segment_type
+                mesh.cell_data["Type"] = np.array(segment_type)
                 mesh.cell_data["VEGF_acculmulation"] = self.sprout_data[keys]["vegf_acculmulation"]
                 mesh.cell_data["growth_weighting"] = self.sprout_data[keys]["growth_weighting"]
                 mesh.cell_data["min_dist"] = self.sprout_data[keys]["min_dist"]
@@ -1600,11 +1621,11 @@ class GrowthHandler():
                 point_list.append(xyz+alpha_vector)
                 radii.append(2e-6)
                 line_connectivity.extend([2, 0, 1])
-                segment_type.append("Alpha Vector")
+                segment_type.append(3)
                 number_of_lines = 1
                 mesh = pv.PolyData(point_list, lines=line_connectivity, n_lines=number_of_lines)
                 mesh.point_data["Radius"] = radii
-                mesh.cell_data["Type"] = segment_type
+                mesh.cell_data["Type"] = np.array(segment_type)
                 self.vtk_growth_vector_meshes.append(mesh)
             if "beta" in  self.growth_vector_dict[keys].keys():
                 point_list = []
@@ -1620,11 +1641,11 @@ class GrowthHandler():
                 point_list.append(xyz+beta_vector)
                 radii.append(2e-6)
                 line_connectivity.extend([2, 0, 1])
-                segment_type.append("Beta Vector")
+                segment_type.append(4)
                 number_of_lines = 1
                 mesh = pv.PolyData(point_list, lines=line_connectivity, n_lines=number_of_lines)
                 mesh.point_data["Radius"] = radii
-                mesh.cell_data["Type"] = segment_type
+                mesh.cell_data["Type"] = np.array(segment_type)
                 self.vtk_growth_vector_meshes.append(mesh)
             if "gamma" in  self.growth_vector_dict[keys].keys():
                 point_list = []
@@ -1640,11 +1661,11 @@ class GrowthHandler():
                 point_list.append(xyz+gamma_vector)
                 radii.append(2e-6)
                 line_connectivity.extend([2, 0, 1])
-                segment_type.append("Gamma Vector")
+                segment_type.append(5)
                 number_of_lines = 1
                 mesh = pv.PolyData(point_list, lines=line_connectivity, n_lines=number_of_lines)
                 mesh.point_data["Radius"] = radii
-                mesh.cell_data["Type"] = segment_type
+                mesh.cell_data["Type"] = np.array(segment_type)
                 self.vtk_growth_vector_meshes.append(mesh)
         return
 
@@ -1669,11 +1690,11 @@ class GrowthHandler():
                 point_list.append(target_loc)
                 radii.append(4e-6)
                 line_connectivity.extend([2, 0, 1])
-                segment_type.append("Macrophage")
+                segment_type.append(6)
                 number_of_lines = 1
                 mesh = pv.PolyData(point_list, lines=line_connectivity, n_lines=number_of_lines)
                 mesh.point_data["Radius"] = radii
-                mesh.cell_data["Type"] = segment_type
+                mesh.cell_data["Type"] = np.array(segment_type)
                 self.vtk_macrophage_meshes.append(mesh)
         return
 
@@ -1707,7 +1728,10 @@ class GrowthHandler():
         return
 
     def initialize_growth(self):
+        self.process = 'growth'
         self.reset_phase()
+        self._get_growth_info()
+        self._initialize_statistics()
         self._initialize_geometry_constructs_for_plotting()
         self._initialize_geometry_for_vtk()
         self.sample_nodes()
@@ -1759,29 +1783,53 @@ class GrowthHandler():
         self.generation += 1
 
 
-    def run_maintenance_process(self):
-        # setup for maintenance
-        self.initialize_maintenance()
-        
+    def initialize_adaptation(self):
+        self.process = 'adaptation'
+        self._initialize_geometry_constructs_for_plotting()
+        self._initialize_geometry_for_vtk()
+
+    def run_maintenance_process(self, do_pruning:bool=True,do_adjust:bool=False,visualize:bool=True):
+        """
+        Function to run through the vessel network maintainence processes
+        This function will calculate wall sehar stress, make adjustments to vessel radius, prune vessels, and adjust node positions
+
+        :param do_pruning: A boolean that controls the activation of the pruning process.
+        :param do_adjust: A boolean that controls the activation of the node position adjustment.
+        """
+        self.initialize_adaptation()
         # retrieve information about the system
         wss_dict = self.get_wss()
         # arteriogenesis or regression based on wss
-        self.perform_radial_adjustments()
+        self.perform_radial_adjustments(wss_dict)
 
-        # check if pathways can be pruned without breaking the sim
-        self.check_and_mark_vital_pathways()
-        # check if pathways fit the criteria for pruning
-        self.check_for_pruning()
-        # prune the pathways
-        self.perform_pruning()
+        if do_pruning:
+            # check if pathways can be pruned without breaking the sim
+            vital_pathways_dict = self.check_and_mark_vital_pathways()
+            # check if pathways fit the criteria for pruning
+            pruning_dict = self.check_for_pruning(3e-6)
+            # prune the pathways
+            self.perform_pruning(pruning_dict, vital_pathways_dict)
 
-        # make microadjustments in junction angle and curvature
-        self.calculate_tensions()
-        self.adjust_positions()
+        if do_adjust:
+            # make microadjustments in junction angle and curvature
+            self.calculate_tensions()
+            self.adjust_positions()
+
+        if visualize == True:
+            # self.visualize_geometry(True)
+            self.save_geo_to_vtk()
+
+        self.age += 1
+
 
         return
 
     def get_wss(self):
+        """
+        This function calculates the wall shear stress in every Segment ID
+
+        :return: A dictionary with segment IDs as keys and wall shear stress values as values.
+        """
         wss_dict = {}
         for segment_id in self.tree.segment_dict.keys():
             wss_in_segment = self.calculate_wss_in_segment(segment_id)
@@ -1790,41 +1838,107 @@ class GrowthHandler():
         return wss_dict
 
     def calculate_wss_in_segment(self, segment_id:int) -> float:
+        """
+        This function calculates the wall shear stress in a particular Segment ID
+        The forumla used for WSS in a segment is: wss = (R*ΔP)/(2*l) 
+        Where R is the vessel radisu, ΔP is the pressure differential, l is the length of the vessel
+
+        :param segment_id: An integer representing the ID of the segment in the tree
+        :return: Calculated wall shear stress value.
+        """
         # Formula for wss: tw = D dP / (4L)
-        diameter = 2*self.tree.segment_dict[segment_id].radius
+        radii = self.tree.segment_dict[segment_id].radius
         length = self.tree.length(segment_id)
 
         # Get node ids associated with the segment in the tree representation
         node_1_id = self.tree.segment_dict[segment_id].node_1_id
         node_2_id = self.tree.segment_dict[segment_id].node_2_id
 
-        # Get the coordinates associated with those node ids
-        node_1_pos = self.tree.node_dict[node_1_id].location()
-        node_2_pos = self.tree.node_dict[node_2_id].location()
+        # Get the PID associated with the node IDs
+        pid1 = self.getfem_handler_1D.node_point_ref[node_1_id]
+        pid2 = self.getfem_handler_1D.node_point_ref[node_2_id]
 
-        # Get the mesh point ids associated with the coordinates
-        pid1 = self.matrix_handler.pvfem.mesh.pid_from_coords(node_1_pos)
-        pid2 = self.matrix_handler.pvfem.mesh.pid_from_coords(node_2_pos)
+        # self.logger.log(f"pid1 = {pid1}, pid2 = {pid2}")
+
+        # # Get the coordinates associated with those node ids
+        # node_1_pos = self.tree.node_dict[node_1_id].location()
+        # node_2_pos = self.tree.node_dict[node_2_id].location()
+
+        # self.logger.log(self.mat_handler.pvfem)
+
+        # # Get the mesh point ids associated with the coordinates
+        # pid1 = self.mat_handler.pvfem.mesh.pid_from_coords(node_1_pos)
+        # pid2 = self.mat_handler.pvfem.mesh.pid_from_coords(node_2_pos)
 
         # Access the value of the solution at the points on the mesh
         # INTERPOLATION MAY BE NECESSARY HERE
-        pressure1 = self.matrix_handler.solution_haemodynamic["pvx"][pid1]
-        pressure2 = self.matrix_handler.solution_haemodynamic["pvx"][pid2]
+        pressure1 = self.mat_handler.solution_haemodynamic["pvx"][pid1]
+        pressure2 = self.mat_handler.solution_haemodynamic["pvx"][pid2]
 
         # Stress does not care about pressure direction
-        wss = abs(diameter * (pressure1-pressure2) / (4*length))
+        wss = abs(radii * (pressure1-pressure2) / (2*length))
 
         return wss
 
-    def perform_radial_adjustments(self, wss_solution, lower_bound=1, upper_bound=2, standard_radial_step_size=1e-6):
+
+    def plot_wss_values(self, wss_solution):
+        scores = list(wss_solution.values())
+
+        # Step 2: Calculate statistics
+        mean_score = np.mean(scores)
+        median_score = np.median(scores)
+        quartiles = np.percentile(scores, [25, 50, 75])
+        lower_quartile = quartiles[0]
+        upper_quartile = quartiles[2]
+
+        # Step 3: Print statistics
+        self.logger.log(f"Mean: {mean_score}")
+        self.logger.log(f"Median: {median_score}")
+        self.logger.log(f"Lower Quartile: {lower_quartile}")
+        self.logger.log(f"Upper Quartile: {upper_quartile}")
+
+        # Step 4: Plot the scores and save to file
+        # Histogram
+        fig, ax = plt.subplots(1,2)
+        ax[0].hist(scores, bins=8, linewidth=0.5, edgecolor="white")
+        ax[0].set_title('Histogram of Scores')
+        ax[0].set_xlabel('Scores')
+        ax[0].set_ylabel('Frequency')
+
+        # Boxplot
+        ax[1].boxplot(scores, vert=False)
+        ax[1].set_title('Boxplot of Scores')
+        ax[1].set_xlabel('Scores')
+
+        # Save the plots to files
+        plt.savefig(f'scores_plots_{self.age}.png')  # Save both plots together
+        # plt.savefig('histogram.png')   # Alternatively, save histogram separately
+        # plt.savefig('boxplot.png')     # Alternatively, save boxplot separately
+
+        # Clear the figure to avoid overlap if running the script multiple times
+        plt.clf()
+
+    def perform_radial_adjustments(self, wss_solution:dict, lower_bound:float=3, upper_bound:float=10, standard_radial_step_size:float=1e-6):
+        """
+        This function serves to adjust the radius of segments in the tree based on a wall shear stress solution
+        If the shear stress is below a lower bound radius will be stepped down, if it is above an upper bound it will be stepped up
+        *** THIS FUNCTION MAY BE IMPROVED IN THE FUTURE TO SCALE THE STEP SIZE BASED ON WSS ***
+
+        :param wss_solution: A dictionary with node IDs as keys and 3D vectors as values.
+        :param lower_bound: Emperical threshold value to reduce radius.
+        :param upper_bound: Emperical threshold value to increase radius.
+        :param standard_radial_step_size: Fixed step size value for changing the radius of the vessels.
+        """
         for segment_id in self.tree.segment_dict.keys():
             wss_score = wss_solution[segment_id]
             if wss_score <= lower_bound:
-                radius = self.tree.segment_dict[segment_id].radius()
-                self.tree.segment_dict[segment_id].radius(radius-standard_radial_step_size)
+                radius = self.tree.segment_dict[segment_id].radius
+                self.tree.segment_dict[segment_id].radius = radius-standard_radial_step_size
             if wss_score >= upper_bound:
-                radius = self.tree.segment_dict[segment_id].radius()
-                self.tree.segment_dict[segment_id].radius(radius+standard_radial_step_size)
+                radius = self.tree.segment_dict[segment_id].radius
+                self.tree.segment_dict[segment_id].radius = radius+standard_radial_step_size
+
+        return
 
     def check_and_mark_vital_pathways(self):
         """
@@ -1848,12 +1962,17 @@ class GrowthHandler():
         graph.build_undirected(self.tree)
         return graph
 
+    def check_for_pruning(self, pruning_threshold:float) -> dict:
+        """
+        This function creates a boolean mapping for every Segment ID based on the radius of the segment
+        This boolean mapping is intended to be used to identify which segments should be pruned
 
-
-    def check_for_pruning(self, pruning_threshold):
+        :param pruning_threshold: A float value indicating the threshold for the boolean map
+        :return: A dictionary with Segment IDs as keys and Booleans as values.
+        """
         pruning_dict = {}
         for segment_id in self.tree.segment_dict.keys():
-            radius = self.tree.segment_dict[segment_id].radius()
+            radius = self.tree.segment_dict[segment_id].radius
             if radius <= pruning_threshold:
                 pruning_dict.update({segment_id:True})
             else:
@@ -1861,27 +1980,119 @@ class GrowthHandler():
             
         return pruning_dict
 
-    def perform_pruning(self, pruning_dict, vital_pathway_dict):
-        for segment_id in self.tree.segment_dict.keys():
+    def perform_pruning(self, pruning_dict:dict, vital_pathway_dict:dict):
+        """
+        This function takes information about pruning candidates and vital pathways in the tree
+        It then modifies the tree by removing segments from the tree in they are not vital and marked for pruning.
+        if a segment ID is marked for pruning then all other segment ID's in its vessel segment will also be pruned 
+
+        :param pruning_dict: A dictionary with Segment IDs as keys and Booleans as values.
+        :param vital_pathway_dict: A dictionary with Segment IDs as keys and Booleans as values.
+        """
+        associated_vessels = self.get_vessels_from_segments()
+        pruned_segment_ids = []
+        for segment_id in pruning_dict.keys():
             segment_is_prunable = pruning_dict[segment_id]
             segment_is_vital = vital_pathway_dict[segment_id]
-            if segment_is_prunable and not segment_is_vital:
-                self.tree.remove_segment(segment_id)
+            if (segment_is_prunable and not segment_is_vital) and (not segment_id in pruned_segment_ids):
+                segment_ids_in_vessel = self._find_id_sublist(associated_vessels,segment_id)
+                if segment_ids_in_vessel is None:
+                    raise ValueError(f"Segment ID: {segment_id} selected for pruning not found in vessel groupings")
+                else:
+                    for seg_id in segment_ids_in_vessel:
+                        self.tree.remove_segment(seg_id)
+                        pruned_segment_ids.append(seg_id)
         return
+
+    @staticmethod
+    def _find_id_sublist(list_of_lists:list, target_id:int) -> Union[list,None]:
+        """
+        This function serves to find if a particular segment ID is in a list of IDs.
+
+        :return: the sublist the ID is in or None.
+        """
+        for sublist in list_of_lists:
+            if target_id in sublist:
+                return sublist
+        return None  # Return None if the target ID is not found in any sublist
     
-    def calculate_tensions(self):
-        return
+    def calculate_tensions(self) -> dict:
+        """
+        This function serves to calculate the vectors at each node that pull the node to position that best facilitates flow.
+        The principle is that the system is most efficient when y junctions are 120 degrees and simple junctions are straight.
+        Each segment connected to a node has a characteristic direction vector away from that node and is weighted by diameter.
+
+        :return: A dictionary with node IDs as keys and 3D vectors as values.
+        """
+
+        internal_node_ids = self.tree.get_node_ids_internal()
+        local_tension_vector_dictionary = {}
+
+        for node_id in internal_node_ids:
+            associated_segment_ids, side_of_segment = self.tree.get_segment_ids_on_node(node_id)
+            diameters = []
+            tangent_versors = []
+            for i, segment_id in enumerate(associated_segment_ids):
+                diameters.append(2*self.tree.segment_dict[segment_id].radius)
+                # tangent versors are calculated as side 2 - side 1 and we want the vector away from the node. 
+                if side_of_segment[i] == 1:
+                    tangent_versors.append(list(self.tree.get_tangent_versor(segment_id)))
+                else:
+                    tangent_versors.append(-list(self.tree.get_tangent_versor(segment_id)))
+
+            result_vector = [0, 0, 0]
+            for diameter, vector in zip(diameters,tangent_versors):
+                result_vector += diameter*vector
+            
+            result_vector = result_vector/sum(diameters)
+
+            local_tension_vector_dictionary.update({node_id,result_vector})
+        
+        return local_tension_vector_dictionary
     
-    def adjust_positions(self):
+    def adjust_positions(self, local_tension_vectors:dict, threshold:float=0.05, max_speed:float=1e-6):
+        """
+        This function serves to adjust the position of each internal node based on the calculated direction of tension
+        Movement will not occur unless the magnitude of the vector exceeds a threshold
+        Movement size will be limited by maximum migration speed and will be proportional to |vector| - threshold
+
+        :param local_tension_vectors: A dictionary with node IDs as keys and 3D vectors as values.
+        :param threshold: Emperical threshold value to prevent excessive migration.
+        :param max_speed: Emperical migration speed value to prevent excessive migration.
+        """
+
+        num_nodes = 0
+        num_moved = 0
+        for node_id in local_tension_vectors.keys():
+            vector = local_tension_vectors[node_id]
+            vector_size = np.linalg.norm(vector)
+            if vector_size > threshold:
+                unit_vector = vector / np.linalg.norm(vector)
+                movement_vector = max_speed*(vector-threshold*unit_vector)
+                self.tree.node_dict[node_id].move_node(movement_vector)
+                self.logger.log(f"Moved node {node_id} by {movement_vector}")
+                num_moved += 1
+            num_nodes += 1
+        
+        percent = 100*num_moved/num_nodes
+        self.logger.log(f"Percentage of Nodes moved is {percent}")
+
         return
 
     def get_vessels_from_segments(self) -> list:
+        """
+        This function converts the tree into a graph structure and then retrieves the segment IDs associated with each individual vessel segment
+        
+        :return: A list that contains lists of segment IDs associated with each vessel segment.
+        """
         graph = GraphRepresentation()
         graph.build_undirected(self.tree)
         vessel_list = graph.get_segments()
 
-        self.logger.log(f"List of connected segments")
-        self.logger.log(vessel_list)
+        # self.logger.log(f"List of connected segments")
+        # self.logger.log(vessel_list)
+
+        return vessel_list
 
 
         

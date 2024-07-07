@@ -371,7 +371,9 @@ class GetFEMHandler1D(Tree):
         #V1 = (viscosity_nominal/viscosity_ref)-1
         V1 = (viscosity_nominal_ref)-1
         # self.logger.log(f"H: {H}, C: {C}")
-        V2 = (np.power(1-H,C)-1)/(np.power(1-0.45,C)-1)
+        V2_top = np.power(1-H,C)-1
+        V2_bot = np.power(1-0.45,C)-1
+        V2 = (V2_top)/(V2_bot)
         V3 = np.power((diameter/(diameter-1.1)),2)
         
         relative_viscosity = ((1+V1*V2*V3)*V3)
@@ -1019,7 +1021,7 @@ class GetFEMHandler1D(Tree):
                 if tree.check_node_internal(keys):
                     in_seg_ids = []
                     out_seg_ids = []
-                    seg_ids, node_side = tree.check_node_segment_ids(keys)
+                    seg_ids, node_side = tree.get_segment_ids_on_node(keys)
                     for i in range(len(seg_ids)):
                         if direction[seg_ids[i]] > 0:
                             if node_side[i] == 2:
@@ -1076,7 +1078,7 @@ class GetFEMHandler1D(Tree):
 
         for i in range(len(inlet_marker)):
             if inlet_marker[i] == 1:
-                seg_id, node_side = tree.check_node_segment_ids(i)
+                seg_id, node_side = tree.get_segment_ids_on_node(i)
                 self.H_populated[seg_id[0]] = 1
                 if direction[seg_id[0]] > 0:
                     self.H_segment_start[seg_id[0]] = self.haematocrit_inlet
@@ -1103,7 +1105,7 @@ class GetFEMHandler1D(Tree):
                     starting_node = tree.segment_dict[current_segment].node_2_id
                 
                 if self.num_segments_into_node[starting_node] == 2:
-                    local_segments, _ = tree.check_node_segment_ids(starting_node)
+                    local_segments, _ = tree.get_segment_ids_on_node(starting_node)
                     local_segments.remove(current_segment)
 
                     populated_parents = True
@@ -1243,7 +1245,7 @@ class GetFEMHandler1D(Tree):
                 if tree.check_node_internal(keys):
                     in_seg_ids = []
                     out_seg_ids = []
-                    seg_ids, node_side = tree.check_node_segment_ids(keys)
+                    seg_ids, node_side = tree.get_segment_ids_on_node(keys)
                     for i in range(len(seg_ids)):
                         if direction[seg_ids[i]] > 0:
                             if node_side[i] == 2:
@@ -1263,6 +1265,9 @@ class GetFEMHandler1D(Tree):
                             self.logger.log(f"INLET VELOCITY = {self.fluxes_end[seg_ids]}")
                         for seg_ids in out_seg_ids:
                             self.logger.log(f"OUTLET VELOCITY = {self.fluxes_start[seg_ids]}")
+
+                    if len(in_seg_ids) == 0:
+                        raise ValueError(f"No segments flow into internal node {keys}")
 
                     D_parent = 2*tree.segment_dict[in_seg_ids[0]].radius * 10**6
                     D_1 = 2*tree.segment_dict[out_seg_ids[0]].radius * 10**6
@@ -1368,7 +1373,7 @@ class GetFEMHandler1D(Tree):
                 # Case where the current node has 1 upstream vessel
                 if graph.incoming_edges_count[current_node] == 1:
                     # Identify the segment ID associated with the upstream vessel
-                    local_seg_ids, _ = tree.check_node_segment_ids(current_node)
+                    local_seg_ids, _ = tree.get_segment_ids_on_node(current_node)
                     for downstream_node in graph.adjacency_list[current_node]:
                         remove_seg_id = graph.edge_list[current_node][downstream_node]
                         local_seg_ids.remove(remove_seg_id)
@@ -1379,8 +1384,15 @@ class GetFEMHandler1D(Tree):
                         # self.logger.log(f"Local seg IDs: {local_seg_ids}")
                         for upstream_seg_id in local_seg_ids:
                             self.H_populated[downstream_seg_id] = 1
-                            self.H_segment_start[downstream_seg_id] = self.H_segment_end[upstream_seg_id] * self.split_frac[downstream_seg_id] * self.fluxes_end[upstream_seg_id] / self.fluxes_start[downstream_seg_id]
-                            self.H_segment_end[downstream_seg_id] = self.H_segment_start[downstream_seg_id] * self.fluxes_start[downstream_seg_id] / self.fluxes_end[downstream_seg_id]
+                            """
+                            For good velocity solutions H should never exceed 1, but as we are optimising it can happen in the velocity solution is bad
+                            Hence we are now setting a 0-1 cap on the H values
+                            """
+                            # self.H_segment_start[downstream_seg_id] = self.H_segment_end[upstream_seg_id] * self.split_frac[downstream_seg_id] * self.fluxes_end[upstream_seg_id] / self.fluxes_start[downstream_seg_id]
+                            # self.H_segment_end[downstream_seg_id] = self.H_segment_start[downstream_seg_id] * self.fluxes_start[downstream_seg_id] / self.fluxes_end[downstream_seg_id]
+                            self.H_segment_start[downstream_seg_id] = max(0.01, min(0.99, self.H_segment_end[upstream_seg_id] * self.split_frac[downstream_seg_id] * self.fluxes_end[upstream_seg_id] / self.fluxes_start[downstream_seg_id]))
+                            self.H_segment_end[downstream_seg_id] = max(0.01, min(0.99, self.H_segment_start[downstream_seg_id] * self.fluxes_start[downstream_seg_id] / self.fluxes_end[downstream_seg_id]))
+
                         if verbose:
                             self.logger.log(f"Segment {downstream_seg_id} populated with H = {self.H_segment_start[downstream_seg_id]:.2g} and {self.H_segment_end[downstream_seg_id]:.2g} via case 2 with split frac {self.split_frac[downstream_seg_id]:.2g}")
                             # self.logger.log(f"Upstream H {self.H_segment_end[upstream_seg_id]}, Split frac {self.split_frac[downstream_seg_id]}, Upstream Flux {self.fluxes_end[upstream_seg_id]}, Local Flux {self.fluxes_start[downstream_seg_id]}")
@@ -1390,7 +1402,7 @@ class GetFEMHandler1D(Tree):
                     # Case where the current node has 1 downstream vessels
                     for neighbor in graph.adjacency_list[current_node]:
                         downstream_seg_id = graph.edge_list[current_node][neighbor]
-                        local_seg_ids, _ = tree.check_node_segment_ids(current_node)
+                        local_seg_ids, _ = tree.get_segment_ids_on_node(current_node)
                         local_seg_ids.remove(downstream_seg_id)
                         self.H_segment_start[downstream_seg_id] = 0
                         for upstream_seg_id in local_seg_ids:
@@ -1454,7 +1466,7 @@ class GetFEMHandler1D(Tree):
             next_node = node_1_id
 
         if self.num_segments_outof_node[next_node] >= self.num_segments_into_node[next_node]:
-            next_segments, _ = tree.check_node_segment_ids(next_node)
+            next_segments, _ = tree.get_segment_ids_on_node(next_node)
             next_segments.remove(seg_id)
             for next_segment in next_segments:
                 self.H_populated[next_segment] = 1

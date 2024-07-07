@@ -76,7 +76,10 @@ class Node:
         Returns the z component of the spatial location
 
     location()
-         Returns the [x,y,z] spatial location
+        Returns the [x,y,z] spatial location
+
+    move_node([x,y,z])
+        Moves the node from its current location by the input vector
     
     """
 
@@ -162,7 +165,7 @@ class Node:
         cls.__Y_LIM = ylim
         cls.__Z_LIM = zlim
     
-    def node_type(self):
+    def node_type(self) -> str:
         """
         Returns the type of node indicated by _node_type as a string.
 
@@ -177,7 +180,7 @@ class Node:
         else:
             raise ValueError("The node_type is not correctly set, valid values are: 0, 1, 2")
 
-    def x_coord(self):
+    def x_coord(self) -> float:
         """
         Returns the x component of the spatial location.
 
@@ -185,7 +188,7 @@ class Node:
         """
         return self.spatial_location[0]
 
-    def y_coord(self):
+    def y_coord(self) -> float:
         """
         Returns the y component of the spatial location.
 
@@ -193,7 +196,7 @@ class Node:
         """
         return self.spatial_location[1]
 
-    def z_coord(self):
+    def z_coord(self) -> float:
         """
         Returns the z component of the spatial location.
 
@@ -201,12 +204,30 @@ class Node:
         """
         return self.spatial_location[2]
 
-    def location(self):
+    def location(self) -> np.ndarray:
         """
         Returns the [x, y, z] spatial location.
 
         :return: A numpy array representing the XYZ coordinates of the node.
         """
+        return np.array([self.spatial_location[0], self.spatial_location[1], self.spatial_location[2]])
+
+    def move_node(self,movement_vector:list) -> np.ndarray:
+        """
+        Changes the location of the node by the input vector [x, y, z] and returns the new [x, y, z] spatial location.
+        Bounded such that node position will not move out of the range defined by the set_limits() method
+
+        :param movement_vector: A list representing the movement vector.
+        :return: A numpy array representing the new XYZ coordinates of the node.
+        """
+        new_location = self.spatial_location + movement_vector
+        if new_location[0] > Node.__X_LIM[0] and new_location[0] < Node.__X_LIM[1]:
+            self.spatial_location[0] = new_location[0]
+        elif new_location[1] > Node.__Y_LIM[0] and new_location[1] < Node.__Y_LIM[1]:
+            self.spatial_location[0] = new_location[1]
+        elif new_location[2] > Node.__Z_LIM[0] and new_location[2] < Node.__Z_LIM[1]:
+            self.spatial_location[0] = new_location[2]
+
         return np.array([self.spatial_location[0], self.spatial_location[1], self.spatial_location[2]])
 
     def __str__(self):
@@ -286,7 +307,7 @@ class Segment:
 
     __SEGMENT_COUNT = 0
     __DEFAULT_RADIUS = 4e-6
-    __RADIUS_RANGE = [4e-6, 20e-4]
+    __RADIUS_RANGE = [2e-6, 20e-4]
 
     def __init__(self, segment_id:int, radius:float, node_1_id:int, node_2_id:int):
         """
@@ -1210,8 +1231,8 @@ class Tree(Node,Segment,Junction):
 
         new = True
         # NEED TO CHECK IF THE NODES ALREADY HAVE A CONNECTING SEGMENT
-        node_1_segments, _ = self.check_node_segment_ids(node_1_id)
-        node_2_segments, _ = self.check_node_segment_ids(node_2_id)
+        node_1_segments, _ = self.get_segment_ids_on_node(node_1_id)
+        node_2_segments, _ = self.get_segment_ids_on_node(node_2_id)
 
         if len(node_1_segments) > 0:
             for seg_id in node_1_segments:
@@ -1433,12 +1454,12 @@ class Tree(Node,Segment,Junction):
 
             if np.allclose(new_node_location, node_1_loc, 1e-9):
                 if self.get_junction_on_node(node_1_id) is False:
-                    seg_ids = self.check_node_segment_ids(node_1_id)
+                    seg_ids = self.get_segment_ids_on_node(node_1_id)
                     self.add_junction(node_1_id, seg_ids[0][0], seg_ids[0][1])
                 return node_1_id, [segment_id]
             if np.allclose(new_node_location, node_2_loc, 1e-9):
                 if self.get_junction_on_node(node_2_id) is False:
-                    seg_ids = self.check_node_segment_ids(node_2_id)
+                    seg_ids = self.get_segment_ids_on_node(node_2_id)
                     print(f"node id: {node_2_id}")
                     print(f"seg ids: {seg_ids}")
                     self.add_junction(node_2_id, seg_ids[0][0], seg_ids[0][1])
@@ -1612,7 +1633,7 @@ class Tree(Node,Segment,Junction):
         internals = self.get_node_ids_internal()
         return inlets,outlets,internals
 
-    def check_node_segment_ids(self,node_id:int) -> Tuple[List,List]:
+    def get_segment_ids_on_node(self,node_id:int) -> Tuple[List,List]:
         """
         Finds the segment IDs and presumed side of the segment associated with the node ID
 
@@ -1692,13 +1713,13 @@ class Tree(Node,Segment,Junction):
                         found = True
                         break
                 if found:
-                    segments_on_node,_ = self.check_node_segment_ids(node_id)
+                    segments_on_node,_ = self.get_segment_ids_on_node(node_id)
                     if len(segments_on_node) > self.junction_dict[keys].segments_in_junction():
                         self.junction_dict[keys].segment_1_id = segments_on_node[0]
                         self.junction_dict[keys].segment_2_id = segments_on_node[1]
                         self.junction_dict[keys].segment_3_id = segments_on_node[2]
                 else:
-                    segments_on_node,_ = self.check_node_segment_ids(node_id)
+                    segments_on_node,_ = self.get_segment_ids_on_node(node_id)
                     if len(segments_on_node) == 2:
                         self.add_junction(node_id,segments_on_node[0],segments_on_node[1])
                     elif len(segments_on_node) == 3:
@@ -2015,7 +2036,7 @@ class Tree(Node,Segment,Junction):
         :return: A dictionary containing the inhibition score of each node on the tree.
         """
         node_signal = inhibitor_signal_dict[node_id]
-        segment_ids, node_side = self.check_node_segment_ids(node_id)
+        segment_ids, node_side = self.get_segment_ids_on_node(node_id)
         for i, seg_id in enumerate(segment_ids):
             segment_length = self.length(seg_id)
             other_node_side = 3-node_side[i]
@@ -2313,6 +2334,7 @@ class Sprout():
           Phantom Nodes: {self.shadow_node_dict}
           Base Node ID: {self.base_node_id}
           Tip ID: {self.tip_node}
+          Tip Node Loc: {self.get_tip_loc()}
       """  
 
 

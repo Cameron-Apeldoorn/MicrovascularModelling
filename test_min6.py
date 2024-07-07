@@ -59,7 +59,7 @@ def main():
     # tracker.track_object(solver)
     # tracker.create_snapshot()
 
-    max_iter = 4
+    max_iter = 1
     config.logger.log("ENTERING GROWTH LOOP")
 
 
@@ -67,7 +67,7 @@ def main():
     for i in range(max_iter):
         if i != 50:
             solver.iterative_solve_fluid(tolerance=1e-8, tolerance_h=1e-8, alpha=0.9, beta=0.7, max_iterations=100)
-            norms, convergence_rates = solver.iterative_solve_oxygen(tolerance=1e-8, max_iterations=400,alpha=0.75)
+            norms, convergence_rates = solver.iterative_solve_oxygen(tolerance=1e-8, max_iterations=400,alpha=0.85)
             solver.iterative_solve_vegf(alpha=1)
             solver.solve_post_processing()
             # mat_handler.save_post_process()
@@ -85,12 +85,24 @@ def main():
         if i != 0:
             growth_handler.age = age
         # tracker.track_object(growth_handler)
+        wss_solution = growth_handler.get_wss()
+        growth_handler.plot_wss_values(wss_solution)
         growth_handler.run_growth_process()
         growth_handler.save_sprout_metrics_to_json()
         growth_handler.get_vessels_from_segments()
         age = growth_handler.age
         config.logger.log("ENDING GROWTH STEP")
         mat_handler.reset_system()
+
+    adaptation_iter = 12
+    for i in range(adaptation_iter):
+        config.logger.log("STARTING ADAPTATION STEP")
+        solver.iterative_solve_fluid_1D(tolerance=1e-8, tolerance_h=1e-8, alpha=0.9, beta=0.7, max_iterations=100)
+        growth_handler = GrowthHandler(my_tree, mat_handler, solver, tissue_handler.current_tissue(), config)
+        growth_handler.age = age
+        growth_handler.run_maintenance_process()
+        age = growth_handler.age
+        config.logger.log("ENDING ADAPTATION STEP")
     
     config.remove_from_lock_file()
 
