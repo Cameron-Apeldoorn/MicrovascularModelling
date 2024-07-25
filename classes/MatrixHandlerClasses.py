@@ -1,7 +1,7 @@
 from cmath import nan
-from classes.GeometryClasses import TissueHandler, Tree, Segment, Node, Junction, Tissue
+from classes.GeometryClasses import Tree, Tissue
 from classes.GetFEMClasses import GetFEMHandler1D,GetFEMHandler3D
-from classes.ConfigClass import Config, Logger, MemoryHandler
+from classes.ConfigClass import Config, Logger
 import json
 import numpy as np
 from petsc4py import PETSc
@@ -10,7 +10,6 @@ import pyvista as pv
 import time
 import os
 import matplotlib.pyplot as plt
-import gc
 from typing import List, Dict, Tuple, Union
 
 
@@ -122,16 +121,20 @@ class MatrixHandler(Tree):
 
 
     def __init__(self, tree:Tree, tissue:Tissue, getfem_handler1D:GetFEMHandler1D, getfem_handler3D:GetFEMHandler3D,\
-                mesh_path:str,logger:Logger,new_mesh=False,cylinder_test=False):
+                config:Config,cylinder_test=False):
         self.getfem_handler_1D = getfem_handler1D
         self.getfem_handler_3D = getfem_handler3D
         self.set_haemodynamic()
         self.tree = tree
         self.tissue = tissue
+
+        cylinder_test, new_mesh, mesh_path, output_path, test_name = config.parse_run()
         self.mesh_path = mesh_path
+        self.set_save_details(output_path, test_name)
+        self.config = config
         self.new_mesh = new_mesh
         self.cylinder_test = cylinder_test
-        self.mesh3D = self.getfem_handler_3D.make_mesh(new_mesh,mesh_path,tissue,cylinder_test)
+        self.mesh3D = self.getfem_handler_3D.make_mesh(new_mesh,self.mesh_path,tissue,cylinder_test)
         if self.new_mesh == True:
             self.new_mesh = False
 
@@ -141,9 +144,9 @@ class MatrixHandler(Tree):
 
         self.tolerance_scale = 1
 
-        self.logger = logger
+        self.logger = config.logger
 
-    def build_1D(self):
+    def build_1D(self, verbose=False):
         if self.matrix_type == "Haemodynamic":
             if self.fedback_haematocrit:
                 start_time = time.time()
@@ -151,21 +154,23 @@ class MatrixHandler(Tree):
                 self.Av, self.bv, self.pvfem, self.uvfem_dict, self.mesh1D, x = self.getfem_handler_1D.build_monolithic_vessel(\
                     self.tree,hx,mesh1D=self.mesh1D)
                 end_time = time.time()
-                self.logger.log(f"Time for 1D build with Haematocrit: {end_time-start_time}")
+                if verbose:
+                    self.logger.log(f"Time for 1D build with Haematocrit: {end_time-start_time}")
             else:
                 start_time = time.time()
                 self.Av, self.bv, self.pvfem, self.uvfem_dict, self.mesh1D, x = self.getfem_handler_1D.build_monolithic_vessel(\
                     self.tree)
                 end_time = time.time()
-                self.logger.log(f"Time for 1D build Naked: {end_time-start_time}")
+                if verbose:
+                    self.logger.log(f"Time for 1D build Naked: {end_time-start_time}")
 
             self.A = self.Av
             self.b = self.bv
             return
         else:
-            raise ValueError(f"Handler shoulde be set to 'Haemodynamic'")
+            raise ValueError(f"Handler should be set to 'Haemodynamic'")
 
-    def build(self):
+    def build(self, verbose=False):
         if self.matrix_type == "Haemodynamic":
             if self.fedback_haematocrit:
                 start_time = time.time()
@@ -173,13 +178,15 @@ class MatrixHandler(Tree):
                 self.Av, self.bv, self.pvfem, self.uvfem_dict, self.mesh1D, x = self.getfem_handler_1D.build_monolithic_vessel(\
                     self.tree,hx,mesh1D=self.mesh1D)
                 end_time = time.time()
-                self.logger.log(f"Time for 1D build with Haematocrit: {end_time-start_time}")
+                if verbose:
+                    self.logger.log(f"Time for 1D build with Haematocrit: {end_time-start_time}")
             else:
                 start_time = time.time()
                 self.Av, self.bv, self.pvfem, self.uvfem_dict, self.mesh1D, x = self.getfem_handler_1D.build_monolithic_vessel(\
                     self.tree)
                 end_time = time.time()
-                self.logger.log(f"Time for 1D build Naked: {end_time-start_time}")
+                if verbose:
+                    self.logger.log(f"Time for 1D build Naked: {end_time-start_time}")
                 
             if not self.initial_3D_haemodynamic_completed:
                 if self.fedback_haemodynamic:
@@ -188,14 +195,16 @@ class MatrixHandler(Tree):
                     At, bt, mimt, self.ptfem, self.utfem = self.getfem_handler_3D.build_monolithic_tissue(\
                         self.tree,self.tissue,self.mesh3D,"ROBIN",ptx,self.cylinder_test)
                     end_time = time.time()
-                    self.logger.log(f"Time for 3D build with P: {end_time-start_time}")
+                    if verbose:
+                        self.logger.log(f"Time for 3D build with P: {end_time-start_time}")
                     
                 else:
                     start_time = time.time()
                     At, bt, mimt, self.ptfem, self.utfem = self.getfem_handler_3D.build_monolithic_tissue(\
                         self.tree,self.tissue,self.mesh3D,"ROBIN",None,self.cylinder_test)
                     end_time = time.time()
-                    self.logger.log(f"Time for 3D build Naked: {end_time-start_time}")
+                    if verbose:
+                        self.logger.log(f"Time for 3D build Naked: {end_time-start_time}")
                     
                 self.At = At
                 self.bt = bt
@@ -208,7 +217,8 @@ class MatrixHandler(Tree):
                 self.Bvv, self.Bvt, self.Btv, self.Btt = self.getfem_handler_3D._build_exchange_matricies(\
                     mimv, self.pvfem, Mbar, Mlin, self.mesh1D, self.tree)
                 end_time = time.time()
-                self.logger.log(f"Time for Interpolation: {end_time-start_time}")
+                if verbose:
+                    self.logger.log(f"Time for Interpolation: {end_time-start_time}")
             
             start_time = time.time()
             if self.fedback_haemodynamic and hasattr(self, 'A'):
@@ -220,16 +230,19 @@ class MatrixHandler(Tree):
 
             self.b = self.getfem_handler_3D._build_final_VEC(self.bt, self.bv, self.Bvv, self.Btv)
             end_time = time.time()
-            self.logger.log(f"Time for Assembly: {end_time-start_time}")
+            if verbose:
+                self.logger.log(f"Time for Assembly: {end_time-start_time}")
 
             return
 
         if self.matrix_type == "Haematocrit":
             if self.fedback_haemodynamic:
                 start_time = time.time()
+                self.capped_haematocrit = False
                 h_vector = self.algorithmic_haematocrit()
                 end_time = time.time()
-                self.logger.log(f"Time for Haematocrit Solution: {end_time-start_time}")
+                if verbose:
+                    self.logger.log(f"Time for Haematocrit Solution: {end_time-start_time}")
             else:
                 raise ValueError("A 1D velocity solution must be fed back to the handler before the haematocrit system can be built")
         
@@ -681,10 +694,10 @@ class MatrixHandler(Tree):
             if self.fedback_haematocrit:
                 uvx = self.solution_haemodynamic["uvx"]
                 hx = self.solution_haematocrit["hx"]
-                xh,self.hvfem_dict = self.getfem_handler_1D.algorithmic_haematocrit(self.tree,self.mesh1D,uvx,hx)
+                xh,self.hvfem_dict,self.capped_haematocrit = self.getfem_handler_1D.algorithmic_haematocrit(self.tree,self.mesh1D,uvx,hx)
             else:
                 uvx = self.solution_haemodynamic["uvx"]
-                xh,self.hvfem_dict = self.getfem_handler_1D.algorithmic_haematocrit(self.tree,self.mesh1D,uvx,None)
+                xh,self.hvfem_dict,self.capped_haematocrit = self.getfem_handler_1D.algorithmic_haematocrit(self.tree,self.mesh1D,uvx,None)
         else:
             raise ValueError("A 1D velocity solution must be fed back to the handler before the haematocrit system can be built")
         
@@ -928,7 +941,38 @@ class MatrixHandler(Tree):
         os.makedirs(self.filepath, exist_ok=True)
         self.run_name = run_name
 
-    def save_to_vtk(self,iteration:int=None, oxygen=True, vegf=False):
+    def save_to_vtk(self,iteration:int=None, blood_1D:bool=False, blood_3D:bool=False, oxygen:bool=False, vegf:bool=False):
+        """
+        Function to Save the results stored in the matrix handler to .vtk files
+        This function takes boolean inputs on what results to save, by defaults all are false and nothing is saved.
+        Additionally it overwrites the contents of results that inform the requested saved info.
+        ie: vegf requires oxygen, oxygen requires blood 1D and 3D, blood 3D requires blood 1D
+
+        :param iteration: An optional integer that appends an iteration number to saved filename
+        :param blood_1D: A boolean that indicates whether to save the 1D pressure, velocity, and haematocrit results.
+        :param blood_3D: A boolean that indicates whether to save the 3D pressure, velocity results.
+        :param oxygen: A boolean that indicates whether to save the 1D and 3D Oxygen results.
+        :param vegf: A boolean that indicates whether to save the 3D VEGF results.
+        """
+        if blood_1D or blood_3D or oxygen or vegf:
+            self.config.reset_output_folder_by_index([1,2])
+            self.getfem_handler_1D.save_haemodynamic_1D(self.filepath,self.run_name,\
+                self.uvfem_dict,self.solution_haemodynamic["uvx"],self.pvfem,self.solution_haemodynamic["pvx"],\
+                self.hvfem_dict,self.solution_haematocrit["hx"],iteration)
+            
+        if blood_3D or oxygen or vegf:
+            self.config.reset_output_folder_by_index([0])
+            self.getfem_handler_3D.save_haemodynamic_3D(self.filepath,self.run_name,\
+            self.utfem,self.solution_haemodynamic["utx"],self.ptfem,self.solution_haemodynamic["ptx"],\
+                iteration)
+            
+        if oxygen or vegf:
+            self.getfem_handler_3D.save_oxygen(self.filepath,self.run_name,\
+            self.utfem,self.solution_haemodynamic["utx"],self.ptfem,self.solution_haemodynamic["ptx"],\
+                self.uvfem_dict,self.solution_haemodynamic["uvx"],self.pvfem,self.solution_haemodynamic["pvx"],\
+                self.hvfem_dict,self.solution_haematocrit["hx"],\
+                    self.otfem,self.solution_oxygen["otx"],self.ovfem,self.solution_oxygen["ovx"],iteration)
+            
         if vegf:
             self.getfem_handler_3D.save_vegf(self.filepath,self.run_name,\
             self.utfem,self.solution_haemodynamic["utx"],self.ptfem,self.solution_haemodynamic["ptx"],\
@@ -936,17 +980,8 @@ class MatrixHandler(Tree):
                 self.hvfem_dict,self.solution_haematocrit["hx"],\
                     self.otfem,self.solution_oxygen["otx"],self.ovfem,self.solution_oxygen["ovx"],\
                         self.vtfem, self.solution_vegf["vtx"], self.tree, iteration)
-        elif oxygen:
-            self.getfem_handler_3D.save_oxygen(self.filepath,self.run_name,\
-            self.utfem,self.solution_haemodynamic["utx"],self.ptfem,self.solution_haemodynamic["ptx"],\
-                self.uvfem_dict,self.solution_haemodynamic["uvx"],self.pvfem,self.solution_haemodynamic["pvx"],\
-                self.hvfem_dict,self.solution_haematocrit["hx"],\
-                    self.otfem,self.solution_oxygen["otx"],self.ovfem,self.solution_oxygen["ovx"],iteration)
-        else:
-            self.getfem_handler_3D.save_haemodynamic(self.filepath,self.run_name,\
-            self.utfem,self.solution_haemodynamic["utx"],self.ptfem,self.solution_haemodynamic["ptx"],\
-                self.uvfem_dict,self.solution_haemodynamic["uvx"],self.pvfem,self.solution_haemodynamic["pvx"],\
-                self.hvfem_dict,self.solution_haematocrit["hx"],iteration)
+            
+        return
 
     def save_to_json(self,haemodynamic=False,haematocrit=False,oxygen=False,vegf=False):
         if haemodynamic:
@@ -1089,6 +1124,9 @@ class MatrixHandler(Tree):
         self.matrix_type = current_state
 
     def reset_system(self):
+        self.tree.reset_node_and_segment_numbering()
+        self.tree.reset_junctions()
+
         self.solution_haemodynamic = {}
         self.solution_haematocrit = {}
         self.solution_oxygen = {}
@@ -1326,7 +1364,7 @@ class MatrixSolver(MatrixHandler):
 
         return A,b,x
 
-    def solve_haemodynamic(self, relaxation=1, verbose=True) -> Tuple[int,int,int,int]:
+    def solve_haemodynamic(self, relaxation=1, verbose=False) -> Tuple[int,int,int,int]:
         # Set the system to haemodynamic and get the A,b,x matricies
         self._mat_handler.set_haemodynamic()
         build_time1 = time.time()
@@ -1377,7 +1415,7 @@ class MatrixSolver(MatrixHandler):
     
         return step_diff_utx,step_diff_ptx,step_diff_uvx,step_diff_pvx
 
-    def solve_haemodynamic_1D(self, relaxation=1, verbose=True) -> Tuple[int,int,int,int]:
+    def solve_haemodynamic_1D(self, relaxation=1, verbose=False) -> Tuple[int,int,int,int]:
         # Set the system to haemodynamic and get the A,b,x matricies
         self._mat_handler.set_haemodynamic()
         build_time1 = time.time()
@@ -1428,7 +1466,7 @@ class MatrixSolver(MatrixHandler):
     
         return step_diff_uvx,step_diff_pvx
     
-    def solve_haematocrit(self, relaxation:float=1, tolerance_scale:float=1, verbose=False, visualize=False) -> int:
+    def solve_haematocrit(self, relaxation:float=1, verbose=False) -> int:
         self._mat_handler.set_haematocrit()
 
         solution_vector = self._mat_handler.build()
@@ -1443,7 +1481,7 @@ class MatrixSolver(MatrixHandler):
         # b.destroy()
         # x.destroy()
         
-        return step_diff_hx
+        return step_diff_hx, self._mat_handler.capped_haematocrit
 
     def solve_oxygen(self, relaxation=1, verbose=False, visualize=False) -> Tuple[int,int]:
         self._mat_handler.set_oxygen()
@@ -1554,10 +1592,13 @@ class MatrixSolver(MatrixHandler):
         
         return step_diff_vtx
 
-    def iterative_solve_fluid(self, tolerance=1e-6, tolerance_h=1e-6, max_iterations = 100, alpha=1, beta=1, save=False, save_interval=10, save_specific:List[int]=[]) -> Tuple[float,List[float]]:
+    def iterative_solve_fluid(self, tolerance=1e-6, tolerance_h=1e-6, max_iterations = 100, alpha=1, beta=1, momentum=0.9, save=False, save_interval=10, save_specific:List[int]=[], momentum_period=10) -> Tuple[float,List[float]]:
         iteration = 0
+        times_alpha_reduced = 0
+        times_beta_reduced = 0
         convergence_rates_alpha = []
         convergence_rates_beta = []
+        flag_history = []
         start_time = time.time()
 
         self.logger.log("###############################################################")
@@ -1574,7 +1615,8 @@ class MatrixSolver(MatrixHandler):
             # Perform the haemodynamic solve and get the normalized difference
             norm_diff_utx, norm_diff_ptx, norm_diff_uvx, norm_diff_pvx = self.solve_haemodynamic(alpha)
             
-            norm_diff_hx = self.solve_haematocrit(beta,norm_diff_uvx)
+            norm_diff_hx, flag_cap = self.solve_haematocrit(beta)
+            flag_history.append(flag_cap)
 
             # Compute the sum of the normalized differences
             sum_norm_diff = norm_diff_utx + norm_diff_ptx + norm_diff_uvx + norm_diff_pvx
@@ -1607,12 +1649,45 @@ class MatrixSolver(MatrixHandler):
 
             # Check if the current iteration is in the save_specific list
             if iteration in save_specific:
-                self._mat_handler.save_to_vtk(iteration, False)
+                self._mat_handler.save_to_vtk(iteration, True,True,False,False)
 
             # Check if the current iteration is a multiple of save_interval
             if save:
                 if save_interval > 0 and iteration % save_interval == 0:
-                    self._mat_handler.save_to_vtk(iteration, False)
+                    self._mat_handler.save_to_vtk(iteration, True,True,False,False)
+            
+            # Check if system is converging and modulate convergence rate if not
+            if iteration % 10 == 0 and iteration != 0:
+                trigger = 0
+                if any(value > 1 for value in convergence_rates_alpha[-10:]) and not any(flag_history[-10:]):
+                    alpha *= momentum
+                    tolerance *= momentum
+                    trigger = 1
+                    times_alpha_reduced += 1
+                if any(value > 1 for value in convergence_rates_beta[-10:]) and not any(flag_history[-10:]):
+                    beta *= momentum
+                    tolerance_h *= momentum
+                    trigger = 1
+                    times_beta_reduced += 1
+                if trigger == 0:
+                    if sum(flag_history[-momentum_period:]) > (momentum_period/2):
+                        alpha *= momentum
+                        beta *= momentum
+                        tolerance *= momentum
+                        trigger = 1
+                        times_alpha_reduced += 1
+                        times_beta_reduced += 1
+                if trigger == 1:
+                    max_iterations /= momentum
+
+                self.logger.log("###############################################################")
+                self.logger.log("Evaluating Momentum:")
+                self.logger.log(f"  Haemodynamic Convergence: {[f'{x:.3g}' for x in convergence_rates_alpha[-momentum_period:]]}")
+                self.logger.log(f"  Haemodynamic Convergence: {[f'{x:.3g}' for x in convergence_rates_beta[-momentum_period:]]}")
+                self.logger.log(f"  Haematocrit Capping: {flag_history[-momentum_period:]:}")
+                self.logger.log(f"  Should momentum be reduced: {trigger==1}")
+                self.logger.log(f"  Tolerance to reach: {tolerance:.3g}")
+                self.logger.log("###############################################################")
 
             # Update the iteration count and previous values
             iteration += 1
@@ -1634,16 +1709,19 @@ class MatrixSolver(MatrixHandler):
         self.logger.log(f"  Average Convergence Rate Haemodynamic: {average_convergence_rate_alpha:.6g}")
         self.logger.log(f"  Average Convergence Rate Haematocrit: {average_convergence_rate_beta:.6g}")
         self.logger.log(f"  Total Computational Time: {total_time:.6g} seconds")
+        self.logger.log(f"  Haemodynamic Momentum reduced: {times_alpha_reduced} times")
+        self.logger.log(f"  Haematocrit Momentum reduced: {times_beta_reduced} times")
         self.logger.log("###############################################################")
 
         return sum_norm_diff, convergence_rates_alpha
 
-    def iterative_solve_fluid_1D(self, tolerance=1e-6, tolerance_h=1e-6, max_iterations = 100, alpha=1, beta=1, momentum=0.9, save=False, save_interval=10, save_specific:List[int]=[]) -> Tuple[float,List[float]]:
+    def iterative_solve_fluid_1D(self, tolerance=1e-6, tolerance_h=1e-6, max_iterations = 100, alpha=1, beta=1, momentum=0.9, save=False, save_interval=10, save_specific:List[int]=[], momentum_period=10, verbose=False) -> Tuple[float,List[float]]:
         iteration = 0
         times_alpha_reduced = 0
         times_beta_reduced = 0
         convergence_rates_alpha = []
         convergence_rates_beta = []
+        flag_history = []
         start_time = time.time()
 
         self.logger.log("###############################################################")
@@ -1660,7 +1738,8 @@ class MatrixSolver(MatrixHandler):
             # Perform the haemodynamic solve and get the normalized difference
             norm_diff_uvx, norm_diff_pvx = self.solve_haemodynamic_1D(alpha)
             
-            norm_diff_hx = self.solve_haematocrit(beta,norm_diff_uvx)
+            norm_diff_hx, flag_cap = self.solve_haematocrit(beta)
+            flag_history.append(flag_cap)
 
             # Compute the sum of the normalized differences
             sum_norm_diff =  norm_diff_uvx + norm_diff_pvx
@@ -1675,15 +1754,16 @@ class MatrixSolver(MatrixHandler):
                 convergence_rates_beta.append(convergence_rate_beta)
 
             # Print statistics for the current iteration
-            self.logger.log("###############################################################")
-            self.logger.log(f"Iteration {iteration + 1}:")
-            self.logger.log(f"  norm_diff_uvx = {norm_diff_uvx:.6g}")
-            self.logger.log(f"  norm_diff_pvx = {norm_diff_pvx:.6g}")
-            self.logger.log(f"  Norm of Haemodynamic Update = {sum_norm_diff:.6g}")
-            self.logger.log(f"  Convergence Rate Haemodynamic = {convergence_rate_alpha:.6g}")
-            self.logger.log(f"  Norm of Haematocrit Update = {norm_diff_hx:.6g}")
-            self.logger.log(f"  Convergence Rate Haematocrit = {convergence_rate_beta:.6g}")
-            self.logger.log("###############################################################")
+            if verbose:
+                self.logger.log("###############################################################")
+                self.logger.log(f"Iteration {iteration + 1}:")
+                self.logger.log(f"  norm_diff_uvx = {norm_diff_uvx:.6g}")
+                self.logger.log(f"  norm_diff_pvx = {norm_diff_pvx:.6g}")
+                self.logger.log(f"  Norm of Haemodynamic Update = {sum_norm_diff:.6g}")
+                self.logger.log(f"  Convergence Rate Haemodynamic = {convergence_rate_alpha:.6g}")
+                self.logger.log(f"  Norm of Haematocrit Update = {norm_diff_hx:.6g}")
+                self.logger.log(f"  Convergence Rate Haematocrit = {convergence_rate_beta:.6g}")
+                self.logger.log("###############################################################")
 
             # Check if the end condition is satisfied
             if sum_norm_diff <= tolerance and norm_diff_hx <= tolerance_h:
@@ -1691,26 +1771,47 @@ class MatrixSolver(MatrixHandler):
 
             # Check if the current iteration is in the save_specific list
             if iteration in save_specific:
-                self._mat_handler.save_to_vtk(iteration, False)
+                self._mat_handler.save_to_vtk(iteration, True,False,False,False)
 
             # Check if the current iteration is a multiple of save_interval
             if save:
                 if save_interval > 0 and iteration % save_interval == 0:
-                    self._mat_handler.save_to_vtk(iteration, False)
+                    self._mat_handler.save_to_vtk(iteration, True,False,False,False)
 
             # Check if system is converging and modulate convergence rate if not
-            if iteration % 10 == 0 and iteration != 0:
+            if iteration % momentum_period == 0 and iteration != 0:
                 trigger = 0
-                if any(value > 1 for value in convergence_rates_alpha[-10:]):
+                if any(value > 1 for value in convergence_rates_alpha[-momentum_period:]) and not any(flag_history[-momentum_period:]):
                     alpha *= momentum
+                    tolerance *= momentum
                     trigger = 1
                     times_alpha_reduced += 1
-                if any(value > 1 for value in convergence_rates_beta[-10:]):
+                if any(value > 1 for value in convergence_rates_beta[-momentum_period:]) and not any(flag_history[-momentum_period:]):
                     beta *= momentum
+                    tolerance_h *= momentum
                     trigger = 1
                     times_beta_reduced += 1
+                if trigger == 0:
+                    if sum(flag_history[-momentum_period:]) > (momentum_period/2):
+                        alpha *= momentum
+                        beta *= momentum
+                        tolerance *= momentum
+                        trigger = 1
+                        times_alpha_reduced += 1
+                        times_beta_reduced += 1
                 if trigger == 1:
-                    max_iterations += 10
+                    max_iterations /= momentum
+
+                if verbose:
+                    self.logger.log("###############################################################")
+                    self.logger.log("Evaluating Momentum:")
+                    self.logger.log(f"  Haemodynamic Convergence: {[f'{x:.3g}' for x in convergence_rates_alpha[-momentum_period:]]}")
+                    self.logger.log(f"  Haemodynamic Convergence: {[f'{x:.3g}' for x in convergence_rates_beta[-momentum_period:]]}")
+                    self.logger.log(f"  Haematocrit Capping: {flag_history[-momentum_period:]:}")
+                    self.logger.log(f"  Should momentum be reduced: {trigger==1}")
+                    self.logger.log(f"  Tolerance to reach: {tolerance:.3g}")
+                    self.logger.log("###############################################################")
+
 
             # Update the iteration count and previous values
             iteration += 1
@@ -1729,6 +1830,9 @@ class MatrixSolver(MatrixHandler):
         self.logger.log("###############################################################")
         self.logger.log("Summary:")
         self.logger.log(f"  Iterations: {iteration + 1}")
+        self.logger.log(f"  norm_diff_uvx = {norm_diff_uvx:.6g}")
+        self.logger.log(f"  norm_diff_pvx = {norm_diff_pvx:.6g}")
+        self.logger.log(f"  Norm of Haemodynamic Update = {sum_norm_diff:.6g}")
         self.logger.log(f"  Average Convergence Rate Haemodynamic: {average_convergence_rate_alpha:.6g}")
         self.logger.log(f"  Average Convergence Rate Haematocrit: {average_convergence_rate_beta:.6g}")
         self.logger.log(f"  Total Computational Time: {total_time:.6g} seconds")
@@ -1780,18 +1884,19 @@ class MatrixSolver(MatrixHandler):
 
             # Check if the current iteration is in the save_specific list
             if iteration in save_specific:
-                self._mat_handler.save_to_vtk(iteration)
+                self._mat_handler.save_to_vtk(iteration, False,False,True,False)
 
             # Check if the current iteration is a multiple of save_interval
             if save:
                 if save_interval > 0 and iteration % save_interval == 0:
-                    self._mat_handler.save_to_vtk(iteration)
+                    self._mat_handler.save_to_vtk(iteration, False,False,True,False)
 
             # Check if system is converging and modulate convergence rate if not
             if iteration % 10 == 0 and iteration != 0:
                 if any(value > 1 for value in convergence_rates[-10:]):
                     alpha *= momentum
-                    max_iterations += 10
+                    tolerance *= momentum
+                    max_iterations /= momentum
                     times_alpha_reduced += 1
 
             # Update the iteration count and previous values
@@ -1812,6 +1917,8 @@ class MatrixSolver(MatrixHandler):
         self.logger.log("###############################################################")
         self.logger.log("Summary:")
         self.logger.log(f"  Iterations: {iteration + 1}")
+        self.logger.log(f"  norm_diff_otx = {norm_diff_otx:.6g}")
+        self.logger.log(f"  norm_diff_ovx = {norm_diff_ovx:.6g}")
         self.logger.log(f"  Average Convergence Rate Oxygen: {average_convergence_rate:.6g}")
         self.logger.log(f"  Total Computational Time: {total_time:.6g} seconds")
         self.logger.log(f"  Momentum reduced: {times_alpha_reduced} times")
@@ -1861,12 +1968,12 @@ class MatrixSolver(MatrixHandler):
 
             # Check if the current iteration is in the save_specific list
             if iteration in save_specific:
-                self._mat_handler.save_to_vtk(iteration)
+                self._mat_handler.save_to_vtk(iteration, False,False,False,True)
 
             # Check if the current iteration is a multiple of save_interval
             if save:
                 if save_interval > 0 and iteration % save_interval == 0:
-                    self._mat_handler.save_to_vtk(iteration)
+                    self._mat_handler.save_to_vtk(iteration, False,False,False,True)
 
             # Update the iteration count and previous values
             iteration += 1

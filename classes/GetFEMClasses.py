@@ -1,6 +1,6 @@
 from cmath import nan
-from classes.ConfigClass import Config, Logger, MemoryHandler
-from classes.GeometryClasses import TissueHandler, Tree, Segment, Node, Junction, Tissue, GraphRepresentation
+from classes.ConfigClass import Config, Logger
+from classes.GeometryClasses import Tree, Tissue, GraphRepresentation
 import numpy as np
 import time
 from scipy.special import logit, expit
@@ -221,10 +221,12 @@ class GetFEMHandler1D(Tree):
             self.mim, self.p_element, self.v_element_dict = self.build_fluid_elements(mesh1D)
             # Create the h_elements in advance
             self.make_haematocrit_elements(tree, mesh1D)
-            self.logger.log("NEW MESH HAS BEEN GENERATED")
+            if verbose:
+                self.logger.log("NEW MESH HAS BEEN GENERATED")
             self.new_static = True
             end_time = time.time()
-            self.logger.log(f"Time to make mesh: {end_time-start_time}")
+            if verbose:
+                self.logger.log(f"Time to make mesh: {end_time-start_time}")
 
         
         # self.logger.log(self.p_element)
@@ -240,7 +242,8 @@ class GetFEMHandler1D(Tree):
             self.Full_VEC = np.zeros(dof_total)
         x = np.zeros(dof_total)
         end_time = time.time()
-        self.logger.log(f"Time to Initialize: {end_time-start_time}")
+        if verbose:
+            self.logger.log(f"Time to Initialize: {end_time-start_time}")
 
         # Iterate through each segment to obtain its local self contribution
         shift = 0
@@ -264,14 +267,16 @@ class GetFEMHandler1D(Tree):
             shift += u_dofs
 
         end_time = time.time()
-        self.logger.log(f"Time to do segment contributions: {end_time-start_time}")
+        if verbose:
+            self.logger.log(f"Time to do segment contributions: {end_time-start_time}")
         # This part only needs to trigger when the 1D mesh as been recalculated
         if self.new_static is True:
             big_time = time.time()
             start_time = time.time()
             self.inlet, self.outlet, self.junc = self._mark_junctions_in_mesh(mesh1D,tree,self.node_point_ref)
             end_time = time.time()
-            self.logger.log(f"Time to do junction marking: {end_time-start_time}")
+            if verbose:
+                self.logger.log(f"Time to do junction marking: {end_time-start_time}")
             start_time = time.time()
             Jvv_empty = gf.Spmat("empty", p_dofs, u_tot)
             Jvv = self._build_Jvv_contributions(tree,Jvv_empty)
@@ -279,19 +284,22 @@ class GetFEMHandler1D(Tree):
             Jvv.transpose()
             self.Static_MAT.add(range(0,u_tot),range(u_tot,u_tot+p_dofs), -Jvv)
             end_time = time.time()
-            self.logger.log(f"Time to do junction contributions: {end_time-start_time}")
+            if verbose:
+                self.logger.log(f"Time to do junction contributions: {end_time-start_time}")
             start_time = time.time()
             Bu_vector = np.zeros(u_tot)
             Bu_vector = self._build_boundary_contributions(tree,Bu_vector)
             end_time = time.time()
-            self.logger.log(f"Time to do boundary contributions: {end_time-start_time}")
+            if verbose:
+                self.logger.log(f"Time to do boundary contributions: {end_time-start_time}")
 
             self.Full_VEC[:u_tot] = Bu_vector 
             px = np.empty(p_dofs)
             ux = np.empty(u_tot)   
 
             end_time = time.time()
-            self.logger.log(f"Time to do all junction operations: {end_time-big_time}")
+            if verbose:
+                self.logger.log(f"Time to do all junction operations: {end_time-big_time}")
             if verbose:
                 self.logger.log(mesh1D)
                 for key in self.v_element_dict.keys():
@@ -299,7 +307,8 @@ class GetFEMHandler1D(Tree):
             
         Full_MAT.add(range(0,dof_total), range(0,dof_total), self.Static_MAT)
         self.new_static = False
-        self.Static_MAT.display()
+        if verbose:
+            self.Static_MAT.display()
         return Full_MAT, self.Full_VEC, self.p_element, self.v_element_dict, mesh1D, x
 
     def _build_Mvvi(self, segment_id:int, tree:Tree, h_solution:Dict=None, verbose=False):
@@ -372,6 +381,8 @@ class GetFEMHandler1D(Tree):
         V1 = (viscosity_nominal_ref)-1
         # self.logger.log(f"H: {H}, C: {C}")
         V2_top = np.power(1-H,C)-1
+        if H > 1 or H < 0:
+            self.logger.log(f"Haematocrit outside valid range in viscosity calc H = {H}")
         V2_bot = np.power(1-0.45,C)-1
         V2 = (V2_top)/(V2_bot)
         V3 = np.power((diameter/(diameter-1.1)),2)
@@ -1337,13 +1348,12 @@ class GetFEMHandler1D(Tree):
         self.num_segments_outof_node = None #
 
 
-        return x_output, self.h_element_dict
+        return x_output, self.h_element_dict, self.capped_haematocrit
 
     def _make_directed_graph(self,tree:Tree,direction:np.ndarray) -> GraphRepresentation:
         graph = GraphRepresentation()
         graph.build_directed(tree,direction)
         return graph
-
 
     def _populate_haematocrit_directed_dfs(self, tree:Tree, graph:GraphRepresentation, h_value:float, verbose=False):
         start_nodes = tree.get_node_ids_inlet()
@@ -1388,10 +1398,8 @@ class GetFEMHandler1D(Tree):
                             For good velocity solutions H should never exceed 1, but as we are optimising it can happen in the velocity solution is bad
                             Hence we are now setting a 0-1 cap on the H values
                             """
-                            # self.H_segment_start[downstream_seg_id] = self.H_segment_end[upstream_seg_id] * self.split_frac[downstream_seg_id] * self.fluxes_end[upstream_seg_id] / self.fluxes_start[downstream_seg_id]
-                            # self.H_segment_end[downstream_seg_id] = self.H_segment_start[downstream_seg_id] * self.fluxes_start[downstream_seg_id] / self.fluxes_end[downstream_seg_id]
-                            self.H_segment_start[downstream_seg_id] = max(0.01, min(0.99, self.H_segment_end[upstream_seg_id] * self.split_frac[downstream_seg_id] * self.fluxes_end[upstream_seg_id] / self.fluxes_start[downstream_seg_id]))
-                            self.H_segment_end[downstream_seg_id] = max(0.01, min(0.99, self.H_segment_start[downstream_seg_id] * self.fluxes_start[downstream_seg_id] / self.fluxes_end[downstream_seg_id]))
+                            self.H_segment_start[downstream_seg_id] = self.H_segment_end[upstream_seg_id] * self.split_frac[downstream_seg_id] * self.fluxes_end[upstream_seg_id] / self.fluxes_start[downstream_seg_id]
+                            self.H_segment_end[downstream_seg_id] = self.H_segment_start[downstream_seg_id] * self.fluxes_start[downstream_seg_id] / self.fluxes_end[downstream_seg_id]
 
                         if verbose:
                             self.logger.log(f"Segment {downstream_seg_id} populated with H = {self.H_segment_start[downstream_seg_id]:.2g} and {self.H_segment_end[downstream_seg_id]:.2g} via case 2 with split frac {self.split_frac[downstream_seg_id]:.2g}")
@@ -1409,6 +1417,7 @@ class GetFEMHandler1D(Tree):
                             self.H_populated[downstream_seg_id] = 1
                             self.H_segment_start[downstream_seg_id] += self.H_segment_end[upstream_seg_id] * self.split_frac[downstream_seg_id] * self.fluxes_end[upstream_seg_id] / self.fluxes_start[downstream_seg_id]
                         self.H_segment_end[downstream_seg_id] = self.H_segment_start[downstream_seg_id] * self.fluxes_start[downstream_seg_id] / self.fluxes_end[downstream_seg_id]
+                            
                         if verbose:
                             self.logger.log(f"Segment {downstream_seg_id} populated with H = {self.H_segment_start[downstream_seg_id]} and {self.H_segment_end[downstream_seg_id]} via case 2")
                 # Mark the node as visited
@@ -1454,9 +1463,21 @@ class GetFEMHandler1D(Tree):
                     node_id, incoming_edges_remaining = buffer.pop(i)
                     stack.extend([(node_id, incoming_edges_remaining)])
 
+        # Cap the haematocrit values if they are outside the reasonable range of 0-1
+        self.capped_haematocrit = False
+        for segment_id in self.H_segment_start.keys():
+            if self.H_segment_start[segment_id] > 1:
+                self.capped_haematocrit = True
+                self.logger.log(f"Haematocrit capped from {self.H_segment_start[segment_id]} to 1 at the start of segment {segment_id}")
+                self.H_segment_start[segment_id] = 1
+            if self.H_segment_end[segment_id] > 1:
+                self.capped_haematocrit = True
+                self.logger.log(f"Haematocrit capped from {self.H_segment_end[segment_id]} to 1 at the end of segment {segment_id}")
+                self.H_segment_end[segment_id] = 1
+
         return
 
-    def _populate_haematocrit_recursive(self,tree:Tree,seg_id:int,starting_node:int,verbose=True):
+    def _populate_haematocrit_recursive(self,tree:Tree,seg_id:int,starting_node:int,verbose=False):
         node_1_id = tree.segment_dict[seg_id].node_1_id
         node_2_id = tree.segment_dict[seg_id].node_2_id
 
@@ -1509,8 +1530,8 @@ class GetFEMHandler1D(Tree):
         return self.o_element
 
     def build_monolithic_oxygen(self,tree:Tree,mesh1D,u_solution:Dict,h_solution:Dict,o_solution:np.ndarray=None, output="Spmat",verbose=False) -> Tuple[gf.Spmat, np.ndarray, gf.MeshFem, np.ndarray]:
-        if not (output == "PETSc" or output == "Spmat"):
-            raise ValueError("Supported output strings are only 'PETSc' and 'Spmat'")
+        if not (output == "Spmat"):
+            raise ValueError("Supported output strings are only 'Spmat'")
 
         # Check if a u_solution was supplied
         if u_solution == None:
@@ -1569,11 +1590,7 @@ class GetFEMHandler1D(Tree):
 
         ox = np.empty(o_dofs)
 
-        if output == 'PETSc':
-            b = self._Numpy_to_Petsc(O_VEC)
-            A = self._Spmat_to_Petsc(O_MAT)
-            return A, b, ox, x
-        elif output == 'Spmat':
+        if output == 'Spmat':
             return O_MAT, O_VEC, self.o_element, x
 
     def _build_Dovi(self, tree:Tree, segment_id:int) -> gf.Spmat:
@@ -1849,6 +1866,38 @@ class GetFEMHandler1D(Tree):
             wssfem,model.variable("wss"),"Wall Shear Stress", refem,model.variable("re"),"Reynolds Number")
 
         return
+    
+    def save_haemodynamic_1D(self,save_string:str,run_string:str,uvfem_dict:Dict,uvx:Dict,pvfem:gf.MeshFem,pvx:np.ndarray,hvfem_dict:Dict,hx:Dict,iteration:int=None):
+        if not iteration is None:
+            run_string = f"{run_string}_haemodynamic_{iteration}"
+
+        model=gf.Model('real') # real or complex space.
+
+        for keys in uvfem_dict:
+            uvfem = uvfem_dict[keys]
+            string = f"uv{keys}"
+            model.add_fem_variable(string, uvfem)
+            model.set_variable(string,uvx[keys])
+
+        model.add_fem_variable("pv", pvfem)
+        model.set_variable("pv",pvx)
+
+        for keys in hvfem_dict:
+            hvfem = hvfem_dict[keys]
+            string = f"hv{keys}"
+            model.add_fem_variable(string, hvfem)
+            model.set_variable(string,hx[keys])
+
+        for keys in uvfem_dict:
+            uvfem = uvfem_dict[keys]
+            hvfem = hvfem_dict[keys]
+            string = f"{keys}"
+            string1 = f"uv{keys}"
+            string2 = f"hv{keys}"
+            uvfem.export_to_vtk(save_string+"/segment_results/velocity_and_haematocrit_branch_"+string+"_"+run_string+".vtk",uvfem, model.variable(string1), "Velocity Vessel",hvfem, model.variable(string2), "Haematocrit Vessel")
+        
+        pvfem.export_to_vtk(save_string+"/tree_results/full_vessel_pressure_and_oxygen_"+run_string+".vtk",pvfem, model.variable("pv"), "Pressure Vessel")
+
 
     def __str__(self):
         return f"""
@@ -3234,7 +3283,7 @@ class GetFEMHandler3D(Tissue,Tree):
         return FinalVec
         
 
-    def save_haemodynamic(self,save_string:str,run_string:str,utfem:gf.MeshFem,utx:np.ndarray,ptfem:gf.MeshFem,ptx:np.ndarray,uvfem_dict:Dict,uvx:Dict,pvfem:gf.MeshFem,pvx:np.ndarray,hvfem_dict:Dict,hx:Dict,iteration:int=None):
+    def save_haemodynamic_3D(self,save_string:str,run_string:str,utfem:gf.MeshFem,utx:np.ndarray,ptfem:gf.MeshFem,ptx:np.ndarray,iteration:int=None):
         if not iteration is None:
             run_string = f"{run_string}_haemodynamic_{iteration}"
 
@@ -3245,32 +3294,7 @@ class GetFEMHandler3D(Tissue,Tree):
         model.set_variable("ut",utx)
         model.set_variable("pt",ptx)
 
-        for keys in uvfem_dict:
-            uvfem = uvfem_dict[keys]
-            string = f"uv{keys}"
-            model.add_fem_variable(string, uvfem)
-            model.set_variable(string,uvx[keys])
-
-        model.add_fem_variable("pv", pvfem)
-        model.set_variable("pv",pvx)
-
-        for keys in hvfem_dict:
-            hvfem = hvfem_dict[keys]
-            string = f"hv{keys}"
-            model.add_fem_variable(string, hvfem)
-            model.set_variable(string,hx[keys])
-
         utfem.export_to_vtk(save_string+"/tissue_results/getfem_full_tissue_"+run_string+".vtk",utfem, model.variable("ut"), "Velocity Tissue",ptfem, model.variable("pt"), "Pressure Tissue")
-
-        for keys in uvfem_dict:
-            uvfem = uvfem_dict[keys]
-            hvfem = hvfem_dict[keys]
-            string = f"{keys}"
-            string1 = f"uv{keys}"
-            string2 = f"hv{keys}"
-            uvfem.export_to_vtk(save_string+"/segment_results/velocity_and_haematocrit_branch_"+string+"_"+run_string+".vtk",uvfem, model.variable(string1), "Velocity Vessel",hvfem, model.variable(string2), "Haematocrit Vessel")
-        
-        pvfem.export_to_vtk(save_string+"/tree_results/full_vessel_pressure_and_oxygen_"+run_string+".vtk",pvfem, model.variable("pv"), "Pressure Vessel")
 
     def save_oxygen(self,save_string:str,run_string:str,utfem:gf.MeshFem,utx:np.ndarray,ptfem:gf.MeshFem,ptx:np.ndarray,uvfem_dict:Dict,uvx:Dict,pvfem:gf.MeshFem,pvx:np.ndarray,hvfem_dict:Dict,hx:Dict,otfem:gf.MeshFem,otx:np.ndarray,ovfem:gf.MeshFem,ovx:np.ndarray,iteration:int=None):
         if not iteration is None:

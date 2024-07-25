@@ -1,7 +1,7 @@
 import json
+from os.path import join as os_path_join
 import numpy as np
 import pyvista as pv
-from scipy.spatial import distance
 from scipy.integrate import simpson
 from operator import length_hint
 from typing import List, Dict, Tuple, Union
@@ -307,7 +307,7 @@ class Segment:
 
     __SEGMENT_COUNT = 0
     __DEFAULT_RADIUS = 4e-6
-    __RADIUS_RANGE = [2e-6, 20e-4]
+    __RADIUS_RANGE = [2e-6, 30e-6]
 
     def __init__(self, segment_id:int, radius:float, node_1_id:int, node_2_id:int):
         """
@@ -400,6 +400,12 @@ class Segment:
         :return: The circumference of the segment.
         """
         return 2 * np.pi * self.radius
+    
+    def reverse_segment(self):
+        """
+        Swaps the node ids associated with node 1 and node 2.
+        """
+        self.node_1_id, self.node_2_id = self.node_2_id, self.node_1_id
 
     def __str__(self):
         """
@@ -1248,18 +1254,6 @@ class Tree(Node,Segment,Junction):
             segment_id = temp_segment.segment_id
 
         return segment_id
-    
-    def remove_segment(self, segment_id:int):
-        """
-        Removes a segment from the tree
-
-        :param segment_id: The segment ID of the segment to be removed.
-        """
-        # NEED TO CHECK THAT THE SEGMENT BEING REMOVED EXISTS
-        if not segment_id in self.segment_dict:
-            raise ValueError(f"Attempted to remove nonexistant segment id: {segment_id}")
-        
-
 
     def add_junction(self, node_id:int, segment_1_id:int, segment_2_id:int, segment_3_id:int = None, junction_id:int = None):
         """
@@ -1310,6 +1304,40 @@ class Tree(Node,Segment,Junction):
         self.node_dict[node_id].junction_id = temp_junction.junction_id
 
         return temp_junction.junction_id
+    
+    def remove_node(self, node_id:int):
+        """
+        Removes a node from the tree
+
+        :param node_id: The node ID of the node to be removed.
+        """
+        # NEED TO CHECK THAT THE NODE BEING REMOVED EXISTS
+        if not node_id in self.node_dict:
+            raise ValueError(f"Attempted to remove nonexistant node id: {node_id}")
+        
+        self.node_dict.pop(node_id)
+    
+    def remove_segment(self, segment_id:int):
+        """
+        Removes a segment from the tree
+
+        :param segment_id: The segment ID of the segment to be removed.
+        """
+        # NEED TO CHECK THAT THE SEGMENT BEING REMOVED EXISTS
+        if not segment_id in self.segment_dict:
+            raise ValueError(f"Attempted to remove nonexistant segment id: {segment_id}")
+        
+        popped_seg:Segment = self.segment_dict.pop(segment_id)
+        node_1_id = popped_seg.node_1_id
+        node_2_id = popped_seg.node_2_id
+
+        segs_on_node, _ = self.get_segment_ids_on_node(node_1_id)
+        if len(segs_on_node) == 0:
+            self.remove_node(node_1_id)
+
+        segs_on_node, _ = self.get_segment_ids_on_node(node_2_id)
+        if len(segs_on_node) == 0:
+            self.remove_node(node_1_id)
 
     @property
     def tree_age(self):
@@ -1700,24 +1728,78 @@ class Tree(Node,Segment,Junction):
         """
         self.segment_dict[segment_id].radius = radius
 
+    def reset_node_and_segment_numbering(self):
+        """
+        Resets the ID numbers associated with each node and segment.
+        After this method is used, it is recommended to run .populate_junctions() to correct the junction information for the new numbering.
+        """
+        # Create a mapping from old node IDs to new continuous node IDs
+        old_node_ids = sorted(self.node_dict.keys())
+        new_node_id_map = {old_id: new_id for new_id, old_id in enumerate(old_node_ids)}
+
+        # Create the new node dictionary with continuous IDs
+        new_node_dict = {new_id: self.node_dict[old_id] for old_id, new_id in new_node_id_map.items()}
+        # Update the nodes' local IDs
+        for new_id, node in new_node_dict.items():
+            node.node_id = new_id
+
+        # Update the node dictionary
+        self.node_dict = new_node_dict
+
+        # Update the node IDs in the segments
+        for segment in self.segment_dict.values():
+            segment.node_1_id = new_node_id_map[segment.node_1_id]
+            segment.node_2_id = new_node_id_map[segment.node_2_id]
+
+        # Create a mapping from old segment IDs to new continuous segment IDs
+        old_seg_ids = sorted(self.segment_dict.keys())
+        new_seg_id_map = {new_id: old_id for new_id, old_id in enumerate(old_seg_ids)}
+
+        # Create the new segment dictionary with continuous IDs
+        new_segment_dict = {new_id: self.segment_dict[old_id] for new_id, old_id in enumerate(old_seg_ids)}
+        # Update the segments' local IDs
+        for new_id, segment in new_segment_dict.items():
+            segment.segment_id = new_id
+
+        # Update the segment dictionary
+        self.segment_dict = new_segment_dict
+
+        Node.reset_count()
+        Node.increment_count(len(self.node_dict.keys()))
+        Segment.reset_count()
+        Segment.increment_count(len(self.segment_dict.keys()))
+
+
+        return
+
+    def reset_junctions(self):
+        """
+        Resets the Junction dicitonary to nothing.
+        After this Method is used it is recommended to run .populate_junctions().
+        """
+
+        self.junction_dict = {}
+        Junction.reset_count()
+
+
     def populate_junctions(self):
         """
         Iterate through the tree to populate the junction information based on the node-segment connectivity
         """
-        for keys in self.node_dict.keys():
-            node_id = self.node_dict[keys].node_id
+        for node_keys in self.node_dict.keys():
+            node_id = self.node_dict[node_keys].node_id
             found = False
             if self.check_node_internal(node_id):
-                for keys in self.junction_dict.keys():
-                    if self.junction_dict[keys].node_id == node_id:
+                for junction_keys in self.junction_dict.keys():
+                    if self.junction_dict[junction_keys].node_id == node_id:
                         found = True
                         break
                 if found:
                     segments_on_node,_ = self.get_segment_ids_on_node(node_id)
-                    if len(segments_on_node) > self.junction_dict[keys].segments_in_junction():
-                        self.junction_dict[keys].segment_1_id = segments_on_node[0]
-                        self.junction_dict[keys].segment_2_id = segments_on_node[1]
-                        self.junction_dict[keys].segment_3_id = segments_on_node[2]
+                    if len(segments_on_node) > self.junction_dict[junction_keys].segments_in_junction():
+                        self.junction_dict[junction_keys].segment_1_id = segments_on_node[0]
+                        self.junction_dict[junction_keys].segment_2_id = segments_on_node[1]
+                        self.junction_dict[junction_keys].segment_3_id = segments_on_node[2]
                 else:
                     segments_on_node,_ = self.get_segment_ids_on_node(node_id)
                     if len(segments_on_node) == 2:
@@ -1725,7 +1807,8 @@ class Tree(Node,Segment,Junction):
                     elif len(segments_on_node) == 3:
                         self.add_junction(node_id,segments_on_node[0],segments_on_node[1],segments_on_node[2])
                     else:
-                        raise ValueError("Unusual number of segments conencting to internal node found")
+                        self.visualize_geometry()
+                        raise ValueError(f"Unusual number of segments ({len(segments_on_node)}) conencting to internal node {node_id} found")
 
 
     def __str__(self):
@@ -1744,9 +1827,7 @@ class Tree(Node,Segment,Junction):
 
     def visualize_geometry(self):
         """
-        Create and display a basic 3D pl of the nodes and segments of the tree.
-
-        :return: A string representing the number of tissues and the tissue handler age.
+        Create and display a basic 3D plot of the nodes and segments of the tree.
         """
         point_list = []
         node_ids = []  # List to store node IDs
@@ -1754,11 +1835,16 @@ class Tree(Node,Segment,Junction):
             point = self.node_dict[keys].spatial_location
             point_list.append(point)
             node_ids.append(keys)  # Append node ID to the list
+        
+        self.logger.log(point_list)
+
+            
 
         line_connectivity = []
         for keys in self.segment_dict.keys():
             line_connectivity.extend([2, self.segment_dict[keys].node_1_id, self.segment_dict[keys].node_2_id])
 
+        self.logger.log(line_connectivity)
         number_of_lines = self.count_segments()
 
         mesh = pv.PolyData(point_list, lines=line_connectivity, n_lines=number_of_lines)
@@ -1768,7 +1854,7 @@ class Tree(Node,Segment,Junction):
 
         # Plot the mesh with annotations
         plotter = pv.Plotter()
-        plotter.add_mesh(mesh, line_width=5, scalars="Node IDs", render_points_as_spheres=True)
+        plotter.add_mesh(mesh, line_width=5, render_points_as_spheres=True)
         
         # Show the plot
         plotter.show()
@@ -1940,12 +2026,14 @@ class Tree(Node,Segment,Junction):
         else:
             return closest_point, closest_distance
             
-    def attach_sprout(self, sprout:"Sprout",use_base_raidus=True) -> Tuple[int,List]:
+    def attach_sprout(self, sprout:"Sprout",use_base_raidus=True, reverse=False) -> Tuple[int,List]:
         """
-        Converts a Sprout object into a series of nodes, segments, and junctions on the tree.
+        Converts a Sprout object into a series of nodes, segments, and junctions on the tree. 
+        Sprout is attached from base to tip unless reverse is set to true. In which case the sprout is attached from tip to base.
 
         :param sprout: The Sprout object to be attached
         :param use_base_raidus: Boolean to determine if you use the radius of the segment the sprout connects to for the sprout size
+        :param reverse: Boolean to determine if the sprout should be attached base to tip or tip to base.
         :return: The ID of the node at the tip of the sprout and a list of the segment ID's generated
         """
         # get information associated with the base of the sprout
@@ -1976,6 +2064,10 @@ class Tree(Node,Segment,Junction):
                     first = False
                 node_1_id = node_2_id
                 seg_ids.append(seg_id)
+
+        if reverse:
+            for seg_id in seg_ids:
+                self.segment_dict[seg_id].reverse_segment()
 
         # return the id of the node associated with the tip of the sprout for anastomosis purposes.
         if first:
@@ -2592,11 +2684,127 @@ class GraphRepresentation():
           Edge list: {self.edge_list}
       """  
 
+class Visualizer():
+    """
+    A class used to handle the visualization of the geometry and the results.
 
+    ----------
+    Class Attributes
+    ----------
+    ----------
+    Instance Attributes
+    ----------
+    vtk_mesh_dict : dict
+        A dictionary of the form {mesh_layer_id:{}}
 
-            
+    save_path : str
+        A string indicating where the file should be saved
 
+    file_name : str
+        A string containing the name of the file to be saved.
+
+    ----------
+    Class Methods
+    ----------  
+    ----------
+    Instance Methods
+    ----------  
+    add_mesh_to_layer(mesh_layer_id,mesh)
+        Adds a mesh to the specfied mesh layer
+
+    create_mesh_object(point_1,point_2)
+        Creates a vtk mesh consisting of a line between two points
+
+    add_cell_data_to_mesh(mesh,data_name,data)
+        Adds the specified cell data to the specified mesh
+    
+    add_point_data_to_mesh(mesh,data_name,data)
+        Adds the specified point data to the specified mesh
+
+    set_save_path(save_path)
+        Sets the save path of the class object
+
+    augment_save_path(save_path_augmentation)
+        Augments the existing save_path such that save_path = save_path+save_path_augmentation
+
+    set_file_name(file_name)
+        Sets the filename of the objects saved by the class object
+
+    load_settings_from_config(config)
+        Takes information from the Config object to set the save details
+
+    save_to_file([list of mesh_layer_ids])
+        Saves to file the specified mesh layers
+
+    display_mesh([list of mesh_layer_ids])
+        Displays the specified mesh layers.
+
+    clear_mesh_layer(mesh_layer_id)
+        Removes a mesh layer from the vtk_mesh_dict
+
+    reset_visualizer()
+        Resets the class object to nothing
+
+    """
+
+    def __init__(self,config:Config=None):
+        self.reset_visualizer()
+        if config != None:
+            self.load_settings_from_config(config)
+        return
+
+    def reset_visualizer(self):
+        self.vtk_mesh_dict = {}
+        self.save_path = None
+        self.file_name = None
+        return
+
+    def load_settings_from_config(self,config:Config):
+        _,_,_, output_path, test_name = config.parse_run()
+        save_path = os_path_join(output_path, test_name)
+        self.set_save_path(save_path)
+        return
+
+    def set_save_path(self,save_path:str):
+        self.save_path = save_path
+        return
+    
+    def augment_save_path(self,save_path_augmentation:str):
+        self.save_path += save_path_augmentation
+        return
+
+    def set_file_name(self,file_name):
+        self.file_name = file_name
+        return
+    
+    def add_mesh_to_layer(self,mesh_layer_id:int,mesh:pv.PolyData):
+        if not mesh_layer_id in self.vtk_mesh_dict.keys():
+            self.vtk_mesh_dict.update({mesh_layer_id:[]})
+        self.vtk_mesh_dict[mesh_layer_id].append(mesh)
+
+    def clear_mesh_layer(self, mesh_layer_id:int):
+        self.vtk_mesh_dict.pop(mesh_layer_id)
+        return
+
+    def create_mesh_object(self,point1:np.ndarray,point2:np.ndarray) -> pv.PolyData:
+        point_list = []
+        line_connectivity = [2, 0, 1]
+        number_of_lines = 1
+
+        point_list.append(point1)
+        point_list.append(point2)
+
+        mesh = pv.PolyData(point_list, lines=line_connectivity, n_lines=number_of_lines)
+
+        return mesh
         
+    def add_cell_data_to_mesh(self,mesh,data_name:str,data):
+        mesh.cell_data[data_name] = data
+        return mesh
     
-
+    def add_point_data_to_mesh(self,mesh,data_name:str,data):
+        mesh.point_data[data_name] = data
+        return mesh
     
+    def save_to_file(self,mesh_layer_ids:list):
+        return

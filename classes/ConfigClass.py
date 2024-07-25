@@ -236,7 +236,39 @@ class Config:
                 # Recreate the folder
                 os.makedirs(case_path)
         return
+    
+    def reset_output_folder_by_index(self,list_of_subfolder_idx_to_reset:list):
+        """
+        Function to remove the contents of specific output folders by index
+        This function takes a list of index numbers and resets those folders.
+        The indexes are:
+            0: tissue_results
+            1: segment_results
+            2: tree_results
+            3: attractor_results
+            4: test_metrics
 
+        :param list_of_subfolder_idx_to_reset: A list of index numbers indicating folders to reset
+        """
+        filepath = self.return_filepath("output")
+        run_name = str(Path(self.test_name))  # Convert Path object to string
+        filepath = Path.joinpath(filepath, run_name)
+        sub_folders = ["tissue_results", "segment_results", "tree_results", "attractor_results", "test_metrics"]
+        for index in list_of_subfolder_idx_to_reset:
+            if index < 0 or index >= len(sub_folders):
+                self.logger.log(f"Index {index} is out of range when resetting output folders.")
+                continue
+            sub_folder_string = sub_folders[index]
+            sub_folder_path = Path.joinpath(filepath, sub_folder_string)
+            self.logger.log(f"Resetting ouput folder: {sub_folder_path}")
+            if  os.path.exists(sub_folder_path):
+                # Delete current content of the folder
+                shutil.rmtree(sub_folder_path)
+
+            # Recreate the folder
+            sub_folder_path.mkdir(parents=True,exist_ok=True)
+
+        return
     
     def add_to_lock_file(self):
         # Add a unique string to the lock file
