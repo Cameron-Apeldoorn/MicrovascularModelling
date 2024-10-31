@@ -4,6 +4,7 @@ import sys
 import os
 import logging
 import shutil
+from datetime import datetime
 
 class Config:
     """
@@ -89,7 +90,7 @@ class Config:
         
         self.test_case_set = False
         
-        self.logger = Logger(filepath)
+        self.logger = Logger(filepath) # type: ignore
 
         self.initial_geo = True
         
@@ -235,6 +236,20 @@ class Config:
                 shutil.rmtree(case_path)
                 # Recreate the folder
                 os.makedirs(case_path)
+                
+        filepath = self.return_filepath("output")
+        run_name = str(Path(self.test_name))  # Convert Path object to string
+        filepath = Path.joinpath(filepath, run_name)
+        filepath = Path.joinpath(filepath, "tissue_results")
+        for case in cases:
+            case_path = Path.joinpath(filepath, f"case_{case}")
+            if not os.path.exists(case_path):
+                os.makedirs(case_path)
+            else:
+                # Delete current content of the folder
+                shutil.rmtree(case_path)
+                # Recreate the folder
+                os.makedirs(case_path)
         return
     
     def reset_output_folder_by_index(self,list_of_subfolder_idx_to_reset:list):
@@ -303,7 +318,8 @@ class Logger:
     def __init__(self, log_file_path='my_log_file.log'):
         self.log_file_path = log_file_path
         self.logger = self.setup_logger()
-
+        self.last_update_line = False  # Track if the last message was using update_line=True
+        
     def setup_logger(self):
         # Create a logger with a unique name
         logger = logging.getLogger('log')
@@ -318,18 +334,15 @@ class Logger:
         formatter = logging.Formatter('%(message)s')  # Removed %(asctime)s - %(levelname)s
 
         # Create a file handler
-        file_handler = logging.FileHandler(self.log_file_path,'w')
+        file_handler = logging.FileHandler(self.log_file_path, 'w')
         file_handler.setLevel(logging.DEBUG)
         file_handler.setFormatter(formatter)
 
         # Add the file handler to the logger
         logger.addHandler(file_handler)
 
-        # Redirect stdout to the log file handler's stream
-        sys.stdout = file_handler.stream
-
         # Create a console handler
-        console_handler = logging.StreamHandler()
+        console_handler = logging.StreamHandler(sys.stdout)
         console_handler.setLevel(logging.DEBUG)
         console_handler.setFormatter(formatter)
 
@@ -338,10 +351,24 @@ class Logger:
 
         return logger
 
-    def log(self, message):
-        # Log the message
-        self.logger.info(message)
-        return
+    def log(self, message, update_line=False):
+        # Get the current system time
+        current_time = datetime.now().strftime("%Y-%m-%d|%H:%M:%S")
+        formatted_message = f"{current_time} - {message}"
+
+        if update_line:
+            # Use '\r' to overwrite the current line in the terminal
+            sys.stdout.write(f"\r{formatted_message}")
+            sys.stdout.flush()  # Make sure to flush to update immediately
+            self.last_update_line = True # Mark that update_line was used
+        else:
+            # Log the message normally (both to file and console)
+            if self.last_update_line:
+                sys.stdout.write("\n")  # Move to the next line
+                sys.stdout.flush()
+                
+            self.logger.info(formatted_message)
+            self.last_update_line = False  # Reset flag
 
 import psutil
 from psutil._common import bytes2human   
@@ -349,6 +376,7 @@ import inspect
 class MemoryHandler():
     def __init__(self):
         self._initialize_memory_value()
+        self.loop_count = 0
 
     def _initialize_memory_value(self):
         self.base_used = psutil.virtual_memory().used
@@ -373,16 +401,16 @@ class MemoryHandler():
         self.loop_count += 1
 
 
-    def mem_by_lines_wrapper(func):
+    def mem_by_lines_wrapper(self,func):
         def wrapper(*args, **kwargs):
             # Get the source code of the wrapped function
-            source_lines, _ = inspect.getsourcelines(func)
+            source_lines, _ = inspect.getsourcelines(func) # type: ignore
             
-            print(f"Source code of {func.__name__}:")
+            print(f"Source code of {func.__name__}:") # type: ignore
             for line in source_lines:
                 print(line.strip())
 
 
-            result = func(*args, **kwargs)
+            result = func(*args, **kwargs) # type: ignore
             return result
         return wrapper

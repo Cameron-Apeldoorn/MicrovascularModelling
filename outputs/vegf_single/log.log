@@ -1,4 +1,20 @@
-{'test_name': 'Test_x_1.0204081632653061_Steepness_1.0', 'x_position': 1.0204081632653061, 'steepness_value': 1.0}
+{'test_name': 'Test_x_1.0204081632653061_Steepness_6.0', 'x_position': 1.0204081632653061, 'steepness_value': 6.0}
+Output Path is basic
+
+        Segment Information:
+          Segment ID: 0
+          Segment Radius: 6e-06
+          Node 1 ID: 0
+          Node 2 ID: 1
+      
+
+        Segment Information:
+          Segment ID: 1
+          Segment Radius: 6e-06
+          Node 1 ID: 1
+          Node 2 ID: 2
+      
+Inlet Pressure set to 3986.268 Pa.
 
         Tree Information:
           Number of Nodes: 3
@@ -6,181 +22,961 @@
           Number of Junctions: 1
           Tree Age: 0
         
-ENTERING GROWTH LOOP
-###############################################################
-Beginning Picard for Haemodynamics and Haematocrit:
-  Maximum Iterations = 100
-  Haemodynamic Tolerance = 1e-06
-  Haemodynamic Relaxation = 0.9
-  Haematocrit Tolerance = 1e-06
-  Haematocrit Relaxation = 0.7
-###############################################################
-Time to Initialize: 8.654594421386719e-05
-Time to do segment contributions: 0.027373552322387695
-Time to do junction marking: 0.016812562942504883
-Time to do junction contributions: 0.0005443096160888672
-Time to do boundary contributions: 0.0021924972534179688
-Time to do all junction operations: 0.02521657943725586
-Time for 1D build with Haematocrit: 0.05359697341918945
-Time for 3D build with P: 3.5907227993011475
-Time for Interpolation: 0.03856706619262695
-Time for Assembly: 0.1157071590423584
-Time to build Matrix: 3.802680253982544
-Time to convert to PETSc: 0.10519766807556152
-Time to solve system: 1.4442486763000488
-Time for Haematocrit Solution: 0.00027871131896972656
-###############################################################
-Iteration 1:
-  norm_diff_utx = 0.0381564
-  norm_diff_ptx = 0.000434847
-  norm_diff_uvx = 6.9936e-09
-  norm_diff_pvx = 1.16944e-10
-  Norm of Haemodynamic Update = 0.0385913
-  Convergence Rate Haemodynamic = inf
-  Norm of Haematocrit Update = 1.94417e-05
-  Convergence Rate Haematocrit = inf
-###############################################################
-Time to Initialize: 2.1219253540039062e-05
-Time to do segment contributions: 0.0017273426055908203
-Time for 1D build with Haematocrit: 0.004859447479248047
-Time for Assembly: 0.14236187934875488
-Time to build Matrix: 0.15100884437561035
-Time to convert to PETSc: 0.08190703392028809
-Time to solve system: 1.3562724590301514
-Time for Haematocrit Solution: 0.0002551078796386719
-###############################################################
-Iteration 2:
-  norm_diff_utx = 0.00380333
-  norm_diff_ptx = 4.34837e-05
-  norm_diff_uvx = 1.98556e-05
-  norm_diff_pvx = 1.09942e-07
-  Norm of Haemodynamic Update = 0.00386678
-  Convergence Rate Haemodynamic = 0.100198
-  Norm of Haematocrit Update = 5.83292e-06
-  Convergence Rate Haematocrit = 0.300021
-###############################################################
-Time to Initialize: 2.8848648071289062e-05
-Time to do segment contributions: 0.0018033981323242188
-Time for 1D build with Haematocrit: 0.009441852569580078
-Time for Assembly: 0.11226201057434082
-Time to build Matrix: 0.12187671661376953
-Time to convert to PETSc: 0.08042407035827637
-Time to solve system: 1.3479523658752441
-Time for Haematocrit Solution: 0.0002560615539550781
-###############################################################
-Iteration 3:
-  norm_diff_utx = 0.000380163
-  norm_diff_ptx = 4.34784e-06
-  norm_diff_uvx = 7.94255e-06
-  norm_diff_pvx = 4.39863e-08
-  Norm of Haemodynamic Update = 0.000392498
-  Convergence Rate Haemodynamic = 0.101505
-  Norm of Haematocrit Update = 1.74993e-06
-  Convergence Rate Haematocrit = 0.30001
-###############################################################
-Time to Initialize: 2.7179718017578125e-05
-Time to do segment contributions: 0.0018582344055175781
-Time for 1D build with Haematocrit: 0.004063129425048828
-Time for Assembly: 0.11269044876098633
-Time to build Matrix: 0.1169288158416748
-Time to convert to PETSc: 0.08118176460266113
-Time to solve system: 1.349442720413208
-Time for Haematocrit Solution: 0.00025463104248046875
-###############################################################
-Iteration 4:
-  norm_diff_utx = 3.80094e-05
-  norm_diff_ptx = 4.34636e-07
-  norm_diff_uvx = 2.5814e-06
-  norm_diff_pvx = 1.42972e-08
-  Norm of Haemodynamic Update = 4.10397e-05
-  Convergence Rate Haemodynamic = 0.10456
-  Norm of Haematocrit Update = 5.2499e-07
-  Convergence Rate Haematocrit = 0.300006
-###############################################################
-Time to Initialize: 2.8371810913085938e-05
-Time to do segment contributions: 0.0031244754791259766
-Time for 1D build with Haematocrit: 0.006484270095825195
-Time for Assembly: 0.14368009567260742
-Time to build Matrix: 0.15404391288757324
-Time to convert to PETSc: 0.08414602279663086
-Time to solve system: 1.3617067337036133
-Time for Haematocrit Solution: 0.0002548694610595703
-###############################################################
-Iteration 5:
-  norm_diff_utx = 3.79934e-06
-  norm_diff_ptx = 4.34321e-08
-  norm_diff_uvx = 7.94296e-07
-  norm_diff_pvx = 4.39945e-09
-  Norm of Haemodynamic Update = 4.64147e-06
-  Convergence Rate Haemodynamic = 0.113097
-  Norm of Haematocrit Update = 1.575e-07
-  Convergence Rate Haematocrit = 0.300005
-###############################################################
-Time to Initialize: 2.2172927856445312e-05
-Time to do segment contributions: 0.0018324851989746094
-Time for 1D build with Haematocrit: 0.005340576171875
-Time for Assembly: 0.12893986701965332
-Time to build Matrix: 0.13844823837280273
-Time to convert to PETSc: 0.08869433403015137
-Time to solve system: 1.3531205654144287
-Time for Haematocrit Solution: 0.0002529621124267578
-###############################################################
-Iteration 6:
-  norm_diff_utx = 3.79484e-07
-  norm_diff_ptx = 4.34542e-09
-  norm_diff_uvx = 2.40279e-07
-  norm_diff_pvx = 1.33092e-09
-  Norm of Haemodynamic Update = 6.25439e-07
-  Convergence Rate Haemodynamic = 0.13475
-  Norm of Haematocrit Update = 4.72505e-08
-  Convergence Rate Haematocrit = 0.300004
-###############################################################
-###############################################################
-Summary:
-  Iterations: 6
-  Average Convergence Rate Haemodynamic: 0.110822
-  Average Convergence Rate Haematocrit: 0.300009
-  Total Computational Time: 13.3541 seconds
-###############################################################
-###############################################################
-Beginning Picard for Oxygen:
-  Maximum Iterations = 400
-  Oxygen Tolerance = 1e-06
-  Oxygen Relaxation Rate = 0.75
-###############################################################
-###############################################################
-Iteration 1:
-  norm_diff_otx = 9.38203e-08
-  norm_diff_ovx = 9.19024e-08
-  Norm of Oxygen Update = 1.85723e-07
-  Convergence Rate Oxygen = inf
-###############################################################
-###############################################################
-Summary:
-  Iterations: 1
-  Average Convergence Rate Oxygen: nan
-  Total Computational Time: 4.02686 seconds
-###############################################################
-###############################################################
-Beginning Picard for VEGF:
-  Maximum Iterations = 100
-  VEGF Tolerance = 1e-06
-  VEGF Relaxation Rate = 1
-###############################################################
-###############################################################
-Iteration 1:
-  norm_diff_vtx = 6.14936e-09
-  Norm of VEGF Update = 6.14936e-09
-  Convergence Rate VEGF = inf
-###############################################################
-###############################################################
-Summary:
-  Iterations: 1
-  Average Convergence Rate VEGF: nan
-  Total Computational Time: 1.94887 seconds
-###############################################################
-STARTING GROWTH STEP
-Maximum Score = 0.05528850623294153
-Minimum Score = 0.0
-Mean Score = 0.026515384312427927
-Median Score = 0.024815466805612398
+NEW MESH HAS BEEN GENERATED
+Time to make mesh: 0.047406911849975586
+Time to Initialize: 8.392333984375e-05
+Time to do segment contributions: 0.0052678585052490234
+Time to do junction marking: 0.012466192245483398
+Time to do junction contributions: 0.0005388259887695312
+Time to do boundary contributions: 0.0004899501800537109
+Time to do all junction operations: 0.013700485229492188
+Time for 1D build Naked: 0.06698441505432129
+Time to build Matrix: 0.06700944900512695
+Time to convert to PETSc: 0.0003287792205810547
+Time to solve system: 0.0008463859558105469
+NEW MESH HAS BEEN GENERATED
+Time to make mesh: 0.0463104248046875
+Time to Initialize: 0.0001819133758544922
+Time to do segment contributions: 0.006509542465209961
+Time to do junction marking: 0.010355234146118164
+Time to do junction contributions: 0.000331878662109375
+Time to do boundary contributions: 0.0002715587615966797
+Time to do all junction operations: 0.0110931396484375
+Time for 1D build with Haematocrit Forced Recalc: 0.0646204948425293
+Time to build Matrix: 0.06464815139770508
+Time to convert to PETSc: 0.00019097328186035156
+Time to solve system: 0.0004975795745849609
+Time to Initialize: 1.3113021850585938e-05
+Time to do segment contributions: 0.0008513927459716797
+Time for 1D build with Haematocrit: 0.0010144710540771484
+Time to build Matrix: 0.0010352134704589844
+Time to convert to PETSc: 0.0001418590545654297
+Time to solve system: 0.0003821849822998047
+Time to Initialize: 5.269050598144531e-05
+Time to do segment contributions: 0.0028429031372070312
+Time for 1D build with Haematocrit: 0.003506183624267578
+Time to build Matrix: 0.0035822391510009766
+Time to convert to PETSc: 0.0004534721374511719
+Time to solve system: 0.0011935234069824219
+Time to Initialize: 2.6226043701171875e-05
+Time to do segment contributions: 0.0023641586303710938
+Time for 1D build with Haematocrit: 0.0028264522552490234
+Time to build Matrix: 0.0028922557830810547
+Time to convert to PETSc: 0.0003933906555175781
+Time to solve system: 0.0010366439819335938
+Time to Initialize: 2.7418136596679688e-05
+Time to do segment contributions: 0.0024175643920898438
+Time for 1D build with Haematocrit: 0.0029001235961914062
+Time to build Matrix: 0.0029668807983398438
+Time to convert to PETSc: 0.0003848075866699219
+Time to solve system: 0.0012001991271972656
+Time to Initialize: 2.5272369384765625e-05
+Time to do segment contributions: 0.0024530887603759766
+Time for 1D build with Haematocrit: 0.002919912338256836
+Time to build Matrix: 0.0029854774475097656
+Time to convert to PETSc: 0.0004131793975830078
+Time to solve system: 0.0010600090026855469
+Time to Initialize: 2.0503997802734375e-05
+Time to do segment contributions: 0.001870870590209961
+Time for 1D build with Haematocrit: 0.0022153854370117188
+Time to build Matrix: 0.002269744873046875
+Time to convert to PETSc: 0.00026535987854003906
+Time to solve system: 0.000675201416015625
+Time to Initialize: 1.5735626220703125e-05
+Time to do segment contributions: 0.0012559890747070312
+Time for 1D build with Haematocrit: 0.0014958381652832031
+Time to build Matrix: 0.0015244483947753906
+Time to convert to PETSc: 0.00018405914306640625
+Time to solve system: 0.0004868507385253906
+Time to Initialize: 9.5367431640625e-06
+Time to do segment contributions: 0.0009443759918212891
+Time for 1D build with Haematocrit: 0.0011157989501953125
+Time to build Matrix: 0.0011403560638427734
+Time to convert to PETSc: 0.000141143798828125
+Time to solve system: 0.000377655029296875
+Saved file to outputs/SUBDIVISION_TEST/basic/subdivision_test_0.vtk
+Segment  0  is assoicated with node  0  and node  1
+The length of segment 0 is: 0.00025
+Position 1: [0, 0.00025, 0.00025]
+Position 2: [0.00025, 0.00025, 0.00025]
+Segment  1  is assoicated with node  1  and node  2
+The length of segment 1 is: 0.00025
+Position 1: [0.00025, 0.00025, 0.00025]
+Position 2: [0.0005, 0.00025, 0.00025]
+
+        Segment Information:
+          Segment ID: 0
+          Segment Radius: 6e-06
+          Node 1 ID: 0
+          Node 2 ID: 1
+      
+
+        Segment Information:
+          Segment ID: 1
+          Segment Radius: 6e-06
+          Node 1 ID: 1
+          Node 2 ID: 2
+      
+
+        Segment Information:
+          Segment ID: 2
+          Segment Radius: 6e-06
+          Node 1 ID: 2
+          Node 2 ID: 3
+      
+
+        Segment Information:
+          Segment ID: 3
+          Segment Radius: 6e-06
+          Node 1 ID: 3
+          Node 2 ID: 4
+      
+
+        Segment Information:
+          Segment ID: 4
+          Segment Radius: 6e-06
+          Node 1 ID: 4
+          Node 2 ID: 5
+      
+
+        Segment Information:
+          Segment ID: 5
+          Segment Radius: 6e-06
+          Node 1 ID: 5
+          Node 2 ID: 6
+      
+
+        Segment Information:
+          Segment ID: 6
+          Segment Radius: 6e-06
+          Node 1 ID: 6
+          Node 2 ID: 7
+      
+
+        Segment Information:
+          Segment ID: 7
+          Segment Radius: 6e-06
+          Node 1 ID: 7
+          Node 2 ID: 8
+      
+
+        Segment Information:
+          Segment ID: 8
+          Segment Radius: 6e-06
+          Node 1 ID: 8
+          Node 2 ID: 9
+      
+
+        Segment Information:
+          Segment ID: 9
+          Segment Radius: 6e-06
+          Node 1 ID: 9
+          Node 2 ID: 10
+      
+
+        Segment Information:
+          Segment ID: 10
+          Segment Radius: 6e-06
+          Node 1 ID: 10
+          Node 2 ID: 11
+      
+
+        Segment Information:
+          Segment ID: 11
+          Segment Radius: 6e-06
+          Node 1 ID: 11
+          Node 2 ID: 12
+      
+
+        Segment Information:
+          Segment ID: 12
+          Segment Radius: 6e-06
+          Node 1 ID: 12
+          Node 2 ID: 13
+      
+
+        Segment Information:
+          Segment ID: 13
+          Segment Radius: 6e-06
+          Node 1 ID: 13
+          Node 2 ID: 14
+      
+
+        Segment Information:
+          Segment ID: 14
+          Segment Radius: 6e-06
+          Node 1 ID: 14
+          Node 2 ID: 15
+      
+
+        Segment Information:
+          Segment ID: 15
+          Segment Radius: 6e-06
+          Node 1 ID: 15
+          Node 2 ID: 16
+      
+
+        Segment Information:
+          Segment ID: 16
+          Segment Radius: 6e-06
+          Node 1 ID: 16
+          Node 2 ID: 17
+      
+
+        Segment Information:
+          Segment ID: 17
+          Segment Radius: 6e-06
+          Node 1 ID: 17
+          Node 2 ID: 18
+      
+
+        Segment Information:
+          Segment ID: 18
+          Segment Radius: 6e-06
+          Node 1 ID: 18
+          Node 2 ID: 19
+      
+
+        Segment Information:
+          Segment ID: 19
+          Segment Radius: 6e-06
+          Node 1 ID: 19
+          Node 2 ID: 20
+      
+
+        Segment Information:
+          Segment ID: 20
+          Segment Radius: 6e-06
+          Node 1 ID: 20
+          Node 2 ID: 21
+      
+
+        Segment Information:
+          Segment ID: 21
+          Segment Radius: 6e-06
+          Node 1 ID: 21
+          Node 2 ID: 22
+      
+
+        Segment Information:
+          Segment ID: 22
+          Segment Radius: 6e-06
+          Node 1 ID: 22
+          Node 2 ID: 23
+      
+
+        Segment Information:
+          Segment ID: 23
+          Segment Radius: 6e-06
+          Node 1 ID: 23
+          Node 2 ID: 24
+      
+
+        Segment Information:
+          Segment ID: 24
+          Segment Radius: 6e-06
+          Node 1 ID: 24
+          Node 2 ID: 25
+      
+
+        Segment Information:
+          Segment ID: 25
+          Segment Radius: 6e-06
+          Node 1 ID: 25
+          Node 2 ID: 26
+      
+
+        Segment Information:
+          Segment ID: 26
+          Segment Radius: 6e-06
+          Node 1 ID: 26
+          Node 2 ID: 27
+      
+
+        Segment Information:
+          Segment ID: 27
+          Segment Radius: 6e-06
+          Node 1 ID: 27
+          Node 2 ID: 28
+      
+
+        Segment Information:
+          Segment ID: 28
+          Segment Radius: 6e-06
+          Node 1 ID: 28
+          Node 2 ID: 29
+      
+
+        Segment Information:
+          Segment ID: 29
+          Segment Radius: 6e-06
+          Node 1 ID: 29
+          Node 2 ID: 30
+      
+
+        Segment Information:
+          Segment ID: 30
+          Segment Radius: 6e-06
+          Node 1 ID: 30
+          Node 2 ID: 31
+      
+
+        Segment Information:
+          Segment ID: 31
+          Segment Radius: 6e-06
+          Node 1 ID: 31
+          Node 2 ID: 32
+      
+
+        Segment Information:
+          Segment ID: 32
+          Segment Radius: 6e-06
+          Node 1 ID: 32
+          Node 2 ID: 33
+      
+
+        Segment Information:
+          Segment ID: 33
+          Segment Radius: 6e-06
+          Node 1 ID: 33
+          Node 2 ID: 34
+      
+
+        Segment Information:
+          Segment ID: 34
+          Segment Radius: 6e-06
+          Node 1 ID: 34
+          Node 2 ID: 35
+      
+
+        Segment Information:
+          Segment ID: 35
+          Segment Radius: 6e-06
+          Node 1 ID: 35
+          Node 2 ID: 36
+      
+
+        Segment Information:
+          Segment ID: 36
+          Segment Radius: 6e-06
+          Node 1 ID: 36
+          Node 2 ID: 37
+      
+
+        Segment Information:
+          Segment ID: 37
+          Segment Radius: 6e-06
+          Node 1 ID: 37
+          Node 2 ID: 38
+      
+
+        Segment Information:
+          Segment ID: 38
+          Segment Radius: 6e-06
+          Node 1 ID: 38
+          Node 2 ID: 39
+      
+
+        Segment Information:
+          Segment ID: 39
+          Segment Radius: 6e-06
+          Node 1 ID: 39
+          Node 2 ID: 40
+      
+
+        Segment Information:
+          Segment ID: 40
+          Segment Radius: 6e-06
+          Node 1 ID: 40
+          Node 2 ID: 41
+      
+
+        Segment Information:
+          Segment ID: 41
+          Segment Radius: 6e-06
+          Node 1 ID: 41
+          Node 2 ID: 42
+      
+
+        Segment Information:
+          Segment ID: 42
+          Segment Radius: 6e-06
+          Node 1 ID: 42
+          Node 2 ID: 43
+      
+
+        Segment Information:
+          Segment ID: 43
+          Segment Radius: 6e-06
+          Node 1 ID: 43
+          Node 2 ID: 44
+      
+
+        Segment Information:
+          Segment ID: 44
+          Segment Radius: 6e-06
+          Node 1 ID: 44
+          Node 2 ID: 45
+      
+
+        Segment Information:
+          Segment ID: 45
+          Segment Radius: 6e-06
+          Node 1 ID: 45
+          Node 2 ID: 46
+      
+
+        Segment Information:
+          Segment ID: 46
+          Segment Radius: 6e-06
+          Node 1 ID: 46
+          Node 2 ID: 47
+      
+
+        Segment Information:
+          Segment ID: 47
+          Segment Radius: 6e-06
+          Node 1 ID: 47
+          Node 2 ID: 48
+      
+
+        Segment Information:
+          Segment ID: 48
+          Segment Radius: 6e-06
+          Node 1 ID: 48
+          Node 2 ID: 49
+      
+
+        Segment Information:
+          Segment ID: 49
+          Segment Radius: 6e-06
+          Node 1 ID: 49
+          Node 2 ID: 50
+      
+
+        Segment Information:
+          Segment ID: 50
+          Segment Radius: 6e-06
+          Node 1 ID: 50
+          Node 2 ID: 51
+      
+
+        Segment Information:
+          Segment ID: 51
+          Segment Radius: 6e-06
+          Node 1 ID: 51
+          Node 2 ID: 52
+      
+
+        Segment Information:
+          Segment ID: 52
+          Segment Radius: 6e-06
+          Node 1 ID: 52
+          Node 2 ID: 53
+      
+
+        Segment Information:
+          Segment ID: 53
+          Segment Radius: 6e-06
+          Node 1 ID: 53
+          Node 2 ID: 54
+      
+
+        Segment Information:
+          Segment ID: 54
+          Segment Radius: 6e-06
+          Node 1 ID: 54
+          Node 2 ID: 55
+      
+
+        Segment Information:
+          Segment ID: 55
+          Segment Radius: 6e-06
+          Node 1 ID: 55
+          Node 2 ID: 56
+      
+
+        Segment Information:
+          Segment ID: 56
+          Segment Radius: 6e-06
+          Node 1 ID: 56
+          Node 2 ID: 57
+      
+
+        Segment Information:
+          Segment ID: 57
+          Segment Radius: 6e-06
+          Node 1 ID: 57
+          Node 2 ID: 58
+      
+
+        Segment Information:
+          Segment ID: 58
+          Segment Radius: 6e-06
+          Node 1 ID: 58
+          Node 2 ID: 59
+      
+
+        Segment Information:
+          Segment ID: 59
+          Segment Radius: 6e-06
+          Node 1 ID: 59
+          Node 2 ID: 60
+      
+
+        Segment Information:
+          Segment ID: 60
+          Segment Radius: 6e-06
+          Node 1 ID: 60
+          Node 2 ID: 61
+      
+
+        Segment Information:
+          Segment ID: 61
+          Segment Radius: 6e-06
+          Node 1 ID: 61
+          Node 2 ID: 62
+      
+
+        Segment Information:
+          Segment ID: 62
+          Segment Radius: 6e-06
+          Node 1 ID: 62
+          Node 2 ID: 63
+      
+
+        Segment Information:
+          Segment ID: 63
+          Segment Radius: 6e-06
+          Node 1 ID: 63
+          Node 2 ID: 64
+      
+
+        Segment Information:
+          Segment ID: 64
+          Segment Radius: 6e-06
+          Node 1 ID: 64
+          Node 2 ID: 65
+      
+
+        Segment Information:
+          Segment ID: 65
+          Segment Radius: 6e-06
+          Node 1 ID: 65
+          Node 2 ID: 66
+      
+
+        Segment Information:
+          Segment ID: 66
+          Segment Radius: 6e-06
+          Node 1 ID: 66
+          Node 2 ID: 67
+      
+
+        Segment Information:
+          Segment ID: 67
+          Segment Radius: 6e-06
+          Node 1 ID: 67
+          Node 2 ID: 68
+      
+
+        Segment Information:
+          Segment ID: 68
+          Segment Radius: 6e-06
+          Node 1 ID: 68
+          Node 2 ID: 69
+      
+
+        Segment Information:
+          Segment ID: 69
+          Segment Radius: 6e-06
+          Node 1 ID: 69
+          Node 2 ID: 70
+      
+
+        Segment Information:
+          Segment ID: 70
+          Segment Radius: 6e-06
+          Node 1 ID: 70
+          Node 2 ID: 71
+      
+
+        Segment Information:
+          Segment ID: 71
+          Segment Radius: 6e-06
+          Node 1 ID: 71
+          Node 2 ID: 72
+      
+
+        Segment Information:
+          Segment ID: 72
+          Segment Radius: 6e-06
+          Node 1 ID: 72
+          Node 2 ID: 73
+      
+
+        Segment Information:
+          Segment ID: 73
+          Segment Radius: 6e-06
+          Node 1 ID: 73
+          Node 2 ID: 74
+      
+
+        Segment Information:
+          Segment ID: 74
+          Segment Radius: 6e-06
+          Node 1 ID: 74
+          Node 2 ID: 75
+      
+
+        Segment Information:
+          Segment ID: 75
+          Segment Radius: 6e-06
+          Node 1 ID: 75
+          Node 2 ID: 76
+      
+
+        Segment Information:
+          Segment ID: 76
+          Segment Radius: 6e-06
+          Node 1 ID: 76
+          Node 2 ID: 77
+      
+
+        Segment Information:
+          Segment ID: 77
+          Segment Radius: 6e-06
+          Node 1 ID: 77
+          Node 2 ID: 78
+      
+
+        Segment Information:
+          Segment ID: 78
+          Segment Radius: 6e-06
+          Node 1 ID: 78
+          Node 2 ID: 79
+      
+
+        Segment Information:
+          Segment ID: 79
+          Segment Radius: 6e-06
+          Node 1 ID: 79
+          Node 2 ID: 80
+      
+
+        Segment Information:
+          Segment ID: 80
+          Segment Radius: 6e-06
+          Node 1 ID: 80
+          Node 2 ID: 81
+      
+
+        Segment Information:
+          Segment ID: 81
+          Segment Radius: 6e-06
+          Node 1 ID: 81
+          Node 2 ID: 82
+      
+
+        Segment Information:
+          Segment ID: 82
+          Segment Radius: 6e-06
+          Node 1 ID: 82
+          Node 2 ID: 83
+      
+
+        Segment Information:
+          Segment ID: 83
+          Segment Radius: 6e-06
+          Node 1 ID: 83
+          Node 2 ID: 84
+      
+
+        Segment Information:
+          Segment ID: 84
+          Segment Radius: 6e-06
+          Node 1 ID: 84
+          Node 2 ID: 85
+      
+
+        Segment Information:
+          Segment ID: 85
+          Segment Radius: 6e-06
+          Node 1 ID: 85
+          Node 2 ID: 86
+      
+
+        Segment Information:
+          Segment ID: 86
+          Segment Radius: 6e-06
+          Node 1 ID: 86
+          Node 2 ID: 87
+      
+
+        Segment Information:
+          Segment ID: 87
+          Segment Radius: 6e-06
+          Node 1 ID: 87
+          Node 2 ID: 88
+      
+
+        Segment Information:
+          Segment ID: 88
+          Segment Radius: 6e-06
+          Node 1 ID: 88
+          Node 2 ID: 89
+      
+
+        Segment Information:
+          Segment ID: 89
+          Segment Radius: 6e-06
+          Node 1 ID: 89
+          Node 2 ID: 90
+      
+
+        Segment Information:
+          Segment ID: 90
+          Segment Radius: 6e-06
+          Node 1 ID: 90
+          Node 2 ID: 91
+      
+
+        Segment Information:
+          Segment ID: 91
+          Segment Radius: 6e-06
+          Node 1 ID: 91
+          Node 2 ID: 92
+      
+
+        Segment Information:
+          Segment ID: 92
+          Segment Radius: 6e-06
+          Node 1 ID: 92
+          Node 2 ID: 93
+      
+
+        Segment Information:
+          Segment ID: 93
+          Segment Radius: 6e-06
+          Node 1 ID: 93
+          Node 2 ID: 94
+      
+
+        Segment Information:
+          Segment ID: 94
+          Segment Radius: 6e-06
+          Node 1 ID: 94
+          Node 2 ID: 95
+      
+
+        Segment Information:
+          Segment ID: 95
+          Segment Radius: 6e-06
+          Node 1 ID: 95
+          Node 2 ID: 96
+      
+
+        Segment Information:
+          Segment ID: 96
+          Segment Radius: 6e-06
+          Node 1 ID: 96
+          Node 2 ID: 97
+      
+
+        Segment Information:
+          Segment ID: 97
+          Segment Radius: 6e-06
+          Node 1 ID: 97
+          Node 2 ID: 98
+      
+
+        Segment Information:
+          Segment ID: 98
+          Segment Radius: 6e-06
+          Node 1 ID: 98
+          Node 2 ID: 99
+      
+
+        Segment Information:
+          Segment ID: 99
+          Segment Radius: 6e-06
+          Node 1 ID: 99
+          Node 2 ID: 100
+      
+Inlet Pressure set to 3986.268 Pa.
+
+        Tree Information:
+          Number of Nodes: 101
+          Number of Segments: 100
+          Number of Junctions: 99
+          Tree Age: 0
+        
+NEW MESH HAS BEEN GENERATED
+Time to make mesh: 0.046921491622924805
+Time to Initialize: 3.24249267578125e-05
+Time to do segment contributions: 0.03451371192932129
+Time to do junction marking: 0.047373294830322266
+Time to do junction contributions: 0.011327028274536133
+Time to do boundary contributions: 0.0003070831298828125
+Time to do all junction operations: 0.05918312072753906
+Time for 1D build Naked: 0.1410055160522461
+Time to build Matrix: 0.14102721214294434
+Time to convert to PETSc: 0.00018787384033203125
+Time to solve system: 0.00044345855712890625
+NEW MESH HAS BEEN GENERATED
+Time to make mesh: 0.05225086212158203
+Time to Initialize: 6.151199340820312e-05
+Time to do segment contributions: 0.029001235961914062
+Time to do junction marking: 0.04177737236022949
+Time to do junction contributions: 0.01106119155883789
+Time to do boundary contributions: 0.0004024505615234375
+Time to do all junction operations: 0.05343818664550781
+Time for 1D build with Haematocrit Forced Recalc: 0.13544487953186035
+Time to build Matrix: 0.1354837417602539
+Time to convert to PETSc: 0.0002620220184326172
+Time to solve system: 0.0004949569702148438
+Time to Initialize: 1.2874603271484375e-05
+Time to do segment contributions: 0.007913351058959961
+Time for 1D build with Haematocrit: 0.008181333541870117
+Time to build Matrix: 0.008220911026000977
+Time to convert to PETSc: 0.00021195411682128906
+Time to solve system: 0.000476837158203125
+Time to Initialize: 1.049041748046875e-05
+Time to do segment contributions: 0.0073566436767578125
+Time for 1D build with Haematocrit: 0.007630825042724609
+Time to build Matrix: 0.00767970085144043
+Time to convert to PETSc: 0.00021839141845703125
+Time to solve system: 0.0005483627319335938
+Time to Initialize: 9.059906005859375e-06
+Time to do segment contributions: 0.006112098693847656
+Time for 1D build with Haematocrit: 0.0063571929931640625
+Time to build Matrix: 0.006386518478393555
+Time to convert to PETSc: 0.00021886825561523438
+Time to solve system: 0.0004687309265136719
+Time to Initialize: 1.049041748046875e-05
+Time to do segment contributions: 0.007740497589111328
+Time for 1D build with Haematocrit: 0.007980108261108398
+Time to build Matrix: 0.008007287979125977
+Time to convert to PETSc: 0.0001850128173828125
+Time to solve system: 0.0004360675811767578
+Time to Initialize: 1.1920928955078125e-05
+Time to do segment contributions: 0.005746364593505859
+Time for 1D build with Haematocrit: 0.005956888198852539
+Time to build Matrix: 0.0059816837310791016
+Time to convert to PETSc: 0.0001647472381591797
+Time to solve system: 0.0003814697265625
+Time to Initialize: 1.5497207641601562e-05
+Time to do segment contributions: 0.007642269134521484
+Time for 1D build with Haematocrit: 0.00790095329284668
+Time to build Matrix: 0.007931947708129883
+Time to convert to PETSc: 0.0001983642578125
+Time to solve system: 0.00046253204345703125
+Time to Initialize: 1.0251998901367188e-05
+Time to do segment contributions: 0.006567716598510742
+Time for 1D build with Haematocrit: 0.0067708492279052734
+Time to build Matrix: 0.006798982620239258
+Time to convert to PETSc: 0.000179290771484375
+Time to solve system: 0.0004260540008544922
+Time to Initialize: 1.2636184692382812e-05
+Time to do segment contributions: 0.00692296028137207
+Time for 1D build with Haematocrit: 0.007172584533691406
+Time to build Matrix: 0.007204532623291016
+Time to convert to PETSc: 0.00020742416381835938
+Time to solve system: 0.0004832744598388672
+Time to Initialize: 1.0728836059570312e-05
+Time to do segment contributions: 0.0068242549896240234
+Time for 1D build with Haematocrit: 0.007062673568725586
+Time to build Matrix: 0.0070934295654296875
+Time to convert to PETSc: 0.00019621849060058594
+Time to solve system: 0.0004639625549316406
+Time to Initialize: 1.0251998901367188e-05
+Time to do segment contributions: 0.006774425506591797
+Time for 1D build with Haematocrit: 0.007004261016845703
+Time to build Matrix: 0.007035732269287109
+Time to convert to PETSc: 0.00022339820861816406
+Time to solve system: 0.0005202293395996094
+Time to Initialize: 1.0013580322265625e-05
+Time to do segment contributions: 0.006934404373168945
+Time for 1D build with Haematocrit: 0.00717926025390625
+Time to build Matrix: 0.007210493087768555
+Time to convert to PETSc: 0.00020456314086914062
+Time to solve system: 0.0004649162292480469
+Time to Initialize: 1.1444091796875e-05
+Time to do segment contributions: 0.0065937042236328125
+Time for 1D build with Haematocrit: 0.006815195083618164
+Time to build Matrix: 0.006844758987426758
+Time to convert to PETSc: 0.00019049644470214844
+Time to solve system: 0.0004544258117675781
+Time to Initialize: 1.0967254638671875e-05
+Time to do segment contributions: 0.006844520568847656
+Time for 1D build with Haematocrit: 0.00709080696105957
+Time to build Matrix: 0.0071218013763427734
+Time to convert to PETSc: 0.0001933574676513672
+Time to solve system: 0.0004475116729736328
+Time to Initialize: 1.0728836059570312e-05
+Time to do segment contributions: 0.007474660873413086
+Time for 1D build with Haematocrit: 0.007722616195678711
+Time to build Matrix: 0.007757663726806641
+Time to convert to PETSc: 0.00021529197692871094
+Time to solve system: 0.0004763603210449219
+Time to Initialize: 1.0013580322265625e-05
+Time to do segment contributions: 0.006687164306640625
+Time for 1D build with Haematocrit: 0.006927967071533203
+Time to build Matrix: 0.0069582462310791016
+Time to convert to PETSc: 0.000202178955078125
+Time to solve system: 0.00045371055603027344
+Time to Initialize: 1.0728836059570312e-05
+Time to do segment contributions: 0.006956577301025391
+Time for 1D build with Haematocrit: 0.007191896438598633
+Time to build Matrix: 0.007222652435302734
+Time to convert to PETSc: 0.00019025802612304688
+Time to solve system: 0.0004546642303466797
+Time to Initialize: 1.0728836059570312e-05
+Time to do segment contributions: 0.006887912750244141
+Time for 1D build with Haematocrit: 0.007140636444091797
+Time to build Matrix: 0.007177591323852539
+Time to convert to PETSc: 0.0002155303955078125
+Time to solve system: 0.0004858970642089844
+Time to Initialize: 1.0251998901367188e-05
+Time to do segment contributions: 0.00702667236328125
+Time for 1D build with Haematocrit: 0.0072765350341796875
+Time to build Matrix: 0.007307767868041992
+Time to convert to PETSc: 0.00020885467529296875
+Time to solve system: 0.0004684925079345703
+Time to Initialize: 1.0251998901367188e-05
+Time to do segment contributions: 0.007001399993896484
+Time for 1D build with Haematocrit: 0.007253170013427734
+Time to build Matrix: 0.007285118103027344
+Time to convert to PETSc: 0.00020265579223632812
+Time to solve system: 0.0004336833953857422
+Time to Initialize: 1.0967254638671875e-05
+Time to do segment contributions: 0.0070078372955322266
+Time for 1D build with Haematocrit: 0.007248878479003906
+Time to build Matrix: 0.007280111312866211
+Time to convert to PETSc: 0.00023555755615234375
+Time to solve system: 0.0004677772521972656
+Time to Initialize: 1.049041748046875e-05
+Time to do segment contributions: 0.006952762603759766
+Time for 1D build with Haematocrit: 0.0072002410888671875
+Time to build Matrix: 0.0072307586669921875
+Time to convert to PETSc: 0.0002498626708984375
+Time to solve system: 0.00047779083251953125
+Time to Initialize: 1.0013580322265625e-05
+Time to do segment contributions: 0.0071506500244140625
+Time for 1D build with Haematocrit: 0.0074291229248046875
+Time to build Matrix: 0.007462739944458008
+Time to convert to PETSc: 0.00020885467529296875
+Time to solve system: 0.0004787445068359375
+Time to Initialize: 1.0251998901367188e-05
+Time to do segment contributions: 0.00691986083984375
+Time for 1D build with Haematocrit: 0.007136821746826172
+Time to build Matrix: 0.007166862487792969
+Time to convert to PETSc: 0.00016117095947265625
+Time to solve system: 0.0003783702850341797
+Time to Initialize: 1.0013580322265625e-05
+Time to do segment contributions: 0.005739450454711914
+Time for 1D build with Haematocrit: 0.005961894989013672
+Time to build Matrix: 0.005991935729980469
+Time to convert to PETSc: 0.0001785755157470703
+Time to solve system: 0.0004119873046875
+Saved file to outputs/SUBDIVISION_TEST/basic/subdivision_test_1.vtk

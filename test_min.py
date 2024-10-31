@@ -1,96 +1,51 @@
-from classes.GeometryClasses import Node, Segment, Junction, Tree, TissueHandler
-from classes.ConfigClass import Config, Logger
-from classes.MatrixHandlerClasses import MatrixHandler, MatrixSolver
-from classes.GetFEMClasses import GetFEMHandler1D, GetFEMHandler3D
-import numpy as np
-import getfem as gf
-import sys
-import os
-import math
-import pyvista as pv
-
 import matplotlib.pyplot as plt
-from matplotlib.colors import LogNorm
-from collections import defaultdict
 
+# Given list of values (first list)
+values = [0.31307339668273926, 0.38506317138671875, 0.42319560050964355, 0.4707908630371094, 
+          0.5184202194213867, 0.5600779056549072, 0.6068346500396729, 0.659832239151001, 
+          0.7009973526000977, 0.759136438369751, 0.7985773086547852, 0.9201793670654297, 
+          0.8895957469940186, 0.9280188083648682, 0.97013258934021, 1.017019271850586, 
+          1.064307689666748, 1.3170115947723389, 1.359079360961914, 1.4069280624389648, 
+          1.7666492462158203, 1.7873115539550781, 1.8030650615692139, 1.8078958988189697, 
+          1.8192267417907715, 1.8356702327728271, 1.846066951751709, 1.856048583984375, 
+          1.8752450942993164, 1.9003667831420898, 1.9026522636413574, 1.918614387512207, 
+          1.9392836093902588, 1.9566359519958496, 1.9551782608032227, 1.9581913948059082, 
+          1.9851081371307373, 1.9933068752288818, 2.0035576820373535, 2.024660587310791, 
+          2.0270657539367676, 2.0546276569366455, 2.0677289962768555, 2.086648941040039, 
+          2.0864932537078857, 2.0869500637054443, 2.1191201210021973, 2.127021074295044, 
+          2.1444430351257324, 2.153472423553467, 2.175797700881958, 2.1883058547973633, 
+          2.199376344680786, 2.21549654006958, 2.207097291946411, 2.246965169906616, 
+          2.237616539001465, 2.246234178543091, 2.2774200439453125, 2.274542808532715, 
+          1.5117037296295166]
 
-class Graph:
-    def __init__(self):
-        self.adjacency_list = {}
-        self.edge_list = {}
+# Second list of values
+values_2 = [0.30625367164611816, 0.3215169906616211, 0.32203006744384766, 0.32572388648986816, 
+            0.32318830490112305, 0.3251183032989502, 0.3238382339477539, 0.3271596431732178, 
+            0.3242671489715576, 0.3231205940246582, 0.3249948024749756, 0.32643771171569824, 
+            0.3486959934234619, 0.3270683288574219, 0.32504963874816895, 0.33052611351013184, 
+            0.32750988006591797, 0.6117839813232422, 0.3513152599334717, 0.3392512798309326, 
+            1.1979506015777588, 0.33006715774536133, 0.3311629295349121, 0.3298470973968506, 
+            0.333953857421875, 0.3362433910369873, 0.33263397216796875, 0.3321819305419922, 
+            0.33034729957580566, 0.3303821086883545, 0.3305845260620117, 0.33077025413513184, 
+            0.33875203132629395, 0.3332059383392334, 0.3325631618499756, 0.33010411262512207, 
+            0.32958412170410156, 0.33096837997436523, 0.33147120475769043, 0.3359224796295166, 
+            0.3297910690307617, 0.33470964431762695, 0.33030200004577637, 0.33069634437561035, 
+            0.33215880393981934, 0.33155393600463867, 0.3323657512664795, 0.33635449409484863, 
+            0.3295924663543701, 0.330289363861084, 0.33405137062072754, 0.330352783203125, 
+            0.3306446075439453, 0.3332798480987549, 0.3329291343688965, 0.3312191963195801, 
+            0.32990384101867676, 0.33353281021118164, 0.332505464553833, 0.3317122459411621, 
+            0.15442204475402832]
 
-    def add_undirected_edge(self, u: int, v: int, edge_id: int):
-        """
-        Function to add an undirected edge to the graph.
-        :param u: A graph vertex ID associated with the starting point of the edge.
-        :param v: A graph vertex ID associated with the ending point of the edge.
-        :param edge_id: A graph edge ID associated with the pair of vertex IDs u and v.
-        """
-        if u not in self.adjacency_list:
-            self.adjacency_list[u] = []
-            self.edge_list[u] = {}
+# Generating positions for both lists
+positions = list(range(len(values)))
+positions_2 = list(range(len(values_2)))
 
-        if v not in self.adjacency_list:
-            self.adjacency_list[v] = []
-            self.edge_list[v] = {}
-
-        self.adjacency_list[u].append(v)
-        self.adjacency_list[v].append(u)
-        self.edge_list[u][v] = edge_id
-        self.edge_list[v][u] = edge_id
-
-    def find_segments(self):
-        visited_edges = set()
-        segments = []
-
-        def traverse_segment(start_vertex):
-            current_vertex = start_vertex
-            segment_edges = []
-            
-            while current_vertex is not None:
-                next_vertex = None
-                for neighbor in self.adjacency_list[current_vertex]:
-                    edge_id = self.edge_list[current_vertex][neighbor]
-                    if (current_vertex, neighbor) not in visited_edges and (neighbor, current_vertex) not in visited_edges:
-                        visited_edges.add((current_vertex, neighbor))
-                        visited_edges.add((neighbor, current_vertex))
-                        segment_edges.append(edge_id)
-                        if len(self.adjacency_list[neighbor]) == 2:
-                            next_vertex = neighbor
-                            break
-                        else:
-                            next_vertex = None
-                            break
-                current_vertex = next_vertex
-            
-            return segment_edges
-
-        for vertex in self.adjacency_list:
-            if len(self.adjacency_list[vertex]) != 2:
-                for neighbor in self.adjacency_list[vertex]:
-                    edge_id = self.edge_list[vertex][neighbor]
-                    if (vertex, neighbor) not in visited_edges and (neighbor, vertex) not in visited_edges:
-                        visited_edges.add((vertex, neighbor))
-                        visited_edges.add((neighbor, vertex))
-                        segment_edges = [edge_id]
-                        if len(self.adjacency_list[neighbor]) == 2:
-                            segment_edges.extend(traverse_segment(neighbor))
-                        segments.append(segment_edges)
-
-        return segments
-
-# Example usage
-graph = Graph()
-graph.add_undirected_edge(1, 2, 101)
-graph.add_undirected_edge(2, 3, 102)
-graph.add_undirected_edge(3, 4, 103)
-graph.add_undirected_edge(4, 5, 104)
-graph.add_undirected_edge(5, 6, 105)
-graph.add_undirected_edge(6, 7, 106)
-graph.add_undirected_edge(7, 8, 107)
-graph.add_undirected_edge(2, 9, 108)
-graph.add_undirected_edge(3, 10, 109)
-graph.add_undirected_edge(5, 11, 110)
-
-segments = graph.find_segments()
-print("Segments:", segments)
+# Plotting both graphs
+plt.figure(figsize=(10,6))
+plt.plot(positions, values, marker='o', linestyle='-', color='b', label='Old Approach')
+plt.plot(positions_2, values_2, marker='o', linestyle='-', color='r', label='New Approach')
+plt.title('Plot of Growth Steps vs. Visualization Time')
+plt.xlabel('Growth Steps')
+plt.ylabel('Visualization Time (s)')
+plt.grid(True)
+plt.show()

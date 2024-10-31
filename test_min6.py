@@ -1,4 +1,4 @@
-from classes.GeometryClasses import Node, Segment, Junction, Tree, TissueHandler
+from classes.GeometryClasses import Node, Segment, Junction, Tree, TissueHandler,Visualizer
 from classes.ConfigClass import Config, MemoryHandler
 from classes.MatrixHandlerClasses import MatrixHandler, MatrixSolver
 from classes.GetFEMClasses import GetFEMHandler1D, GetFEMHandler3D
@@ -23,6 +23,8 @@ def main():
 
     # CONFIG PARSER #
     my_tree = Tree().load_from_config(config)
+    # for segment_id in my_tree.segment_dict.keys():
+    #     my_tree.segment_dict[segment_id].radius = 6e-6
 
     mesh_cells = config.config_access["3D_CONDITIONS"]["num_cells"]
     tissue_handler = TissueHandler()
@@ -43,7 +45,7 @@ def main():
     config.logger.log(my_tree)
     # run solver handlers
     mat_handler = MatrixHandler(my_tree,tissue_handler.current_tissue(),getfem_handler_1D,getfem_handler_3D,config)
-    # mat_handler.load_from_json(True,True,True,True)
+    mat_handler.load_from_json(True,True,True,True)
 
     # print(mat_handler.solution_haemodynamic)
     # print("hx" in mat_handler.solution_haematocrit.keys())
@@ -56,16 +58,16 @@ def main():
     # tracker.track_object(solver)
     # tracker.create_snapshot()
 
-    max_iter = 2
+    max_iter = 3
     config.logger.log("ENTERING GROWTH LOOP")
-
-
 
     for i in range(max_iter):
         solver.iterative_solve_fluid(tolerance=1e-8, tolerance_h=1e-8, alpha=0.9, beta=0.9, max_iterations=200)
         norms, convergence_rates = solver.iterative_solve_oxygen(tolerance=1e-8, max_iterations=400,alpha=0.85)
         solver.iterative_solve_vegf(alpha=1)
         solver.solve_post_processing()
+
+        initial_volume, initial_flow = mat_handler.get_baseline()
         # mat_handler.save_post_process()
         # mat_handler.save_to_vtk(vegf=True)
         # tracker.create_snapshot()
@@ -87,8 +89,11 @@ def main():
         growth_handler.save_sprout_metrics_to_json()
         growth_handler.get_vessels_from_segments()
         age = growth_handler.age
+
+        growth_handler.find_new_inlet_pressure(initial_volume,initial_flow)
         config.logger.log("ENDING GROWTH STEP")
-        mat_handler.reset_system()
+        mat_handler = MatrixHandler(my_tree,tissue_handler.current_tissue(),getfem_handler_1D,getfem_handler_3D,config)
+        solver = MatrixSolver(config.logger,mat_handler)
 
     adjustment_made = True
     i = 1
@@ -96,13 +101,19 @@ def main():
         config.logger.log(f"STARTING ADAPTATION STEP {i}")
         solver.iterative_solve_fluid_1D(tolerance=1e-8, tolerance_h=1e-8, alpha=0.9, beta=0.7, max_iterations=200)
         mat_handler.save_to_vtk(blood_1D=True)
+        initial_volume, initial_flow = mat_handler.get_baseline()
+
         growth_handler = GrowthHandler(my_tree, mat_handler, solver, tissue_handler.current_tissue(), config)
         growth_handler.age = age
         adjustment_made = growth_handler.run_maintenance_process()
+        if adjustment_made:
+            growth_handler.find_new_inlet_pressure(initial_volume,initial_flow)
         age = growth_handler.age
         config.logger.log(f"ENDING ADAPTATION STEP {i}")
         i += 1
         config.logger.log(f"Was there an adjustment: {adjustment_made}")
+        mat_handler = MatrixHandler(my_tree,tissue_handler.current_tissue(),getfem_handler_1D,getfem_handler_3D,config)
+        solver = MatrixSolver(config.logger,mat_handler)
     
     config.remove_from_lock_file()
 
