@@ -2,6 +2,7 @@ from pathlib import Path
 import json
 import sys
 import os
+import re
 import logging
 import shutil
 from datetime import datetime
@@ -79,7 +80,7 @@ class Config:
         self.add_to_lock_file()
 
         filepath = self.return_filepath("output")
-        run_name = Path(self.test_name)
+        run_name = Path(self.config_access["RUN_PARAMETERS"]["test_name"])
         log_str = "log.log"
         filepath = Path.joinpath(filepath,run_name)
         filepath = Path.joinpath(filepath,log_str)
@@ -115,7 +116,6 @@ class Config:
 
         self.logger.log(self.growth_params)
         
-        self.setup_case_folder()
         return
 
     def toggle_initial_geo(self):
@@ -135,7 +135,7 @@ class Config:
             mesh_path = self.return_filepath("mesh")
 
         output_path = self.return_filepath("output")
-        test_name = self.test_name
+        test_name = self.config_access["RUN_PARAMETERS"]["test_name"]
 
         return cylinder_test, new_mesh, str(mesh_path), str(output_path), test_name
 
@@ -145,38 +145,84 @@ class Config:
         else:
             iteration_string = ''
 
-        if type == "node":
+        if type == "node_init":
             filepath = Path(self.node_list_path)
             if self.initial_geo == True:
                 run_name = Path(self.config_access["RUN_PARAMETERS"]["initial_geometry"])
             else:
-                run_name = Path(self.test_name)
-            file = Path("Nodes.json")
+                run_name = Path(self.config_access["RUN_PARAMETERS"]["test_name"])
+
+            node_name = f"Nodes" + iteration_string + f".json"
+            file = Path(node_name)
             filepath = Path.joinpath(filepath,run_name,file)
+            log_dir = os.path.dirname(filepath)
+            if not os.path.exists(log_dir):
+                os.makedirs(log_dir)
+            return filepath
+        elif type == "segment_init":
+            filepath = Path(self.segment_list_path)
+            if self.initial_geo == True:
+                run_name = Path(self.config_access["RUN_PARAMETERS"]["initial_geometry"])
+            else:
+                run_name = Path(self.config_access["RUN_PARAMETERS"]["test_name"])
+            segment_name = f"Segments" + iteration_string + f".json"
+            file = Path(segment_name)
+            filepath = Path.joinpath(filepath,run_name,file)
+            log_dir = os.path.dirname(filepath)
+            if not os.path.exists(log_dir):
+                os.makedirs(log_dir)
+            return filepath
+        elif type == "junction_init":
+            filepath = Path(self.junction_list_path)
+            if self.initial_geo == True:
+                run_name = Path(self.config_access["RUN_PARAMETERS"]["initial_geometry"])
+            else:
+                run_name = Path(self.config_access["RUN_PARAMETERS"]["test_name"])
+            junction_name = f"Junctions" + iteration_string + f".json"
+            file = Path(junction_name)
+            filepath = Path.joinpath(filepath,run_name,file)
+            log_dir = os.path.dirname(filepath)
+            if not os.path.exists(log_dir):
+                os.makedirs(log_dir)
+            return filepath
+        elif type == "node":
+            output_path = self.return_filepath("output")
+            test_name = Path(self.config_access["RUN_PARAMETERS"]["test_name"])
+            run_name = Path.joinpath(output_path,test_name)
+
+            folder_name = Path("statistic_results")
+                
+            node_name = f"Nodes" + iteration_string + f".json"
+            file = Path(node_name)
+            filepath = Path.joinpath(run_name,folder_name,file)
             log_dir = os.path.dirname(filepath)
             if not os.path.exists(log_dir):
                 os.makedirs(log_dir)
             return filepath
         elif type == "segment":
-            filepath = Path(self.segment_list_path)
-            if self.initial_geo == True:
-                run_name = Path(self.config_access["RUN_PARAMETERS"]["initial_geometry"])
-            else:
-                run_name = Path(self.test_name)
-            file = Path("Segments.json")
-            filepath = Path.joinpath(filepath,run_name,file)
+            output_path = self.return_filepath("output")
+            test_name = Path(self.config_access["RUN_PARAMETERS"]["test_name"])
+            run_name = Path.joinpath(output_path,test_name)
+
+            folder_name = Path("statistic_results")
+                
+            node_name = f"Segments" + iteration_string + f".json"
+            file = Path(node_name)
+            filepath = Path.joinpath(run_name,folder_name,file)
             log_dir = os.path.dirname(filepath)
             if not os.path.exists(log_dir):
                 os.makedirs(log_dir)
             return filepath
         elif type == "junction":
-            filepath = Path(self.junction_list_path)
-            if self.initial_geo == True:
-                run_name = Path(self.config_access["RUN_PARAMETERS"]["initial_geometry"])
-            else:
-                run_name = Path(self.test_name)
-            file = Path("Junctions.json")
-            filepath = Path.joinpath(filepath,run_name,file)
+            output_path = self.return_filepath("output")
+            test_name = Path(self.config_access["RUN_PARAMETERS"]["test_name"])
+            run_name = Path.joinpath(output_path,test_name)
+
+            folder_name = Path("statistic_results")
+                
+            node_name = f"Junctions" + iteration_string + f".json"
+            file = Path(node_name)
+            filepath = Path.joinpath(run_name,folder_name,file)
             log_dir = os.path.dirname(filepath)
             if not os.path.exists(log_dir):
                 os.makedirs(log_dir)
@@ -194,7 +240,7 @@ class Config:
             filepath = self.config_access["RUN_PARAMETERS"]["output_path"]
             return Path(filepath)
         elif type == "mesh":
-            filepath = self.mesh_path + "/" + self.test_name + ".msh"
+            filepath = self.mesh_path + "/" + self.config_access["RUN_PARAMETERS"]["test_name"] + ".msh"
             return Path(filepath)
         else:
             raise ValueError("Input 'type' must be one of the following strings: 'node', 'segment', 'junction', 'mat_A', 'vec_b', 'vec_x', 'output'.")
@@ -202,7 +248,7 @@ class Config:
     def setup_output_folder(self):
         # Create top level output folder if not present
         filepath = self.return_filepath("output")
-        run_name = str(Path(self.test_name))  # Convert Path object to string
+        run_name = str(Path(self.config_access["RUN_PARAMETERS"]["test_name"]))  # Convert Path object to string
         filepath = Path.joinpath(filepath, run_name)
         log_str = "log.log"
         log_path = Path.joinpath(filepath, log_str)
@@ -210,7 +256,7 @@ class Config:
         if not os.path.exists(path):
             os.makedirs(path)
         # Create sub folders if not present
-        sub_folders = ["tissue_results", "segment_results", "tree_results", "attractor_results", "test_metrics"]
+        sub_folders = ["tissue_results", "tree_results", "statistic_results", "test_metrics"]
         for sub_folder_string in sub_folders:
             sub_folder_path = Path.joinpath(filepath, sub_folder_string)
             if not os.path.exists(sub_folder_path):
@@ -224,21 +270,25 @@ class Config:
         
         cases = [self.growth_case]
         filepath = self.return_filepath("output")
-        run_name = str(Path(self.test_name))  # Convert Path object to string
+        run_name = str(Path(self.config_access["RUN_PARAMETERS"]["test_name"]))  # Convert Path object to string
         filepath = Path.joinpath(filepath, run_name)
         filepath = Path.joinpath(filepath, "test_metrics")
         for case in cases:
             case_path = Path.joinpath(filepath, f"case_{case}")
+            self.logger.log(case_path)
             if not os.path.exists(case_path):
                 os.makedirs(case_path)
             else:
-                # Delete current content of the folder
-                shutil.rmtree(case_path)
-                # Recreate the folder
-                os.makedirs(case_path)
+                # Delete only files meeting naming criteria
+                for item in case_path.iterdir():
+                    if item.is_file() and not (self.meets_naming_criteria(item.name,self.age_to_load)):  # Define your naming criteria check
+                        item.unlink()
+                    elif item.is_dir():
+                        shutil.rmtree(item)  # Optionally, clear subdirectories
+                        os.makedirs(case_path)
                 
         filepath = self.return_filepath("output")
-        run_name = str(Path(self.test_name))  # Convert Path object to string
+        run_name = str(Path(self.config_access["RUN_PARAMETERS"]["test_name"]))  # Convert Path object to string
         filepath = Path.joinpath(filepath, run_name)
         filepath = Path.joinpath(filepath, "tissue_results")
         for case in cases:
@@ -250,7 +300,39 @@ class Config:
                 shutil.rmtree(case_path)
                 # Recreate the folder
                 os.makedirs(case_path)
+        
+        filepath = self.return_filepath("output")
+        run_name = str(Path(self.config_access["RUN_PARAMETERS"]["test_name"]))  # Convert Path object to string
+        filepath = Path.joinpath(filepath, run_name)
+        filepath = Path.joinpath(filepath, "statistic_results")
+        for case in cases:
+            case_path = Path.joinpath(filepath, f"case_{case}")
+            if not os.path.exists(case_path):
+                os.makedirs(case_path)
+            else:
+                # Delete current content of the folder
+                shutil.rmtree(case_path)
+                # Recreate the folder
+                os.makedirs(case_path)
         return
+    
+    def meets_naming_criteria(self, filename, iteration_number):
+        # Define the pattern to capture a trailing number in the filename
+        pattern = re.compile(r"^growth_(\d+)\.vtk$")
+        match = pattern.search(filename)
+        
+        if match:
+            # Extract the trailing number from the filename
+            trailing_number = int(match.group(1))
+            # Check if the trailing number is greater than the specified iteration number
+            # if trailing_number > iteration_number:
+            #     self.logger.log(f"Removed Trailing Number: {trailing_number}")
+            # else:
+            #     self.logger.log(f"Kept Trailing Number: {trailing_number}")
+            return trailing_number <= iteration_number
+        # else:
+        #     self.logger.log(f"No Match Found")
+        return False    
     
     def reset_output_folder_by_index(self,list_of_subfolder_idx_to_reset:list):
         """
@@ -266,7 +348,7 @@ class Config:
         :param list_of_subfolder_idx_to_reset: A list of index numbers indicating folders to reset
         """
         filepath = self.return_filepath("output")
-        run_name = str(Path(self.test_name))  # Convert Path object to string
+        run_name = str(Path(self.config_access["RUN_PARAMETERS"]["test_name"]))  # Convert Path object to string
         filepath = Path.joinpath(filepath, run_name)
         sub_folders = ["tissue_results", "segment_results", "tree_results", "attractor_results", "test_metrics"]
         for index in list_of_subfolder_idx_to_reset:

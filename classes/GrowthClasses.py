@@ -1,9 +1,11 @@
 import getfem as gf # type: ignore
 import numpy as np # type: ignore
 import os
+from os.path import join as os_path_join
 import copy
 import json
 import time
+import csv
 from classes.ConfigClass import Config
 from classes.GeometryClasses import Tree, Tissue, Sprout, GraphRepresentation, Visualizer
 from classes.MatrixHandlerClasses import MatrixHandler, MatrixSolver
@@ -78,6 +80,7 @@ class GrowthHandler():
         _,_,_,_,self.run_name = config.parse_run()
         self.output_path = os.path.join(config.return_filepath("output"),config.test_name)
         self.config = config
+        self.use_config = False
 
         self.l1 = 5e-5
         self.l2 = 0
@@ -91,11 +94,36 @@ class GrowthHandler():
         self.sigmoid_center = config.growth_params["x_position"]
         self.sigmoid_steepness = config.growth_params["steepness_value"]
         
+        
+        self._set_from_config()
 
         self.reset_phase()
         self.reset_phase2()
 
         self.set_weighting_eval_metric_max()
+
+    def _set_from_config(self):
+        self.l1 = self.config.config_access["GROWTH_PARAMETERS"]["search_radius"]
+        self.step_size = self.config.config_access["GROWTH_PARAMETERS"]["step_size"]
+        self.sprout_growth_limit = self.config.config_access["GROWTH_PARAMETERS"]["sprout_growth_limit"]
+        self.inhibition_range = self.config.config_access["GROWTH_PARAMETERS"]["inhibition_range"]
+        self.activation_threshold = self.config.config_access["GROWTH_PARAMETERS"]["activation_threshold"]
+        self.stochastic = self.config.config_access["GROWTH_PARAMETERS"]["stochastic"]
+        self.sigmoid_center = self.config.config_access["GROWTH_PARAMETERS"]["growth_anastomosis_boundary"]
+        self.sigmoid_steepness = self.config.config_access["GROWTH_PARAMETERS"]["boundary_steepness"]
+        self.flow_volume_ratio = self.config.config_access["GROWTH_PARAMETERS"]["flow_volume_ratio"]
+        self.alpha = self.config.config_access["GROWTH_PARAMETERS"]["size_change_alpha"]
+        self.r_min = self.config.config_access["GROWTH_PARAMETERS"]["r_min"]
+        self.r_max = self.config.config_access["GROWTH_PARAMETERS"]["r_max"]
+        self.r_base = self.config.config_access["GROWTH_PARAMETERS"]["r_base"]
+        self.k_x = self.config.config_access["GROWTH_PARAMETERS"]["k_x"]
+        self.k_up = self.config.config_access["GROWTH_PARAMETERS"]["k_up"]
+
+        self.sprouting_strategy = self.config.config_access["GROWTH_PARAMETERS"]["sprouting_strategy"]
+        self.adaptation_strategy = self.config.config_access["GROWTH_PARAMETERS"]["adaptation_strategy"]
+        self.pressure_strategy = self.config.config_access["GROWTH_PARAMETERS"]["pressure_strategy"]
+
+        self.use_config = True
 
     def _get_growth_info(self):
         self.vtx = self.mat_handler.solution_vegf["vtx"]
@@ -115,8 +143,8 @@ class GrowthHandler():
     def load_growth_case(self):
         data = self.config.growth_params
         self.test_name = data["test_name"]
-        self.x_position = data["x_position"]
-        self.steepness_value = data["steepness_value"]
+        self.sigmoid_center = data["x_position"]
+        self.sigmoid_steepness = data["steepness_value"]
 
         return 
     
@@ -152,6 +180,106 @@ class GrowthHandler():
     def reset_phase2(self):
         self.phase2 = 0
         self.growth_vector_dict = {}
+
+    def eval_vegf(self,generation:int=None): # type: ignore
+        polling_rate = 11
+        used_ids = []
+        master_points = []
+        segment_ids = []
+        sub_dist_inlet = []
+        sub_dist_outlet = []
+        inlet_ids = self.tree.get_node_ids_inlet()
+        outlet_ids = self.tree.get_node_ids_outlet()
+        # for node_id in self.tree.node_dict.keys():
+        #     node_pos = self.tree.node_dict[node_id].location()
+        #     master_points.extend(node_pos)
+        
+        seg_ids = np.array([self.tree.segment_dict[seg_id].segment_id for seg_id in self.tree.segment_dict])
+        lengths = np.array([self.tree.length(seg_id) for seg_id in seg_ids])
+
+        edge_lengths = dict(zip(seg_ids, lengths))
+
+        graph = self._make_connectivity_graph()
+        inlet_distances = graph.shortest_distances_from_sources(inlet_ids,edge_lengths)
+        outlet_distances = graph.shortest_distances_from_sources(outlet_ids,edge_lengths)
+        
+        for key in self.tree.segment_dict.keys():
+            # Retrieve the node positions
+            node_1_id = self.tree.segment_dict[key].node_1_id
+            node_2_id = self.tree.segment_dict[key].node_2_id
+
+            node_1_pos = self.tree.node_dict[node_1_id].location()
+            node_2_pos = self.tree.node_dict[node_2_id].location()
+
+            # Generate the points to add to the mesh
+            local_points = np.linspace(node_1_pos,node_2_pos, polling_rate)
+            local_distances_in = np.linspace(inlet_distances[node_1_id],inlet_distances[node_2_id],polling_rate)
+            local_distances_out = np.linspace(outlet_distances[node_1_id],outlet_distances[node_2_id],polling_rate)
+
+            # Add used ids to the used 1D list
+            if node_1_id in used_ids:
+                local_points = local_points[1:]
+                local_distances_in = local_distances_in[1:]
+                local_distances_out = local_distances_out[1:]
+            else:
+                used_ids.append(node_1_id)
+            if node_2_id in used_ids:
+                local_points = local_points[:-2]
+                local_distances_in = local_distances_in[:-2]
+                local_distances_out = local_distances_out[:-2]
+            else:
+                used_ids.append(node_2_id)
+
+            master_points.extend(local_points)
+            sub_dist_inlet.extend(local_distances_in)
+            sub_dist_outlet.extend(local_distances_out)
+            # Store the segment ID for each point
+            segment_ids.extend([key] * len(local_points))
+
+        
+
+        location_array = np.array(master_points)
+        loc_col = np.hsplit(location_array,3)
+        self._get_growth_info()
+        vegf_values = self.sample_vegf_values(loc_col)
+
+        vegf_mean = np.mean(vegf_values)
+
+        # Specify the output CSV filename
+        _, _, _, output_path, test_name = self.config.parse_run() # type: ignore
+        filepath = os_path_join(output_path,test_name)
+        case = self.config.growth_case # type: ignore
+        file_path = "./"+filepath+"/statistic_results/"+f"case_{case}/"
+        csv_filename = file_path+"percieved_vegf_values"
+        if not generation is None:
+            csv_filename += f"_{generation}"
+        csv_filename += ".csv"
+
+        # Concatenate all data into a single array
+        loc_col = np.array(loc_col) 
+        loc_col = loc_col.squeeze(-1).T
+        sub_dist_inlet = np.array(sub_dist_inlet)
+        sub_dist_outlet = np.array(sub_dist_outlet)
+
+        # self.logger.log(f"loc_col shape: {np.shape(loc_col)}")
+        # self.logger.log(f"inlet_distances shape: {np.shape(sub_dist_inlet[:, None])}")
+        # self.logger.log(f"outlet_distances shape: {np.shape(sub_dist_outlet[:, None])}")
+        # self.logger.log(f"vegf_values shape: {np.shape(vegf_values)}")
+
+        final_array = np.hstack((loc_col, sub_dist_inlet[:, None], sub_dist_outlet[:, None], vegf_values))  # Shape (n, 6)
+
+        # Writing to CSV
+        with open(csv_filename, mode="w", newline="") as file:
+            writer = csv.writer(file)
+            
+            # Write header
+            writer.writerow(["X Coordinate","Y Coordinate","Z Coordinate","Distance from Inlet","Distance from Outlet","VEGF Values"])
+            
+            # Write data
+            for x,y,z,inlet_dist,outlet_dist,value in final_array:
+                writer.writerow([x,y,z,inlet_dist,outlet_dist,value])
+
+        return vegf_values, vegf_mean
 
     def sample_nodes(self, polling_rate=11, verbose=False) -> np.array:
         if self.phase != 0:
@@ -202,9 +330,11 @@ class GrowthHandler():
             self.logger.log("DISPLAYING LOCATION ARRAY")
             self.logger.log(loc_col)
 
-        score = self.calculate_sprouting_score(loc_col)
+        score = self.calculate_sprouting_score(loc_col,segment_ids)
         segment_ids = np.array(segment_ids)[:,np.newaxis]
+        
         if verbose:
+            self.logger.log(f"SPROUTING SCORE DISTRIBUTION")
             self.logger.log(f"Maximum Score = {np.max(score)}")
             self.logger.log(f"Minimum Score = {np.min(score)}")
             self.logger.log(f"Mean Score = {np.mean(score)}")
@@ -220,25 +350,94 @@ class GrowthHandler():
             
         return self.samples
 
-    def calculate_sprouting_score(self, location:np.ndarray, stochastic:bool=False) -> np.ndarray:
+    def calculate_sprouting_score(self, location:np.ndarray, segment_ids:np.ndarray, mechanism:int=4, stochastic:bool=False) -> np.ndarray:
+        """
+        Function to calculate the sprouting score of the vessels
+        Mechanism determines the approach for the sprouting strategy
+        1: Only VEGF
+        2: VEGF with Pressure
+        3: VEGF with Oxygen
+        4: VEGF with Radius
+
+        :param location: A numpy array containing all of the points in space to be evaluated.
+        :param mechanism: An int indicating what strategy to use for evaluating sprout locations.
+        :param stochastic: A boolean indicating whether to apply a random effect to the score value.
+        :return: A numpy array containing a Score for all of the points in space.
+        """
         # This function evalueates the score used to calculate the location of our sprouts.
         # Contibuting components are VEGF Exposure, Oxygen Tension, Stochastic Sensitivity
+        if self.use_config is True:
+            mechanism = self.sprouting_strategy
 
         # Sample local vegf values in 3D based on points in the 1D
         location_vegf_values = self.sample_vegf_values(location)
+        segment_list = np.array([int(seg_id) for seg_id in segment_ids])
 
         # Sample local oxygen values in the 3D based on points in the 1D
         location_oxygen_values = self.sample_oxygen_values(location)
         self.oxygen_tension_estimate = self.oxygen_to_venousness(location_oxygen_values)
+
+        if not mechanism  in [1,2,3,4]:
+            raise ValueError(f"The parameter mechanism ({mechanism}) must be an in belonging ([1,2,3,4])")
         
-        # Calculate a combined score
-        score = location_vegf_values * self.oxygen_tension_estimate
+        # Pure VEGF strategy
+        if mechanism == 1:
+            score = location_vegf_values
+
+        # VEGF and Pressure Strategy
+        # Scale is based on local pressure biasing to low pressure areas (venous). 
+        if mechanism == 2:
+            max_P = self.getfem_handler_1D.pressure_inlet
+            min_P = self.getfem_handler_1D.pressure_outlet
+
+            tree = self.tree
+            haemodynamic_solution = self.mat_handler.solution_haemodynamic
+            node_point_ref = self.getfem_handler_1D.node_point_ref
+
+            node_ids = np.array([tree.node_dict[node_key].node_id for node_key in tree.node_dict])
+            pressures = np.array([haemodynamic_solution["pvx"][node_point_ref[node_id]] for node_id in node_ids])
+
+            nodes_1 = np.array([tree.segment_dict[seg_id].node_1_id for seg_id in segment_list])
+            nodes_2 = np.array([tree.segment_dict[seg_id].node_1_id for seg_id in segment_list])
+
+            pressures_1 = np.array([pressures[node_id] for node_id in nodes_1])
+            pressures_2 = np.array([pressures[node_id] for node_id in nodes_2])
+            pressure_mean = (pressures_1 + pressures_2)/2
+
+            pressure_scale = (2.5 - (pressure_mean - min_P)/((max_P - min_P))).reshape(-1, 1)
+            p_scale_mean = np.mean(pressure_scale)
+
+            score = location_vegf_values * pressure_scale * (1/p_scale_mean)
+
+        # VEGF and Oxygen Strategy
+        # Scale is based on the presence of oxygen biasing in an interesting way.
+        if mechanism == 3:
+            # Calculate a combined score
+            o2_scale = 1 - self.oxygen_tension_estimate
+            o2_scale_mean = np.mean(o2_scale)
+            score = location_vegf_values * o2_scale * (1/o2_scale_mean)
+
+        # VEGF and Radius Strategy
+        # Scale is based on the local radius biasing to the main pathway
+        if mechanism == 4:
+            evaluated_radii = np.array([self.tree.segment_dict[seg_id].radius for seg_id in segment_list])
+            all_radii = np.array([self.tree.segment_dict[segment].radius for segment in self.tree.segment_dict])
+            r_max_active = max(all_radii)
+
+            radius_scale = (evaluated_radii / r_max_active).reshape(-1, 1)
+            r_scale_mean = np.mean(radius_scale)
+
+            score = location_vegf_values * radius_scale * (1/r_scale_mean)
+            
+        if self.use_config is True:
+            stochastic = self.stochastic
+
         if stochastic:
             # Generate random noise with values between 0.8 and 1.2
             noise = np.random.uniform(0.8, 1.2, size=location_vegf_values.shape)
-            score = score * noise
+            score = score * noise # type: ignore
 
-        return score
+        return score  # type: ignore
 
 
     def sample_vegf_values(self, location:np.ndarray) -> np.ndarray:
@@ -260,6 +459,23 @@ class GrowthHandler():
         # l2_norm = gf.compute_L2_norm(self.otfem,self.otx,self.mim)
         return l1_norm
 
+    def calculate_global_oxygen_mean(self) -> float:
+        # Integral of the concentration field u over the whole mesh (region = -1)
+        integral_u = gf.asm('generic',self.mim, 0, 'u', -1, 'u', 1, self.otfem, self.otx)
+        domain_volume = gf.asm('generic',self.mim,0,'1',-1)
+
+        mean_o2 = integral_u/domain_volume
+
+        return mean_o2
+
+    def calculate_global_vegf_mean(self) -> float:
+        # Integral of the concentration field u over the whole mesh (region = -1)
+        integral_u = gf.asm('generic',self.mim, 0, 'u', -1, 'u', 1, self.vtfem, self.vtx)
+        domain_volume = gf.asm('generic',self.mim,0,'1',-1)
+
+        mean_VEGF = integral_u/domain_volume
+
+        return mean_VEGF
 
     def oxygen_to_venousness(self,arr):
         # This function takes an array of evaluated oxygen values and returns an estimate of how venous the the vessel is.
@@ -358,6 +574,10 @@ class GrowthHandler():
         if samples is None:
             samples = self.samples
 
+        if self.use_config is True:
+            inhibition_range = self.inhibition_range
+            activation_threshold = self.activation_threshold
+
         # Step 1: Order rows by value (highest to lowest)
         sorted_indices = np.argsort(samples[:, 3])[::-1] # type: ignore
         sorted_array = samples[sorted_indices] # type: ignore
@@ -427,8 +647,8 @@ class GrowthHandler():
             self.logger.log(passed_array)
             self.logger.log("################## ENDING SAMPLE PROCESSING ##################")
 
-        if num_passed == 0:
-            raise ValueError("There were no locations that passed the process under current conditions.")
+        # if num_passed == 0:
+        #     raise ValueError("There were no locations that passed the process under current conditions.")
 
         return passed_array, num_passed
 
@@ -569,7 +789,8 @@ class GrowthHandler():
 
         for sprouts in self.base_nodes.keys():
             loc = self.processed_samples[sprouts,:3]
-            oxygen_tension = 1 - (self.sample_oxygen_values(loc) / (self.max_val))
+            oxy_values = self.sample_oxygen_values(loc)
+            oxygen_tension = 1 - (oxy_values / (self.max_val))
         
             new_sprout = Sprout(None,self.processed_samples[sprouts,:3],self.processed_samples[sprouts,4],\
                 self.tree,self.base_nodes[sprouts]["id"],oxygen_tension)
@@ -592,6 +813,67 @@ class GrowthHandler():
             return vec
         vec /= norm
         return vec
+
+    # @staticmethod
+    def rotate_to_minimum_angle(self, p1, p2, p3, min_angle=130):
+        # Define vectors
+        v1 = np.array(p1) - np.array(p2)
+        v2 = np.array(p3) - np.array(p2)
+        
+        # Normalize the vectors
+        v1_norm = v1 / np.linalg.norm(v1)
+        v2_norm = v2 / np.linalg.norm(v2)
+        
+        # Calculate the current angle
+        dot_product = np.dot(v1_norm, v2_norm)
+        current_angle = np.degrees(np.arccos(np.clip(dot_product, -1.0, 1.0)))
+        # self.logger.log(f"Current Angle is {current_angle}")
+        
+        # If the current angle is already at least min_angle, no rotation is needed
+        if current_angle >= min_angle:
+            return p3
+        
+        # Find the axis of rotation (normal to the plane formed by p1, p2, p3)
+        rotation_axis = np.cross(v1, v2)
+        rotation_axis /= np.linalg.norm(rotation_axis)  # Normalize the rotation axis
+        
+        # Calculate the rotation needed to reach min_angle
+        required_rotation = min_angle - current_angle
+        
+        # Rotation matrix for rotating around an arbitrary axis
+        def rotation_matrix(axis, angle):
+            angle_rad = np.radians(angle)
+            cos_a = np.cos(angle_rad)
+            sin_a = np.sin(angle_rad)
+            ux, uy, uz = axis
+            return np.array([
+                [cos_a + ux**2 * (1 - cos_a), ux * uy * (1 - cos_a) - uz * sin_a, ux * uz * (1 - cos_a) + uy * sin_a],
+                [uy * ux * (1 - cos_a) + uz * sin_a, cos_a + uy**2 * (1 - cos_a), uy * uz * (1 - cos_a) - ux * sin_a],
+                [uz * ux * (1 - cos_a) - uy * sin_a, uz * uy * (1 - cos_a) + ux * sin_a, cos_a + uz**2 * (1 - cos_a)]
+            ])
+        
+        # Apply rotation to vector v2 around p2 by required_rotation degrees
+        rotation_mat = rotation_matrix(rotation_axis, required_rotation)
+        rotated_v2 = np.dot(rotation_mat, v2)
+        
+        # Calculate the new position of p3 after rotation
+        new_p3 = np.array(p2) + rotated_v2
+
+
+        # Define vectors
+        v1 = np.array(p1) - np.array(p2)
+        v2 = np.array(new_p3) - np.array(p2)
+        
+        # Normalize the vectors
+        v1_norm = v1 / np.linalg.norm(v1)
+        v2_norm = v2 / np.linalg.norm(v2)
+        
+        # Calculate the current angle
+        dot_product = np.dot(v1_norm, v2_norm)
+        current_angle = np.degrees(np.arccos(np.clip(dot_product, -1.0, 1.0)))
+        # self.logger.log(f"Angle corrected to {current_angle}")
+        
+        return new_p3
 
     @staticmethod
     def _adjust_secondary_vector(primary, secondary, max_angle):
@@ -758,10 +1040,15 @@ class GrowthHandler():
             #         self.logger.log(f"Applying stochastic adjustment of: {random_angle}")
             #     vec = self.add_stochastic_noise(primary_vector,stochastic_angle)
 
-        
-
         step_loc = loc + step_size*vec
-        self.sprout_dict[sprout_id].add_step(step_loc)
+
+        if self.sprout_dict[sprout_id].tip_node >= 2:
+            # self.logger.log(f"sprout_id = {sprout_id}, p1 ID = {self.sprout_dict[sprout_id].tip_node-1}")
+            p1 = self.sprout_dict[sprout_id].snail_trail_dict[self.sprout_dict[sprout_id].tip_node-1]
+            final_loc = self.rotate_to_minimum_angle(p1,loc,step_loc,min_angle=40)
+            self.sprout_dict[sprout_id].add_step(final_loc)
+        else:
+            self.sprout_dict[sprout_id].add_step(step_loc)
         # Update Sprout-Sprout macrophage location reference
         # This is technically in the wrong location as it should be updated for other sprouts after a growth instance.
         if self.sprout_dict[sprout_id].check_has_macrophage():
@@ -797,15 +1084,19 @@ class GrowthHandler():
         if self.weighting_evaluation_metric == "max":
             sigmoid_pos = max(vegf_values)
             self.sprout_data[sprout_id]["vegf_acculmulation"].append(sigmoid_pos)
+            beta = self._sigmoid_weight(sigmoid_pos,self.sigmoid_center,self.sigmoid_steepness/4)
         elif self.weighting_evaluation_metric == "acculmulate":
             expected_steps = expected_length/self.step_size
-            sigmoid_pos = sum(vegf_values) / expected_steps
+            scale = 1/expected_steps
+            sigmoid_pos = sum(vegf_values)
             self.sprout_data[sprout_id]["vegf_acculmulation"].append(sigmoid_pos)
+            beta = self._sigmoid_weight(sigmoid_pos,self.sigmoid_center/scale,self.sigmoid_steepness*scale/4)
         else:
             raise ValueError(f"Supported Evaluation metrics are 'max' and 'accumulate' provide metric was: {self.weighting_evaluation_metric}")
-        beta = self._sigmoid_weight(sigmoid_pos,self.sigmoid_center,self.sigmoid_steepness/4)
+        
         alpha = 1-beta
-        gamma = beta
+        # Bias to promote macrophage dominance.
+        gamma = 2*beta
 
         self.sprout_data[sprout_id]["growth_weighting"].append(alpha)
         # beta = self._sigmoid_weight(max_val,x=2,y=3.5,k=3)
@@ -976,7 +1267,7 @@ class GrowthHandler():
             target_loc = marcophage_target["position"]
             # target_loc = self.tree.get_fractional_segment_position(marcophage_target["id"],marcophage_target["position"])
         else:
-            raise ValueError(f"Unsupported Macrophage target type ({marcophage_target["type"]})")
+            raise ValueError(f"Unsupported Macrophage target type ({marcophage_target['type']})")
 
         macrophage_vector = target_loc - tip_location
         dist_to_target = np.linalg.norm(macrophage_vector)
@@ -1004,7 +1295,7 @@ class GrowthHandler():
             target_loc = marcophage_target["position"]
             # target_loc = self.tree.get_fractional_segment_position(marcophage_target["id"],marcophage_target["position"])
         else:
-            raise ValueError(f"Unsupported Macrophage target type ({marcophage_target["type"]})")
+            raise ValueError(f"Unsupported Macrophage target type ({marcophage_target['type']})")
 
         macrophage_vector = target_loc - tip_location
         dist_to_target = np.linalg.norm(macrophage_vector)
@@ -1074,6 +1365,16 @@ class GrowthHandler():
         return pairs, distances
 
     def check_for_tip_to_segment(self,inhibition_radius=8e-5,corrective_step=0.4):
+        """
+        This function compares the sprout dictionary against the segment dictionary.
+        In doing so it generates a list of pairings between the tip of each sprout to each segment on the tree 
+        and a matrix containing entries associated with each pairing that indicates the distance of that pairing.
+
+        :param inhibition_radius: A float indicating a range from the base of the sprout for which pairs are invalid.
+        :param corrective_step: A float between 0-0.5 indicating the ratio at which the closest point should snap to the node of the segment
+        :return: A list of lists containing the pairwise information between each sprout and valid segments and an array of pairwise distance values.
+
+        """
         tips = []
         bases = []
         sprout_ids = []
@@ -1113,12 +1414,40 @@ class GrowthHandler():
                             component2 = [element * a for element in node_1_loc]
                             matching_point = [x + y for x, y in zip(component1, component2)]
 
-                    pairs.append([sprout_ids[i],matching_point,key_to_index[keys]])
+                    # Double Check to make sure that the matching point is on the segment in question.
+                    if not self.is_point_on_segment(node_1_loc,node_2_loc,matching_point):
+                        dist1 = np.linalg.norm(np.array(matching_point)-np.array(node_1_loc))
+                        dist2 = np.linalg.norm(np.array(matching_point)-np.array(node_1_loc))
+                        if dist1 < dist2:
+                            matching_point = node_1_loc
+                        else:
+                            matching_point = node_2_loc
+
+                    pairs.append([sprout_ids[i],matching_point,keys])
+                    # self.logger.log([sprout_ids[i],matching_point,keys])
+                    # self.logger.log([node_1_loc, node_2_loc])
                     distances[key_list.index(sprout_ids[i]), key_to_index[keys]] = distance
 
-            
-
-        return pairs, distances
+        return pairs, distances, key_to_index
+    
+    @staticmethod
+    def is_point_on_segment(x1, x2, x3, tol=1e-8):
+        # Vector from x1 to x2
+        x1_to_x2 = x2 - x1
+        # Vector from x1 to x3
+        x1_to_x3 = x3 - x1
+        
+        # Check if x1 to x3 is collinear with x1 to x2 using cross product
+        cross_product = np.cross(x1_to_x2, x1_to_x3)
+        if not np.allclose(cross_product, 0, atol=tol):
+            return False
+        
+        # Check if x3 lies within the bounds of the segment [x1, x2]
+        dot_product = np.dot(x1_to_x3, x1_to_x2)
+        if dot_product < 0 or dot_product > np.dot(x1_to_x2, x1_to_x2):
+            return False
+        
+        return True
 
     def check_for_inhibited_range(self,base,point,inhbition_radius,verbose=False):
         if verbose:
@@ -1137,7 +1466,7 @@ class GrowthHandler():
             raise ValueError("run_anastomosis_candidate_checks is the second step in the secondary loop. Call the sprout growth methods in sequence.")
 
         pairs_sprout, distances_sprout = self.check_for_tip_to_sprout()
-        pairs_segment, distances_segment = self.check_for_tip_to_segment()
+        pairs_segment, distances_segment, key_to_index = self.check_for_tip_to_segment()
 
         if verbose:
             self.logger.log("DISTANCES SPROUT")
@@ -1188,7 +1517,7 @@ class GrowthHandler():
                         self.logger.log(f"second_idx: {key_list.index(pair[0][2])}")
                     else:
                         self.logger.log(f"second_idx: {pair[0][2]}")
-                distance = distances_sprout[key_list.index(pair[0][0]), key_list.index(pair[0][2])] if pair in pairs_sprout else distances_segment[key_list.index(pair[0][0]), pair[0][2]]
+                distance = distances_sprout[key_list.index(pair[0][0]), key_list.index(pair[0][2])] if pair in pairs_sprout else distances_segment[key_list.index(pair[0][0]), key_to_index[pair[0][2]]]
                 if distance < shortest_distance:
                     if verbose:
                         self.logger.log(f"DISTANCES")
@@ -1237,7 +1566,7 @@ class GrowthHandler():
             # Check to make sure that the sprout hasnt already been used.
             if primary_sprout_id in self.sprout_dict.keys():
                 # Check to make sure that the sprouts don't have identical characteristics.
-                if math.isclose(self.sprout_dict[primary_sprout_id].oxygen_tension_score,self.sprout_dict[target_sprout_id].oxygen_tension_score,rel_tol=0.01):
+                if math.isclose(self.sprout_dict[primary_sprout_id].oxygen_tension_score,self.sprout_dict[target_sprout_id].oxygen_tension_score,rel_tol=0.05):
                     self.sprout_dict.pop(primary_sprout_id)
                     self.sprout_dict.pop(target_sprout_id)
                     self.sprouts_to_remove.append(primary_sprout_id)
@@ -1309,30 +1638,30 @@ class GrowthHandler():
                     self.sprout_dict.pop(target_sprout_id)
                     self.sprouts_to_remove.append(target_sprout_id)
 
-                for keys in self.sprout_dict.keys():
-                    if self.sprout_dict[keys].check_has_macrophage():
-                        if self.sprout_dict[keys].macrophage_connection["type"] == "Sprout":
-                            if self.sprout_dict[keys].macrophage_connection["id"] in [primary_sprout_id, target_sprout_id]:
-                                self.sprout_dict[keys].remove_macrophage_connection()
+            for keys in self.sprout_dict.keys():
+                if self.sprout_dict[keys].check_has_macrophage():
+                    if self.sprout_dict[keys].macrophage_connection["type"] == "Sprout":
+                        if self.sprout_dict[keys].macrophage_connection["id"] in [primary_sprout_id, target_sprout_id]:
+                            self.sprout_dict[keys].remove_macrophage_connection()
 
-                if verbose:
-                    self.logger.log(f"Remaining sprouts: {self.sprout_dict.keys()}")
+            if verbose:
+                self.logger.log(f"Remaining sprouts: {self.sprout_dict.keys()}")
 
-                self.anastomosis_pairs = {key: value for key, value in self.anastomosis_pairs.items() if (value[0][2] != primary_sprout_id) and value[-1] == "sprouts"}
-                self.anastomosis_pairs = {key: value for key, value in self.anastomosis_pairs.items() if (value[0][2] != target_sprout_id) and value[-1] == "sprouts"}
+            self.anastomosis_pairs = {key: value for key, value in self.anastomosis_pairs.items() if (value[0][2] != primary_sprout_id) and value[-1] == "sprouts"}
+            self.anastomosis_pairs = {key: value for key, value in self.anastomosis_pairs.items() if (value[0][2] != target_sprout_id) and value[-1] == "sprouts"}
 
-                if verbose:
-                    self.logger.log(f"REMAINING LEN OF SPROUT DICT: {len(self.sprout_dict)}")
+            if verbose:
+                self.logger.log(f"REMAINING LEN OF SPROUT DICT: {len(self.sprout_dict)}")
 
-                # Reintroduce any dangling sprouts to the system: IF YOU WANT TO CUT INSTEAD REMOVE BENEATH THIS
-                # if len(dangling_points) > 0:
-                #     dangling_sprout = Sprout(None,self.tree.node_dict[tip_target_id].location(),anastomosis_id,self.tree,tip_target_id)
-                #     for point in dangling_points:
-                #         dangling_sprout.add_step(point)
-                        
-                # self.sprout_dict.update({target_sprout_id:dangling_sprout})
+            # Reintroduce any dangling sprouts to the system: IF YOU WANT TO CUT INSTEAD REMOVE BENEATH THIS
+            # if len(dangling_points) > 0:
+            #     dangling_sprout = Sprout(None,self.tree.node_dict[tip_target_id].location(),anastomosis_id,self.tree,tip_target_id)
+            #     for point in dangling_points:
+            #         dangling_sprout.add_step(point)
+                    
+            # self.sprout_dict.update({target_sprout_id:dangling_sprout})
 
-                
+            self.phase2 = 1
             return 
 
         elif tip_info[-1] == "segments":
@@ -1356,14 +1685,18 @@ class GrowthHandler():
                 self.logger.log(f"ATTACHING TIP TO SEGMENT")
                 self.logger.log(f"TIP PRIMARY ID: {tip_primary_id}")
                 self.logger.log(f"MATCHING POINT ID: {tuple(matching_point)}")
+                self.logger.log(f"Segment ID: {segment_id}")
+                node_1_loc, node_2_loc = self.tree.get_segment_node_locations(segment_id)
+                self.logger.log(f"Node 1: {node_1_loc}")
+                self.logger.log(f"Node 2: {node_2_loc}")
 
             node_1_id = self.tree.segment_dict[segment_id].node_1_id
             node_2_id = self.tree.segment_dict[segment_id].node_2_id
             node_1_loc, node_2_loc = self.tree.get_segment_node_locations(segment_id)
             length = self.tree.length(segment_id)
-            if np.linalg.norm(np.array(node_1_loc)-np.array(tuple(matching_point))) < length/3:
+            if np.linalg.norm(np.array(node_1_loc)-np.array(tuple(matching_point))) < length/3 and not self.tree.check_node_in_junction(node_1_id):
                 connecting_id = node_1_id
-            elif np.linalg.norm(np.array(node_2_loc)-np.array(tuple(matching_point))) < length/3:
+            elif np.linalg.norm(np.array(node_2_loc)-np.array(tuple(matching_point))) < length/3 and not self.tree.check_node_in_junction(node_2_id):
                 connecting_id = node_2_id
             else:
                 connecting_id, new_seg_ids = self.tree.break_segment(segment_id,matching_point)
@@ -1424,7 +1757,7 @@ class GrowthHandler():
 
             if verbose:
                 self.logger.log(f"REMAINING LEN OF SPROUT DICT: {len(self.sprout_dict)}")
-
+        self.phase2 = 1
         return
 
     def kill_out_of_bounds(self, verbose=False):
@@ -1555,7 +1888,61 @@ class GrowthHandler():
 
         return result
     
-    def set_inlet_pressure_for_flow_volume_ratio(self,target_ratio:float,verbose:bool=False):
+    def run_pressure_control_mechanism(self, target_ratio:float=1., mechanism:int=None): # type: ignore
+        """
+        Function to set the appropriate inlet pressure for the system.
+        The exact process used depends on the specified mechanism
+
+        :param target_ratio: A float indicating the target ratio between inlet flow and the luminal volume of the system,required for some mechanisms
+        :param mechanism: A int indicating the desired pressure control mechanism
+        :return: A float value for the new inlet pressure.
+        """
+        if self.use_config is True:
+            mechanism = self.pressure_strategy
+
+        if not mechanism  in [0,1,2,3]:
+            raise ValueError(f"The parameter mechanism ({mechanism}) must be an int belonging to ([1,2,3])")
+        
+        if mechanism == 0:
+            new_pressure = self.getfem_handler_1D.pressure_inlet_nominal
+        if mechanism == 1:
+            new_pressure = self.set_inlet_pressure_for_flow_volume_ratio(target_ratio)
+        if mechanism == 2:
+            new_pressure = self.set_inlet_pressure_for_metabolic_need()
+        if mechanism == 3:
+            new_pressure = self.set_inlet_pressure_for_metabolic_and_flow(target_ratio)
+
+        return new_pressure # type: ignore
+    
+    def get_flow_volume_ratio(self):
+        """
+        Function to calculate the current inlet flow / luminal volume ratio. Rquired to update system for metabolic need.
+
+        :return: A float value for the current ratio.
+        """
+        # Get the current Ratio
+        self.solver.iterative_solve_fluid_1D(tolerance=1e-7, tolerance_h=1e-7, alpha=0.9, beta=0.7, max_iterations=100,verbose=False,very_verbose=False)
+        volume = self.tree.get_network_volume()
+        inlet_id_list = self.tree.get_node_ids_inlet()
+        net_incoming_flow = 0
+        for inlet_id in inlet_id_list:
+            segment_ids,_ = self.tree.get_segment_ids_on_node(inlet_id)
+            segment_id = segment_ids[0]
+            area = self.tree.area(segment_id)
+            start_velocity = self.mat_handler.solution_haemodynamic["uvx"][segment_id+1][0]
+            end_velocity = self.mat_handler.solution_haemodynamic["uvx"][segment_id+1][-1]
+
+            start_flow = area*start_velocity
+            end_flow = area*end_velocity
+            mean_flow = np.mean([start_flow,end_flow])
+            net_incoming_flow += mean_flow
+
+        flow_volume_ratio = net_incoming_flow / volume
+
+        return flow_volume_ratio
+
+
+    def set_inlet_pressure_for_flow_volume_ratio(self,target_ratio:float,verbose:bool=True):
         """
         Function to set the appropriate inlet pressure for the system so as achieve the target flow / luminal volume ratio.
 
@@ -1564,7 +1951,128 @@ class GrowthHandler():
         :return: A float value for the new inlet pressure.
         """
         # Get the current Ratio
-        self.solver.iterative_solve_fluid_1D(tolerance=1e-7, tolerance_h=1e-7, alpha=0.9, beta=0.7, max_iterations=100,verbose=verbose,very_verbose=False)
+        # if self.use_config is True:
+        #     target_ratio = self.flow_volume_ratio
+
+        flow_volume_ratio = self.get_flow_volume_ratio()
+        
+        ratio_ratio_to_update_pressure = target_ratio/flow_volume_ratio
+        pressure_drop = self.getfem_handler_1D.pressure_inlet - self.getfem_handler_1D.pressure_outlet
+        new_pressure = pressure_drop * ratio_ratio_to_update_pressure + self.getfem_handler_1D.pressure_outlet
+
+        if verbose:
+            self.logger.log(f"")
+            self.logger.log(f"Target Ratio = {target_ratio:.4g}, New Ratio = {flow_volume_ratio:.4g}")
+            self.logger.log(f"")
+            self.logger.log(f"Initial Pressure Drop: {pressure_drop:.4g}")
+            self.logger.log(f"Corrected Pressure Drop: {new_pressure-self.getfem_handler_1D.pressure_outlet:.4g}")
+
+        self.getfem_handler_1D.set_inlet_pressure(new_pressure)
+        self.getfem_handler_1D.recalculate_vector = True
+
+        ## EVERYTHING BELOW THIS IS VERIFICATION NOT ACTUALLY NEEDED FOR FUNCTIONALITY.
+        # self.solver.iterative_solve_fluid_1D(tolerance=1e-8, tolerance_h=1e-8, alpha=0.9, beta=0.7, max_iterations=200)
+        # inlet_id_list = self.tree.get_node_ids_inlet()
+        # corrected_incoming_flow = 0
+        # for inlet_id in inlet_id_list:
+        #     segment_ids,_ = self.tree.get_segment_ids_on_node(inlet_id)
+        #     segment_id = segment_ids[0]
+        #     area = self.tree.area(segment_id)
+        #     start_velocity = self.mat_handler.solution_haemodynamic["uvx"][segment_id+1][0]
+        #     end_velocity = self.mat_handler.solution_haemodynamic["uvx"][segment_id+1][-1]
+
+        #     start_flow = area*start_velocity
+        #     end_flow = area*end_velocity
+        #     mean_flow = np.mean([start_flow,end_flow])
+        #     corrected_incoming_flow += mean_flow
+
+        # corrected_flow_volume_ratio = corrected_incoming_flow / volume
+        # self.logger.log(f"Corrected Flow: {corrected_incoming_flow:.4g}")
+        # self.logger.log(f"Target Ratio = {target_ratio:.4g}, Corrected Ratio = {corrected_flow_volume_ratio:.4g}")
+
+        return new_pressure
+    
+    def set_inlet_pressure_for_metabolic_and_flow(self,target_ratio:float,verbose:bool=False):
+        """
+        Function to set the appropriate inlet pressure for the system so as to satisfy the percieved metabolic need of the system and the flow-volume ratio.
+
+        :param target_ratio: A float indicating the target ratio between inlet flow and the luminal volume of the system
+        :param verbose: A boolean indicating if information in this method should be logged.
+        :return: A float value for the new inlet pressure.
+        """
+        # if self.use_config is True:
+        #     target_ratio = self.flow_volume_ratio
+
+        self.logger.log(f"Solving system to calculate metabolic Need")
+        self.mat_handler.reset_system()
+        self.solver.iterative_solve_fluid(tolerance=1e-7, tolerance_h=1e-7, alpha=0.9, beta=0.7, max_iterations=100,verbose=False,very_verbose=False)
+        norms, convergence_rates = self.solver.iterative_solve_oxygen(tolerance=1e-8, max_iterations=200,alpha=0.85,verbose=False,very_verbose=False)
+        self.solver.iterative_solve_vegf(alpha=1,verbose=False)
+        self._get_growth_info()
+
+        polling_rate = 11
+        model=gf.Model('real') # real or complex space.
+        model.add_fem_variable("vt", self.vtfem)
+        model.set_variable("vt", self.vtx)
+
+        used_ids = []
+        master_points = []
+        segment_ids = []
+
+        for keys in self.tree.segment_dict.keys():
+            # Retrieve the node positions
+            node_1_id = self.tree.segment_dict[keys].node_1_id
+            node_2_id = self.tree.segment_dict[keys].node_2_id
+
+            node_1_pos = self.tree.node_dict[node_1_id].location()
+            node_2_pos = self.tree.node_dict[node_2_id].location()
+
+            # Generate the points to add to the mesh
+            local_points = np.linspace(node_1_pos,node_2_pos, polling_rate)
+
+            # Add used ids to the used 1D list
+            if node_1_id in used_ids:
+                local_points = local_points[1:]
+            else:
+                used_ids.append(node_1_id)
+            if node_2_id in used_ids:
+                local_points = local_points[:-2]
+            else:
+                used_ids.append(node_2_id)
+
+            master_points.extend(local_points)
+            # Store the segment ID for each point
+            segment_ids.extend([keys] * len(local_points))
+        
+        location_array = np.array(master_points)
+        loc_col = np.hsplit(location_array,3)
+        vegf_values = self.sample_vegf_values(loc_col)
+
+        vegf_mean = np.mean(vegf_values)
+
+        # Calculate the inlet pressure scaling factor based on the VEGF mean
+        x_min = 0.5
+        x_max = 4.2
+        x = vegf_mean
+        y_min = 0.8
+        y_max = 1.5
+        p = 0.6
+        
+        log_min = np.log10(x_min)
+        log_max = np.log10(x_max)
+        log_x = np.log10(x)
+        normalized = (log_x - log_min) / (log_max - log_min)
+        y = y_min + (y_max - y_min) * (normalized ** p)
+
+        vegf_inlet_scale = y
+        self.logger.log(f"Detected VEGF value mean = {vegf_mean}")
+        self.logger.log(f"VEGF pressure ratio scale = {vegf_inlet_scale}")
+
+        # Modify the flow-volume ratio by the VEGF scale 
+        target_ratio = target_ratio*vegf_inlet_scale
+
+        # Get the current Ratio
+        
         volume = self.tree.get_network_volume()
         inlet_id_list = self.tree.get_node_ids_inlet()
         net_incoming_flow = 0
@@ -1598,563 +2106,87 @@ class GrowthHandler():
         self.getfem_handler_1D.set_inlet_pressure(new_pressure)
         self.getfem_handler_1D.recalculate_vector = True
 
-        ## EVERYTHING BELOW THIS IS VERIFICATION NOT ACTUALLY NEEDED FOR FUNCTIONALITY.
-        # self.solver.iterative_solve_fluid_1D(tolerance=1e-8, tolerance_h=1e-8, alpha=0.9, beta=0.7, max_iterations=200)
-        # inlet_id_list = self.tree.get_node_ids_inlet()
-        # corrected_incoming_flow = 0
-        # for inlet_id in inlet_id_list:
-        #     segment_ids,_ = self.tree.get_segment_ids_on_node(inlet_id)
-        #     segment_id = segment_ids[0]
-        #     area = self.tree.area(segment_id)
-        #     start_velocity = self.mat_handler.solution_haemodynamic["uvx"][segment_id+1][0]
-        #     end_velocity = self.mat_handler.solution_haemodynamic["uvx"][segment_id+1][-1]
-
-        #     start_flow = area*start_velocity
-        #     end_flow = area*end_velocity
-        #     mean_flow = np.mean([start_flow,end_flow])
-        #     corrected_incoming_flow += mean_flow
-
-        # corrected_flow_volume_ratio = corrected_incoming_flow / volume
-        # self.logger.log(f"Corrected Flow: {corrected_incoming_flow:.4g}")
-        # self.logger.log(f"Target Ratio = {target_ratio:.4g}, Corrected Ratio = {corrected_flow_volume_ratio:.4g}")
-
         return new_pressure
     
-    # def adjust_inlet_for_new_case(self):
-    #     """
-    #     Function to make adjustments to the inlet vessel in order to account for the change in topology/geometry
+    def set_inlet_pressure_for_metabolic_need(self,verbose:bool=False):
+        """
+        Function to set the appropriate inlet pressure for the system so as to satisfy the percieved metabolic need of the system.
 
-    #     :param do_pruning: A boolean that controls the activation of the pruning process.
-    #     :param do_adjust: A boolean that controls the activation of the node position adjustment.
-    #     :return: A boolean indicating if any adjustments were made on this iteration.
-    #     """
+        :param target_ratio: A float indicating the target ratio between inlet flow and the luminal volume of the system
+        :param verbose: A boolean indicating if information in this method should be logged.
+        :return: A float value for the new inlet pressure.
+        """
+        self.logger.log(f"Solving system to calculate metabolic Need")
+        self._get_growth_info()
 
-    # def find_new_inlet_pressure(self,initial_wss_solution:dict,inital_lengths:dict,verbose:bool=True):
-    #     """
-    #     Function to iteratively find the appropriate inlet pressure for the system so as to match the current wss state
+        polling_rate = 11
+        model=gf.Model('real') # real or complex space.
+        model.add_fem_variable("vt", self.vtfem)
+        model.set_variable("vt", self.vtx)
 
-    #     :param do_pruning: A boolean that controls the activation of the pruning process.
-    #     :param do_adjust: A boolean that controls the activation of the node position adjustment.
-    #     :return: A boolean indicating if any adjustments were made on this iteration.
-    #     """
-    #     # Get the Original length weighted wss mean
-    #     original_pressure = copy.copy(self.getfem_handler_1D.pressure_inlet)
-    #     # oiginal_wss_measure = sum(initial_wss_solution[key] * inital_lengths[key] for key in initial_wss_solution)
-    #     self.logger.log(f"################## Old Geometry # Pressure: {original_pressure:.4g} ##################")
-    #     oiginal_wss_measure = self.calculate_wss_measure_for_specific_vessels(initial_wss_solution,self.vessel_dict_base)
-    #     newly_added_segment_ids = self.sprout_to_segment_id_list
-    #     all_segment_ids = [segment.segment_id for segment in self.tree.segment_dict.values()]
+        used_ids = []
+        master_points = []
+        segment_ids = []
 
-    #     # Remove all entries in newly_added_segment_ids from all_segment_ids
+        for keys in self.tree.segment_dict.keys():
+            # Retrieve the node positions
+            node_1_id = self.tree.segment_dict[keys].node_1_id
+            node_2_id = self.tree.segment_dict[keys].node_2_id
+
+            node_1_pos = self.tree.node_dict[node_1_id].location()
+            node_2_pos = self.tree.node_dict[node_2_id].location()
+
+            # Generate the points to add to the mesh
+            local_points = np.linspace(node_1_pos,node_2_pos, polling_rate)
+
+            # Add used ids to the used 1D list
+            if node_1_id in used_ids:
+                local_points = local_points[1:]
+            else:
+                used_ids.append(node_1_id)
+            if node_2_id in used_ids:
+                local_points = local_points[:-2]
+            else:
+                used_ids.append(node_2_id)
+
+            master_points.extend(local_points)
+            # Store the segment ID for each point
+            segment_ids.extend([keys] * len(local_points))
         
-    #     self.new_ids_on_original_geo = [item for item in all_segment_ids if item not in newly_added_segment_ids]
-    #     # Run 1D Haemodynamics for new geo on old pressure
-    #     self.mat_handler.reset_system()
-    #     self.logger.log(f"################## New Geometry # Pressure: {original_pressure:.4g} ##################")
-    #     new_wss_measure = self.inlet_pressure_to_wss_routine(original_pressure)
+        location_array = np.array(master_points)
+        loc_col = np.hsplit(location_array,3)
+        vegf_values = self.sample_vegf_values(loc_col)
+
+        vegf_mean = np.mean(vegf_values)
+
+        # Calculate the inlet pressure scaling factor based on the VEGF mean
+        x_min = 0.5
+        x_max = 4.2
+        x = vegf_mean
+        y_min = 0.6
+        y_max = 6
+        p = 0.6
         
-    #     if verbose:
-    #         self.logger.log(f"Original Inlet Pressure = {original_pressure}")
-    #         self.logger.log(f"Original Weighted Mean WSS = {oiginal_wss_measure:.4g}")
-    #         self.logger.log(f"New WSS Statistical Measure on Orginal Geo = {new_wss_measure:.4g}")
+        log_min = np.log10(x_min)
+        log_max = np.log10(x_max)
+        log_x = np.log10(x)
+        normalized = (log_x - log_min) / (log_max - log_min)
+        y = y_min + (y_max - y_min) * (normalized ** p)
 
-    #     input_min = self.getfem_handler_1D.pressure_outlet + 1
-    #     input_max = self.getfem_handler_1D.pressure_inlet_max
+        vegf_inlet_scale = y
+        p_in_nominal = self.getfem_handler_1D.pressure_inlet_nominal
+        p_out = self.getfem_handler_1D.pressure_outlet
 
-    #     # Perform optimization for new pressure value
-    #     # result = minimize(self.wss_objective_function, self.getfem_handler_1D.pressure_inlet,\
-    #     #                    args=(oiginal_wss_measure,), bounds=[(input_min, input_max)], tol=1e-8)
-        
-    #     result = self.minimize_wss_difference(original_pressure,oiginal_wss_measure,input_max,input_min)
-    #     self.logger.log(f"################## New Geometry # Final Pressure: {self.getfem_handler_1D.pressure_inlet:.4g} ##################")
-    #     new_wss_measure = self.inlet_pressure_to_wss_routine(self.getfem_handler_1D.pressure_inlet)
+        p_drop = (p_in_nominal - p_out)*vegf_inlet_scale
+        new_pressure = p_out+p_drop
 
-    #     if verbose:
-    #         # self.logger.log(f"Result is :{result}")
-    #         self.logger.log(f"Original Inlet Pressure = {original_pressure}")
-    #         self.logger.log(f"Final Determined Inlet Pressure is {result}")
-    #         self.logger.log(f"Original WSS Statistical Measure = {oiginal_wss_measure:.4g}")
-    #         self.logger.log(f"Optimized WSS Statistical Measure on Orginal Geo = {new_wss_measure:.4g}")
+        self.logger.log(f"Detected VEGF value mean = {vegf_mean}")
+        self.logger.log(f"VEGF pressure ratio scale = {vegf_inlet_scale}")
 
+        self.getfem_handler_1D.set_inlet_pressure(new_pressure)
+        self.getfem_handler_1D.recalculate_vector = True
 
-    #     return result
-
-    # def inlet_pressure_to_wss_routine(self, inlet_pressure:float) -> float:
-    #     """
-    #     Function to find the current wss statistical measure for a specified inlet pressure
-
-    #     :param inlet_pressure: A float containing the specified inlet pressure
-    #     :return: A float containing the current wss statistical measure on the relevant segments
-    #     """
-    #     self.getfem_handler_1D.set_inlet_pressure(inlet_pressure)
-    #     self.solver.iterative_solve_fluid_1D(tolerance=1e-8, tolerance_h=1e-8, alpha=0.9, beta=0.7, max_iterations=200,very_verbose=False)
-    #     new_wss_solution = self.get_wss()
-    #     new_lengths = self.get_lengths()
-    #     # new_wss_measure = sum(new_wss_solution[key] * new_lengths[key] for key in self.new_ids_on_original_geo)
-    #     new_wss_measure = self.calculate_wss_measure_for_specific_vessels(new_wss_solution,self.vessel_dict_new)
-
-    #     return new_wss_measure
-
-    # # Define the objective function
-    # def wss_objective_function(self, input_pressure, target_wss_measure):
-    #     current_output = self.inlet_pressure_to_wss_routine(input_pressure)
-    #     distance = np.abs(current_output - target_wss_measure)
-    #     self.logger.log(f"Distance from current_wss_measure to target_wss_measure is {distance:.6g}")
-    #     return distance
-    
-    # def calculate_wss_measure_for_specific_vessels(self,wss_solution:dict,vessel_dict:dict) -> float:
-    #     """
-    #     Function to calculate the wss dependent statistical measure for the specified vessels
-
-    #     :param wss_solution: A dictionary containing a wss solution of the form {segment_id:wss}
-    #     :param vessel_dict: A dictionary containing a vessel/segment id combination of the form {vessel_number:[list of segment ids in vessel]}
-    #     :return: A float containing the output statistical measure
-    #     """
-    #     info_dict_by_vessel_1 = {}
-    #     info_dict_by_vessel_2 = {}
-    #     for vessel_num in vessel_dict.keys():
-    #         val_sum = 0
-    #         total_length = 0
-    #         segment_id_list = vessel_dict[vessel_num]
-    #         for segment_id in segment_id_list:
-    #             length = self.tree.length(segment_id)
-    #             val_sum += wss_solution[segment_id] * length
-    #             total_length += length
-    #         mean = val_sum / total_length
-    #         info_dict_by_vessel_1.update({vessel_num:mean})
-    #         info_dict_by_vessel_2.update({vessel_num:total_length})
-
-    #     # We now have a dictionary that contains a set of wss and length values.
-    #     # On this we apply a statistical measure: 
-    #     data = list(info_dict_by_vessel_1.values())
-    #     # Measures:
-    #     # Mean
-    #     mean = np.mean(data)
-    #     # Median
-    #     median = np.median(data)
-    #     # Minimum
-    #     minimum = np.min(data)
-    #     # Lower Quartile
-    #     lower_quartile = np.percentile(data, 25)
-    #     # Upper Quartile
-    #     upper_quartile = np.percentile(data, 75)
-    #     # Maximum
-    #     maximum = np.max(data)
-    #     # Inter Quartile Range
-    #     iqr = upper_quartile - lower_quartile
-    #     # Range
-    #     data_range = np.ptp(data)
-    #     # Sum
-    #     sum_wss = np.sum(data)
-        
-    #     self.logger.log(f"  Mean: {mean}")
-    #     self.logger.log(f"  Median: {median}")
-    #     self.logger.log(f"  Minimum: {minimum}")
-    #     self.logger.log(f"  Lower Quartile (25th percentile): {lower_quartile}")
-    #     self.logger.log(f"  Upper Quartile (75th percentile): {upper_quartile}")
-    #     self.logger.log(f"  Maximum: {maximum}")
-    #     self.logger.log(f"  Interquartile Range (IQR): {iqr}")
-    #     self.logger.log(f"  Range: {data_range}")
-    #     self.logger.log(f"  Sum: {sum_wss}")
-        
-
-
-    #     output = lower_quartile
-
-    #     return output
-
-    # def minimize_wss_difference(self,current_value:float,target_wss:float,upper_bound:float,lower_bound:float,iterations:int=8) -> float:
-    #     """
-    #     Function to find the optimal inlet pressure for the new wss state relative the old wss through bisection optimisation
-
-    #     :param current_value: A float containing the current inlet pressure.
-    #     :param target_wss: A float containing the target wss value from the old configuration.
-    #     :param upper_bound: A float containing the upper bound of inlet pressure.
-    #     :param lower_bound: A float containing the lower bound of pressure.
-    #     :param iterations: An int containing the number of steps to take.
-    #     :return: A float containing the new optimal inlet pressure.
-    #     """
-    #     tol = 1e-8 
-
-    #     upper_guess = upper_bound
-    #     lower_guess = current_value
-    #     middle_guess = current_value
-
-    #     self.logger.log(f"################## New Geometry # Pressure: {upper_guess:.4g} ##################")
-    #     upper_wss = self.inlet_pressure_to_wss_routine(upper_guess)
-    #     self.logger.log(f"################## New Geometry # Pressure: {lower_guess:.4g} ##################")
-    #     lower_wss = self.inlet_pressure_to_wss_routine(lower_guess)
-
-    #     for i in range(iterations):
-
-    #         middle_guess = (upper_guess+lower_guess) / 2
-    #         self.logger.log(f"################## New Geometry # Pressure: {middle_guess:.4g} ##################")
-    #         middle_wss = self.inlet_pressure_to_wss_routine(middle_guess)
-            
-    #         upper_dist = np.abs(upper_wss - target_wss)
-    #         middle_dist = np.abs(middle_wss - target_wss)
-    #         lower_dist = np.abs(lower_wss - target_wss)
-
-    #         self.logger.log(f"Iteration {i + 1}: lower = {lower_guess}, mid = {middle_guess}, upper = {upper_guess}")
-    #         self.logger.log(f"Objective function values: lower = {lower_wss}, mid = {middle_wss}, upper = {upper_wss}")
-
-    #         if lower_dist < middle_dist:
-    #             upper_guess = middle_guess
-    #             upper_wss = copy.copy(middle_wss)
-    #         else:
-    #             lower_guess = middle_guess
-    #             lower_wss = copy.copy(middle_wss)
-
-    #         # Check for convergence
-    #         if upper_dist < tol:
-    #             self.logger.log("Converged upper")
-    #             return upper_guess
-            
-    #         # Check for convergence
-    #         if middle_dist < tol:
-    #             self.logger.log("Converged middle")
-    #             return middle_guess
-            
-    #         # Check for convergence
-    #         if lower_dist < tol:
-    #             self.logger.log("Converged lower")
-    #             return lower_guess
-
-    #     return middle_guess
-
-
-        
-
-    # def visualize_geometry(self,display=False,off_screen=True,first=False,wss=False):
-    #     plotter = pv.Plotter(off_screen)
-    #     colormap = plt.get_cmap("viridis")
-    #     if wss:
-    #         max_val = max(self.wss_dict.values())
-    #         min_val = min(self.wss_dict.values())
-    #     for i,geometry in enumerate(self.initial_geo):
-    #         if wss:
-    #             normalized_wss_val = (self.wss_dict[i] - min_val) / (max_val - min_val) 
-    #             color = colormap(normalized_wss_val)[:3]
-    #             plotter.add_mesh(geometry, color=color)
-    #         else:
-    #             plotter.add_mesh(geometry, color='blue')
-
-    #     for geometry in self.fused_sprouts_geometry:
-    #         plotter.add_mesh(geometry, color='lightblue')
-        
-    #     self._generate_sprout_geometry_for_plotting()
-    #     for geometry in self.sprout_geo:
-    #         plotter.add_mesh(geometry, color='lightgreen')
-
-    #     self._generate_macrophage_geometry_for_plotting()
-    #     for geometry in self.macrophage_geo:
-    #         plotter.add_mesh(geometry, color='red')
-
-    #     if display:
-    #         if first == True:
-    #             string = f'growth_original.png'
-    #         else:
-    #             string = f'growth_{self.age}.png'
-
-    #         plotter.view_vector([4,-2,-1.5])
-    #         plotter.camera.roll = -180
-    #         # plotter.show_axes()
-    #         plotter.show(screenshot=string)
-
-    #     return
-
-    # def _initialize_geometry_constructs_for_plotting(self):
-    #     # Iterate through line segments and add them to the plotter with different line widths
-    #     self.initial_geo = []
-    #     for keys in self.tree.segment_dict.keys():
-    #         xyz1,xyz2 =self.tree.get_segment_node_locations(keys)
-    #         center = [(x+y)/2 for x,y in zip(xyz2,xyz1)]
-    #         direction = [x-y for x,y in zip(xyz2,xyz1)]
-    #         radius = self.tree.segment_dict[keys].radius
-    #         height = np.linalg.norm(direction)
-    #         self.initial_geo.append(pv.Cylinder(tuple(center),tuple(direction),radius,height))
-
-    #     return
-
-    # def _add_new_segments_to_geometry_for_plotting(self,segment_ids:List):
-    #     # Iterate through line segments and add them to the plotter with different line widths
-    #     for keys in segment_ids:
-    #         xyz1,xyz2 =self.tree.get_segment_node_locations(keys)
-    #         center = [(x+y)/2 for x,y in zip(xyz2,xyz1)]
-    #         direction = [x-y for x,y in zip(xyz2,xyz1)]
-    #         radius = self.tree.segment_dict[keys].radius
-    #         height = np.linalg.norm(direction)
-    #         self.fused_sprouts_geometry.append(pv.Cylinder(tuple(center),tuple(direction),radius,height))
-
-    #     return
-
-    # def _generate_sprout_geometry_for_plotting(self):
-    #     # Iterate through line segments and add them to the plotter with different line widths
-    #     self.sprout_geo = []
-    #     if hasattr(self, 'sprout_dict'):
-    #         for keys in self.sprout_dict.keys():
-    #             sprout = self.sprout_dict[keys]
-    #             for i in range(sprout.tip_node):
-    #                 xyz1 = sprout.snail_trail_dict[i]
-    #                 xyz2 = sprout.snail_trail_dict[i+1]
-    #                 center = [(x+y)/2 for x,y in zip(xyz2,xyz1)]
-    #                 direction = [x-y for x,y in zip(xyz2,xyz1)]
-    #                 radius = 4e-6
-    #                 height = np.linalg.norm(direction)
-    #                 self.sprout_geo.append(pv.Cylinder(tuple(center),tuple(direction),radius,height))
-        
-    #     return
-
-    # def _generate_macrophage_geometry_for_plotting(self):
-    #     # Iterate through line segments and add them to the plotter with different line widths
-    #     self.macrophage_geo = []
-    #     if hasattr(self, 'sprout_dict'):
-    #         for keys in self.sprout_dict.keys():
-    #             if not self.sprout_dict[keys].macrophage_connection is None:
-    #                 macrophage_connection = self.sprout_dict[keys].macrophage_connection
-    #                 xyz1 = self.sprout_dict[keys].get_tip_loc()
-    #                 if macrophage_connection["type"] == "Sprout":
-    #                     self.logger.log(f"macrophage_connection_id: {macrophage_connection['id']}")
-    #                     self.logger.log(f"macrophage_connection_position: {macrophage_connection['position']}")
-    #                     xyz2 = self.sprout_dict[macrophage_connection["id"]].snail_trail_dict[macrophage_connection["position"]]
-    #                 elif macrophage_connection["type"] == "Segment":
-    #                     xyz2 = macrophage_connection["position"]
-    #                 center = [(x+y)/2 for x,y in zip(xyz2,xyz1)]
-    #                 direction = [x-y for x,y in zip(xyz2,xyz1)]
-    #                 radius = 2e-6
-    #                 height = np.linalg.norm(direction)
-    #                 self.macrophage_geo.append(pv.Cylinder(tuple(center),tuple(direction),radius,height))
-    #     return
-
-    # def save_geo_to_vtk(self):
-    #     # set the save string
-    #     case = self.config.growth_case
-    #     filepath = self.filepath+"/test_metrics/"+f"case_{case}/"
-    #     string = f'growth_{self.age}.vtk'
-    #     # combine the tree geo with the fused sprouts geo
-    #     final_vtk_mesh = copy.copy(self.vtk_mesh)
-    #     for mesh in self.vtk_augment_mesh:
-    #         final_vtk_mesh += mesh
-
-    #     if self.process == 'growth':
-    #         # get the unfused sprouts geo and add them to the mesh
-    #         self._generate_sprout_geometry_for_vtk()
-    #         for mesh in self.vtk_sprout_meshes:
-    #             final_vtk_mesh += mesh
-
-    #         # get the macrophage geometry and add them to the mesh
-    #         self._generate_macrophage_geometry_for_vtk()
-    #         for mesh in self.vtk_macrophage_meshes:
-    #             final_vtk_mesh += mesh
-
-    #         self._generate_growth_vector_geometry_for_vtk()
-    #         for mesh in self.vtk_growth_vector_meshes:
-    #             final_vtk_mesh += mesh
-
-
-    #     final_vtk_mesh.save(filepath+string)
-
-    #     return
-        
-
-
-    # def _initialize_geometry_for_vtk(self):
-    #     # Iterate through existing line segments and add them to a mesh
-    #     vtk_meshes = []
-    #     for keys in self.tree.segment_dict.keys():
-    #         point_list = []
-    #         line_connectivity = []
-    #         radii = []
-    #         segment_type = []
-    #         node_list = []  # List to store node IDs
-    #         line_connectivity.extend([2, 0, 1])
-    #         segment_type.append(0)
-
-    #         node_1_id = self.tree.segment_dict[keys].node_1_id
-    #         node_2_id = self.tree.segment_dict[keys].node_2_id
-    #         node_iterator = [node_1_id,node_2_id]
-    #         for node_id in node_iterator:
-    #             node_list.append(node_id)
-    #             # Update positions dictionary
-    #             point = self.tree.node_dict[node_id].spatial_location
-    #             point_list.append(point)
-    #             radii.append(self.tree.segment_dict[keys].radius)
-
-    #         line_connectivity.extend([2, 0, 1])
-    #         segment_type.append(1)
-    #         number_of_lines = 1
-    #         mesh = pv.PolyData(point_list, lines=line_connectivity, n_lines=number_of_lines)
-    #         mesh.point_data["Radius"] = radii
-    #         mesh.cell_data["Type"] = segment_type
-
-    #         vtk_meshes.append(mesh)
-
-    #     for i, mesh in enumerate(vtk_meshes):
-    #         if i == 0:
-    #             self.vtk_mesh = mesh
-    #         else:
-    #             self.vtk_mesh += mesh
-
-    #     self.vtk_augment_mesh = []
-
-    #     return
-
-    # def _add_new_segments_to_geometry_for_vtk(self,segment_ids:List):
-    #     # Iterate through newly added line segments and add them to an auxiallary mesh
-    #     for keys in segment_ids:
-    #         point_list = []
-    #         node_list = []
-    #         line_connectivity = []
-    #         radii = []
-    #         segment_type = []
-        
-    #         node_1_id = self.tree.segment_dict[keys].node_1_id
-    #         node_2_id = self.tree.segment_dict[keys].node_2_id
-    #         node_iterator = [node_1_id,node_2_id]
-    #         for node_id in node_iterator:
-    #             node_list.append(node_id)
-    #             # Update positions dictionary
-    #             point = self.tree.node_dict[node_id].spatial_location
-    #             point_list.append(point)
-    #             radii.append(self.tree.segment_dict[keys].radius)
-
-    #         line_connectivity.extend([2, 0, 1])
-    #         segment_type.append(1)
-    #         number_of_lines = 1
-    #         mesh = pv.PolyData(point_list, lines=line_connectivity, n_lines=number_of_lines)
-    #         mesh.point_data["Radius"] = radii
-    #         mesh.cell_data["Type"] = segment_type
-
-    #         self.vtk_augment_mesh.append(mesh)
-
-    #     return
-
-    # def _generate_sprout_geometry_for_vtk(self):
-    #     # Iterate through sprouts and build mesh objects for vtk saving
-    #     self.vtk_sprout_meshes = []
-    #     for keys in self.sprout_dict.keys():
-    #         point_list = []
-    #         line_connectivity = []
-    #         radii = []
-    #         segment_type = []
-    #         number_of_lines = 0
-    #         sprout = self.sprout_dict[keys]
-    #         if sprout.tip_node > 0:
-    #             for i in range(sprout.tip_node):
-    #                 if i == 0:
-    #                     xyz = sprout.snail_trail_dict[i]
-    #                     point_list.append(xyz)
-    #                     radii.append(6e-6)
-    #                 xyz = sprout.snail_trail_dict[i+1]
-    #                 point_list.append(xyz)
-    #                 line_connectivity.extend([2, i, i+1])
-    #                 radii.append(6e-6)
-    #                 segment_type.append(2)
-    #                 number_of_lines += 1
-    #             mesh = pv.PolyData(point_list, lines=line_connectivity, n_lines=number_of_lines)
-    #             mesh.point_data["Radius"] = radii
-    #             mesh.cell_data["Type"] = segment_type
-    #             mesh.cell_data["VEGF_acculmulation"] = self.sprout_data[keys]["vegf_acculmulation"]
-    #             mesh.cell_data["growth_weighting"] = self.sprout_data[keys]["growth_weighting"]
-    #             mesh.cell_data["min_dist"] = self.sprout_data[keys]["min_dist"]
-    #             self.vtk_sprout_meshes.append(mesh)
-
-    #     return
-
-    # def _generate_growth_vector_geometry_for_vtk(self):
-    #     # Iterate through macrophage connections and build mesh objects for vtk saving
-    #     self.vtk_growth_vector_meshes = []
-    #     for keys in self.growth_vector_dict.keys():
-    #         if "alpha" in  self.growth_vector_dict[keys].keys():
-    #             point_list = []
-    #             line_connectivity = []
-    #             radii = []
-    #             segment_type = []
-    #             tip = self.sprout_dict[keys].tip_node
-    #             xyz = self.sprout_dict[keys].snail_trail_dict[tip-1]
-    #             point_list.append(xyz)
-    #             radii.append(2e-6)
-    #             alpha_vector = self.growth_vector_dict[keys]["alpha"]
-    #             alpha_vector = alpha_vector * self.step_size * 5
-    #             point_list.append(xyz+alpha_vector)
-    #             radii.append(2e-6)
-    #             line_connectivity.extend([2, 0, 1])
-    #             segment_type.append(3)
-    #             number_of_lines = 1
-    #             mesh = pv.PolyData(point_list, lines=line_connectivity, n_lines=number_of_lines)
-    #             mesh.point_data["Radius"] = radii
-    #             mesh.cell_data["Type"] = segment_type
-    #             self.vtk_growth_vector_meshes.append(mesh)
-    #         if "beta" in  self.growth_vector_dict[keys].keys():
-    #             point_list = []
-    #             line_connectivity = []
-    #             radii = []
-    #             segment_type = []
-    #             tip = self.sprout_dict[keys].tip_node
-    #             xyz = self.sprout_dict[keys].snail_trail_dict[tip-1]
-    #             point_list.append(xyz)
-    #             radii.append(2e-6)
-    #             beta_vector = self.growth_vector_dict[keys]["beta"]
-    #             beta_vector = beta_vector * self.step_size * 5
-    #             point_list.append(xyz+beta_vector)
-    #             radii.append(2e-6)
-    #             line_connectivity.extend([2, 0, 1])
-    #             segment_type.append(4)
-    #             number_of_lines = 1
-    #             mesh = pv.PolyData(point_list, lines=line_connectivity, n_lines=number_of_lines)
-    #             mesh.point_data["Radius"] = radii
-    #             mesh.cell_data["Type"] = segment_type
-    #             self.vtk_growth_vector_meshes.append(mesh)
-    #         if "gamma" in  self.growth_vector_dict[keys].keys():
-    #             point_list = []
-    #             line_connectivity = []
-    #             radii = []
-    #             segment_type = []
-    #             tip = self.sprout_dict[keys].tip_node
-    #             xyz = self.sprout_dict[keys].snail_trail_dict[tip-1]
-    #             point_list.append(xyz)
-    #             radii.append(2e-6)
-    #             gamma_vector = self.growth_vector_dict[keys]["gamma"]
-    #             gamma_vector = gamma_vector * self.step_size * 5
-    #             point_list.append(xyz+gamma_vector)
-    #             radii.append(2e-6)
-    #             line_connectivity.extend([2, 0, 1])
-    #             segment_type.append(5)
-    #             number_of_lines = 1
-    #             mesh = pv.PolyData(point_list, lines=line_connectivity, n_lines=number_of_lines)
-    #             mesh.point_data["Radius"] = radii
-    #             mesh.cell_data["Type"] = segment_type
-    #             self.vtk_growth_vector_meshes.append(mesh)
-    #     return
-
-    # def _generate_macrophage_geometry_for_vtk(self):
-    #     # Iterate through macrophage connections and build mesh objects for vtk saving
-    #     self.vtk_macrophage_meshes = []
-    #     for keys in self.sprout_dict.keys():
-    #         if not self.sprout_dict[keys].macrophage_connection is None:
-    #             point_list = []
-    #             line_connectivity = []
-    #             radii = []
-    #             segment_type = []
-    #             macrophage_connection = self.sprout_dict[keys].macrophage_connection
-    #             xyz = self.sprout_dict[keys].get_tip_loc()
-    #             point_list.append(xyz)
-    #             radii.append(4e-6)
-    #             if macrophage_connection["type"] == "Sprout":
-    #                 target_loc = self.sprout_dict[macrophage_connection["id"]].snail_trail_dict[macrophage_connection["position"]]
-    #             elif macrophage_connection["type"] == "Segment":
-    #                 target_loc = macrophage_connection["position"]
-    #                 # target_loc = self.tree.get_fractional_segment_position(macrophage_connection["id"],macrophage_connection["position"])
-    #             point_list.append(target_loc)
-    #             radii.append(4e-6)
-    #             line_connectivity.extend([2, 0, 1])
-    #             segment_type.append(6)
-    #             number_of_lines = 1
-    #             mesh = pv.PolyData(point_list, lines=line_connectivity, n_lines=number_of_lines)
-    #             mesh.point_data["Radius"] = radii
-    #             mesh.cell_data["Type"] = segment_type
-    #             self.vtk_macrophage_meshes.append(mesh)
-    #     return
+        return new_pressure
 
     def save_sprout_metrics_to_json(self):
         """ This function takes information collected about the characteristics of our sprouts and saves them to a json file """
@@ -2190,7 +2222,7 @@ class GrowthHandler():
         self.reset_phase()
         self._get_growth_info()
         self._initialize_statistics()
-        self.vessel_dict_base = self.get_vessels_from_segments()
+        self.vessel_dict_base,_ = self.get_vessels_from_segments()
         self.vessel_dict_new = copy.deepcopy(self.vessel_dict_base)
         # self._initialize_geometry_constructs_for_plotting()
         # self._initialize_geometry_for_vtk()
@@ -2207,6 +2239,7 @@ class GrowthHandler():
         self.l1 = self.step_size * 3
 
         self.visualize_sprout_growth(visualizer,f"growth_{self.age}.vtk")
+        self.mat_handler.save_tissue(self.age,vegf=True)
         self.age += 1
         # self.visualize_geometry(True)
         return visualizer
@@ -2237,12 +2270,17 @@ class GrowthHandler():
             start_time = time.time()
             self.growth_vector_dict = {}
             self.visualize_sprout_growth(visualizer,f"growth_{self.age}.vtk")
+            self.mat_handler.save_tissue(self.age,vegf=True)
             end_time = time.time()
             visualizer_time.append(end_time-start_time)
         # inlet_p = self.find_new_inlet_pressure(inital_wss_solution, inital_lengths)
         self.generation += 1
         self.reset_phase2()
-        self.tree.apply_maximum_segment_length(self.step_size)
+        self.tree._set_node_and_segement_numbers_by_bfs()
+        # self.visualize_geometry(visualizer,f"pre_maximum_length_test.vtk")
+        # self.tree.apply_maximum_segment_length(self.step_size)
+        self.visualize_geometry(visualizer,f"pre_populate_test.vtk")
+        self.tree.populate_junctions()
         self.mat_handler.reset_system()
         
         total_end = time.time()
@@ -2259,6 +2297,7 @@ class GrowthHandler():
         for i in self.sprout_dict.keys():
             self.grow_sprout(i)
         self.phase2 += 1
+        
 
         visualization_time = 0.0
 
@@ -2266,16 +2305,24 @@ class GrowthHandler():
             # self.visualize_geometry(True)
             start_time = time.time()
             self.visualize_sprout_growth(visualizer,f"growth_{self.age}.vtk")
+            self.mat_handler.save_tissue(self.age,vegf=True)
             end_time = time.time()
             visualization_time = end_time-start_time
-            
+        
+        self.kill_out_of_bounds()
         if self.past_first_growth == True:
-            self.kill_out_of_bounds()
-            resolve_anastomosis = self.run_anastomosis_candidate_checks()
-            if resolve_anastomosis:
-                while len(self.anastomosis_pairs) > 0:
+            resolve_anastomosis = True
+            i = 0
+            while resolve_anastomosis:
+                i+=1
+                resolve_anastomosis = self.run_anastomosis_candidate_checks()
+                self.logger.log(f"CHECK num {i}")
+                if resolve_anastomosis:
+                    # while len(self.anastomosis_pairs) > 0:
                     pair = self.anastomosis_pairs.popitem()[-1]
+                    self.logger.log(f"Pair = {pair}")
                     self.resolve_anastomosis_process(pair)
+                    # self.tree._set_node_and_segement_numbers_by_bfs()
         
         self.past_first_growth = True
         self.sprout_growth_amount += self.step_size
@@ -2377,6 +2424,9 @@ class GrowthHandler():
             if verbose:
                 self.logger.log(f"Time to update Visualizer: {times[3]}")
 
+        # Evaluate the pressure drop required to keep all vessels
+        self.evaluate_pressure_requirements(self.wss_dict)
+
         # arteriogenesis or regression based on wss
         if do_radial:
             start_time = time.time()
@@ -2395,7 +2445,7 @@ class GrowthHandler():
         if do_pruning:
             start_time = time.time()
             # prune the pathways
-            pruning_done, pruned_segment_ids = self.perform_pruning_routine_recursive(2.5e-6)
+            pruning_done, pruned_segment_ids = self.perform_pruning_routine_recursive(2.75e-6)
             end_time = time.time()
             times[2] = end_time-start_time
             if verbose:
@@ -2420,6 +2470,116 @@ class GrowthHandler():
 
 
         return radius_done or adjust_done or pruning_done
+    
+    def evaluate_pressure_requirements(self, wss_dict:dict, wss_lower:float=0.6, wss_upper:float=4.0, plot:bool=True):
+        """
+        This function evaluates amount of pressure that would be needed in order to justify keeping individual vessels
+        This is done by looking at the wss and total pressure drop associated with each vessel and then scaling that pressure drop such that the wss reaches a threshold. 
+
+        :param wss_dict: A dictionary containing the wss values of all segments
+        :param wss_threshold: A float indicating the wss threshold for a vessel to survive
+        :param visualize: A boolean indicating whether to save a graph of the required pressure distributions.
+        """
+        associated_vessels, vessel_adjacency = self.get_vessels_from_segments()
+        
+        # Dictionary to hold the mean WSS for each vessel
+        vessel_wss = {}
+        vessel_radii = {}
+        vessel_length = {}
+        
+        # Calculate the length weighted mean WSS for each vessel
+        for vessel_id, segment_ids in associated_vessels.items():
+            total_wss = 0
+            total_length = 0
+            total_radii = 0
+            for segment_id in segment_ids:
+                length = self.tree.length(segment_id)
+                total_wss += wss_dict[segment_id] * length
+                total_length += length
+                total_radii += self.tree.segment_dict[segment_id].radius * length
+            
+            mean_wss = total_wss / total_length
+            vessel_wss[vessel_id] = mean_wss
+            
+            mean_radii = total_radii / total_length
+            vessel_radii[vessel_id] = mean_radii
+
+            vessel_length[vessel_id] = total_length
+        
+        p_inlet_current = self.getfem_handler_1D.pressure_inlet
+        p_outlet = self.getfem_handler_1D.pressure_outlet
+        p_drop = p_inlet_current-p_outlet
+
+        p_inlet_lower_dict = {}
+        p_inlet_upper_dict = {}
+        ratio_wss_and_threshold_dict = {}
+        for vessel_id in vessel_wss.keys():
+            ratio_wss_and_threshold_dict[vessel_id] = wss_lower / vessel_wss[vessel_id]
+            p_inlet_lower_dict[vessel_id] = p_drop * ratio_wss_and_threshold_dict[vessel_id] + p_outlet
+
+        for vessel_id in vessel_wss.keys():
+            ratio_wss_and_threshold_dict[vessel_id] = wss_upper / vessel_wss[vessel_id]
+            p_inlet_upper_dict[vessel_id] = p_drop * ratio_wss_and_threshold_dict[vessel_id] + p_outlet
+
+        # Extract radii and pressure values in the same order based on keys
+        radius_values = [vessel_radii[vessel_id]*1e6 for vessel_id in vessel_radii.keys()]
+        pressure_values = [p_inlet_lower_dict[vessel_id] for vessel_id in p_inlet_lower_dict.keys()]
+        pressure_upper_values = [p_inlet_upper_dict[vessel_id] for vessel_id in p_inlet_upper_dict.keys()]
+        # self.logger.log(f"Current Inlet Pressure: {p_inlet_current}")
+        # self.logger.log(f"Mean Required Inlet Pressure: {np.mean(pressure_values)}")
+        if plot:
+            fig, axes = plt.subplots(2, 2, figsize=(12, 10))
+            # Create the plot
+            axes[0, 0].scatter(radius_values, pressure_values)
+            axes[0, 0].axhline(y=p_inlet_current, color="red", linestyle="--", label=f"Current Inlet Pressure = {p_inlet_current}")
+            axes[0, 0].set_xlabel("Radius in um")
+            axes[0, 0].set_ylabel("Pressure in Pa")
+            axes[0, 0].set_ylim(bottom=p_outlet,top=12000)
+            axes[0, 0].set_xlim(left=2e-6,right=20e-6)
+            title_string = f"Required Inlet Pressure to maintain a WSS of {wss_lower} by Vessel Radius"
+            axes[0, 0].set_title(title_string)
+
+            # Create the plot
+            axes[0, 1].scatter(radius_values, pressure_upper_values)
+            axes[0, 1].axhline(y=p_inlet_current, color="red", linestyle="--", label=f"Current Inlet Pressure = {p_inlet_current}")
+            axes[0, 1].set_xlabel("Radius in um")
+            axes[0, 1].set_ylabel("Pressure in Pa")
+            axes[0, 1].set_ylim(bottom=p_outlet,top=12000)
+            axes[0, 1].set_xlim(left=2e-6,right=20e-6)
+            title_string = f"Required Inlet Pressure to maintain a WSS of {wss_upper} by Vessel Radius"
+            axes[0, 1].set_title(title_string)
+
+            wss_values = [vessel_wss[vessel_id] for vessel_id in vessel_wss.keys()]
+
+            # Create the plot
+            axes[1, 0].hist(wss_values, bins=20, linewidth=0.5, edgecolor="white")
+            axes[1, 0].set_title('Histogram of WSS values')
+            axes[1, 0].set_xlabel('WSS')
+            axes[1, 0].set_ylabel('Frequency')
+            axes[1, 0].axvline(x=wss_lower, color="red", linestyle="--")
+            axes[1, 0].axvline(x=wss_upper, color="red", linestyle="--")
+
+            # Create the plot
+            axes[1, 1].scatter(radius_values, wss_values)
+            axes[1, 1].set_xlabel("Radius in um")
+            axes[1, 1].set_ylabel("WSS")
+            axes[1, 1].set_ylim(bottom=0)
+            axes[1, 1].set_xlim(left=2e-6,right=20e-6)
+            title_string = f"WSS by Vessel Radius"
+            axes[1, 1].axhline(y=wss_lower, color="red", linestyle="--")
+            axes[1, 1].axhline(y=wss_upper, color="red", linestyle="--")
+            axes[1, 1].set_title(title_string)
+
+            case = self.config.growth_case
+            filepath = self.filepath+"/test_metrics/"+f"case_{case}/"+f"required_pressure_{self.age}.png"
+            # Save the plot to a file
+            plt.tight_layout()
+            plt.savefig(filepath)
+            plt.clf()
+            plt.close()
+
+        return
+
 
     def get_lengths(self):
         """
@@ -2597,7 +2757,7 @@ class GrowthHandler():
         plt.clf()
         return
 
-    def perform_radial_adjustments(self, wss_solution:dict, lower_bound:float=0.6, upper_bound:float=4, wss_base:float=3, delta_t:float=5e-7, verbose:bool=False):
+    def perform_radial_adjustments(self, wss_solution:dict, lower_bound:float=0.75, upper_bound:float=1, wss_base:float=1, delta_t:float=2e-7, verbose:bool=False):
         """
         This function serves to adjust the radius of segments in the tree based on a wall shear stress solution
         If the shear stress is below a lower bound radius will be stepped down, if it is above an upper bound it will be stepped up
@@ -2608,64 +2768,259 @@ class GrowthHandler():
         :param standard_radial_step_size: Fixed step size value for changing the radius of the vessels.
         :return: A boolean indicating if any 
         """
-        alpha = 4e-6
-        r_min = 2.5e-6
-        r_max = 30e-6
-        associated_vessels = self.get_vessels_from_segments()
+        if self.use_config is True:
+            alpha = self.alpha
+            r_min = self.r_min
+            r_max = self.r_max
+            base_radius = self.r_base
+            k_x = self.k_x / delta_t
+            k_up = self.k_up
+
+            mechanism = self.adaptation_strategy
+        else:
+            alpha = 4e-6
+            r_min = 0.2e-6
+            r_max = 30e-6
+            base_radius = 3e-6
+            k_x = 0.015 / delta_t
+            k_up = 0.1
+            mechanism = 2
+
+        venous_weight = 5000
+        associated_vessels, vessel_adjacency = self.get_vessels_from_segments()
         radius_changed_flag = False
+
+        # Mechanism 1 = Pure WSS
+        # Mechanism 2 = WSS and Rubber Band
+        # Mechanism 3 = WSS, RB, and Venous Bias
+
+        if mechanism == 2 or mechanism == 3:
+            rubber_band = True
+        else:
+            rubber_band = False
+
+        if mechanism == 3:
+            venous_expansion = True
+        else:
+            venous_expansion = False
         
-        # Dictionary to hold the mean WSS for each vessel
+        # Dictionaries to hold the mean values for each vessel
         vessel_wss = {}
+        vessel_radii = {}
+        vessel_length = {}
+
+        if venous_expansion:
+            vessel_venous_expansion = {}
+            venous_expansion_force = self.calculate_downstream_vessel_expansion_force(base_radius,venous_weight)
         
         # Calculate the length weighted mean WSS for each vessel
         for vessel_id, segment_ids in associated_vessels.items():
             total_wss = 0
             total_length = 0
+            total_radii = 0
+            total_venous_expansion = 0
             for segment_id in segment_ids:
                 length = self.tree.length(segment_id)
                 total_wss += wss_solution[segment_id] * length
                 total_length += length
+                total_radii += self.tree.segment_dict[segment_id].radius * length
+                if venous_expansion:
+                    total_venous_expansion += venous_expansion_force[segment_id] * length # type: ignore
             
             mean_wss = total_wss / total_length
             vessel_wss[vessel_id] = mean_wss
+            
+            mean_radii = total_radii / total_length
+            vessel_radii[vessel_id] = mean_radii
+
+            vessel_length[vessel_id] = total_length
+            if venous_expansion:
+                mean_venous_expansion = total_venous_expansion / total_length
+                vessel_venous_expansion[vessel_id] = mean_venous_expansion # type: ignore
+
+        # Calculate the vessel adjacency force
         
         # Adjust the radius of segments based on the mean WSS of their vessel
         for vessel_id, segment_ids in associated_vessels.items():
             mean_wss = vessel_wss[vessel_id]
             first_for_vessel = True
-            
             for segment_id in segment_ids:
-                segment = self.tree.segment_dict[segment_id]
-                if mean_wss <= lower_bound:
-                    if first_for_vessel:
-                        radius = segment.radius
-                        k_down = np.exp(-alpha * (1 / (radius - r_min/2)))
-                        r_n_plus_1 = k_down * delta_t * (mean_wss - wss_base) + radius
-                    segment.radius = r_n_plus_1 # type: ignore
+                if first_for_vessel is True:
+                    segment = self.tree.segment_dict[segment_id]
+                    radius = segment.radius
+                    k_down = np.exp(-alpha * (1 / (radius - r_min/2)))
+                    delta_r_wss = self.calculate_radius_change_force_for_wss(mean_wss,radius,k_down,k_up,lower_bound,upper_bound,wss_base)
+                    if venous_expansion:
+                        delta_r_venous = vessel_venous_expansion[vessel_id] * radius # type: ignore
+                    delta_r_resist = self.calculate_radius_change_resist_force_tapered(radius,base_radius,k_x)
+
+                    # delta_r_resist should only ever oppose change from other sources.
+                    # Check if rx opposes dx
+                    if rubber_band:
+                        if venous_expansion:
+                            if (delta_r_wss+delta_r_venous) * delta_r_resist < 0:  # type: ignore # dx and rx are in opposite directions
+                                # effective_r_resist = min(abs(delta_r_resist), abs(delta_r_wss+delta_r_venous)) * (-1 if delta_r_resist < 0 else 1)  # type: ignore # Limit rx to oppose dx
+                                effective_r_resist = delta_r_resist
+                            else:
+                                effective_r_resist = 0  # rx does not apply if it's in the same direction as dx
+                                
+                            r_n_plus_1 = radius + delta_t * (delta_r_wss + delta_r_venous + effective_r_resist) # type: ignore
+                        else:
+                            if delta_r_wss * delta_r_resist < 0:  # dx and rx are in opposite directions
+                                effective_r_resist = delta_r_resist
+                                # effective_r_resist = min(abs(delta_r_resist), abs(delta_r_wss)) * (-1 if delta_r_resist < 0 else 1)  # Limit rx to oppose dx
+                            else:
+                                effective_r_resist = 0  # rx does not apply if it's in the same direction as dx
+
+                            r_n_plus_1 = radius + delta_t * (delta_r_wss + effective_r_resist)
+                    else:
+                        r_n_plus_1 = radius + delta_t * (delta_r_wss)
+
+                    # Calculate the percentage difference
+                    percentage_difference = (abs(r_n_plus_1 - radius) / abs(radius)) * 100
+                    insignificant_change_flag = percentage_difference < 1
+                    if verbose:
+                        self.logger.log(f"### VESSEL {vessel_id} ###")
+                        self.logger.log(f"Current Radii = {radius:.4g}")
+                        self.logger.log(f"Radius Change due to WSS: {delta_r_wss:.4g}")
+                        if venous_expansion:
+                            self.logger.log(f"Radius Change due to Venous: {delta_r_venous:.4g}") # type: ignore
+                        self.logger.log(f"Radius Force due to Resistance: {delta_r_resist:.4g}")
+                        if rubber_band:
+                            self.logger.log(f"Radius Change due to Resistance: {effective_r_resist:.4g}") # type: ignore
+                        self.logger.log(f"Percentage Difference = {percentage_difference:.3g}%")
+
+                    first_for_vessel = False
+                
+                if not insignificant_change_flag: # type: ignore
+                    self.tree.segment_dict[segment_id].radius = r_n_plus_1 # type: ignore
                     radius_changed_flag = True
-                    if verbose and first_for_vessel:
-                        self.logger.log(f"Decreased radius of Vessel {vessel_id} from: {radius} to {r_n_plus_1} due to mean WSS: {mean_wss}") # type: ignore
-                elif mean_wss >= upper_bound:
-                    if first_for_vessel:
-                        radius = segment.radius
-                        k_up = 0.2
-                        r_n_plus_1 = k_up * delta_t * (mean_wss - wss_base) + radius
-                        if r_n_plus_1 > r_max:
-                            if verbose and first_for_vessel:
-                                self.logger.log(f"Attempt to adjust vessel size beyond maximum ({r_max}) to ({r_n_plus_1}) blocked")
-                            r_n_plus_1 = r_max
-                    segment.radius = r_n_plus_1 # type: ignore
-                    radius_changed_flag = True
-                    if verbose and first_for_vessel:
-                        self.logger.log(f"Increased radius of Vessel {vessel_id} from: {radius} to {r_n_plus_1} due to mean WSS: {mean_wss}") # type: ignore
-                else:
-                    if verbose and first_for_vessel:
-                        self.logger.log(f"Did not change radius of Vessel {vessel_id} due to mean WSS: {mean_wss}")
-                first_for_vessel = False
+
 
         return radius_changed_flag
     
-    def adjust_raidus_up(self,vessel_id:int,vessel_dict,k_up:float=0.2,delta_t:float=1e-6,mean_wss:float=10,wss_base:float=5):
+    def calculate_radius_change_force_for_wss(self, mean_wss:float, vessel_radius:float, k_down:float, k_up:float, lower_bound:float=0.6, upper_bound:float=4, wss_base:float=1):
+        """
+        Calculate the radius change that would result from the wss the vessel is exposed to
+
+        :param mean_wss: The current wss value in the system.
+        :param vessel_radius: The radius of the vessel being considered
+        :param k_down: A static rate controlling parameter for shrinkage.
+        :param k_up: A static rate controlling parameter for growth.
+        :param lower_bound: The lower bound for wss below which shrinkage occurs.
+        :param lower_bound: The upper bound for wss above which growth occurs.
+        :param wss_base: The base wss that we are trying to correct towards.
+        :param delta_t: A step size controlling parameter.
+        :return: The radius change resulting from wss.    
+        """
+        if mean_wss <= lower_bound:
+            r_wss_scale = - (k_down * (mean_wss - wss_base) + vessel_radius) / vessel_radius
+            delta_r_wss = k_down * (mean_wss - wss_base)
+
+        elif mean_wss >= upper_bound:
+            r_wss_scale = (k_up * (mean_wss - wss_base) + vessel_radius) / vessel_radius
+            delta_r_wss = k_up * (mean_wss - wss_base)
+
+        else:
+            delta_r_wss = 0
+        
+        return delta_r_wss
+    
+    def calculate_radius_change_resist_force(self,vessel_radius:float, base_radius:float, k_x:float= 0.05):
+        """
+        Calculate the radius change resistance force pulling towards a standard base vessel radius
+        This force only ever acts to oppose other changes. 
+
+        :param vessel_radius: The radius of the vessel being considered
+        :param base_radius: The base radius value for vessels
+        :param k_x: The spring constant associated with the resisting force.
+        :return: The radius change resulting from resisting radius change.    
+        """
+        x = base_radius - vessel_radius
+        delta_r_res = k_x * x
+        return delta_r_res
+    
+    def calculate_radius_change_resist_force_tapered(self,vessel_radius:float, base_radius:float, k_x:float= 0.05):
+        """
+        Calculate the radius change resistance force pulling towards a standard base vessel radius
+        This force only ever acts to oppose other changes. 
+
+        :param vessel_radius: The radius of the vessel being considered
+        :param base_radius: The base radius value for vessels
+        :param k_x: The spring constant associated with the resisting force.
+        :return: The radius change resulting from resisting radius change.    
+        """ 
+        x = base_radius - vessel_radius
+        # Apply exponential decay to the resistance force for larger x values
+        # Decay factor set such that resistance drops to 30% at abs(x) = 6e-6 
+        decay_factor = 200000
+        decay = np.exp(decay_factor * abs(x)) if x < 0 else 1
+        delta_r_res = k_x * x * decay
+        return delta_r_res
+    
+    def calculate_downstream_vessel_expansion_force(self,base_radius:float=6e-6,weight:float=0.1):
+        """
+        Calculate the radius change force that operates on the venous side to assist small vessel survival
+
+        :param base_radius: A value for the base radius under which a vessel is considered small 
+        :param weight: A weighting term that scales the effect of this force
+        :return: The radius change force that operates on the venous side
+        """
+
+        # Extract tree and solution information into a workable form.
+        haemodynamic_solution = self.mat_handler.solution_haemodynamic
+        node_point_ref = self.getfem_handler_1D.node_point_ref
+        tree = self.tree
+        node_ids = np.array([tree.node_dict[node_key].node_id for node_key in tree.node_dict])
+
+        pressures = np.array([haemodynamic_solution["pvx"][node_point_ref[node_id]] for node_id in node_ids])
+        node_1_ids = np.array([tree.segment_dict[seg_id].node_1_id for seg_id in tree.segment_dict])
+        node_2_ids = np.array([tree.segment_dict[seg_id].node_2_id for seg_id in tree.segment_dict])
+        pressure_means = (pressures[node_1_ids] + pressures[node_2_ids])/2
+        pressure_max = self.getfem_handler_1D.pressure_inlet
+        pressure_min = self.getfem_handler_1D.pressure_outlet
+
+        # Form a scale for each segment based on the pressure value relative to the pressure range. 
+        # Step 1: Obtain a score for the degree of venousness based on pressure value
+        av_estimate = 1 - (pressure_means - pressure_min) / (pressure_max - pressure_min)
+        
+        # Step 2: Scores under 0.5 are arterial sided and not subject to this behaviour
+        adjusted = av_estimate - 0.5
+        adjusted = np.maximum(adjusted, 0)
+        
+        # Step 3: rescale the effect to between 0 and 1
+        av_scale = adjusted * 2
+
+        # Calculate the small vessel desire value.
+        # This is done by calculating the volume of all vessels under base radius and comparing that to the volume they would have had with base radius.
+        seg_ids = np.array([tree.segment_dict[seg_id].segment_id for seg_id in tree.segment_dict])
+        radii = np.array([tree.segment_dict[seg_id].radius for seg_id in seg_ids])
+        lengths = np.array([tree.length(seg_id) for seg_id in seg_ids])
+
+        # Step 1: Filter small vessels
+        small_vessel_mask = radii < base_radius
+        small_radii = radii[small_vessel_mask]
+        small_lengths = lengths[small_vessel_mask]
+
+        # Step 2: Calculate actual and base volumes
+        actual_volumes = np.pi * small_radii**2 * small_lengths
+        base_volumes = np.pi * base_radius**2 * small_lengths
+
+        # Step 3: Compute total volumes
+        total_actual_volume = np.sum(actual_volumes)
+        total_base_volume = np.sum(base_volumes)
+
+        # Step 4: Calculate desire value
+        desire_value = total_actual_volume / total_base_volume if total_base_volume != 0 else 0
+        desire_value = 1-desire_value
+
+        # Calculate the effect the venous expansion force would have on all vessels.
+        venous_expansion_force = base_radius * av_scale * desire_value * weight
+        self.logger.log(venous_expansion_force)
+
+        return venous_expansion_force
+    
+    def adjust_raidius_up(self,vessel_id:int,vessel_dict,k_up:float=0.2,delta_t:float=1e-6,mean_wss:float=10,wss_base:float=5):
         """
         Helper function to perform the increasing radius adjustment based on the wss value
 
@@ -2689,7 +3044,7 @@ class GrowthHandler():
 
         return
     
-    def adjust_raidus_down(self,vessel_id:int,vessel_dict,alpha:float,r_min:float,delta_t:float,mean_wss:float,wss_base:float):
+    def adjust_raidius_down(self,vessel_id:int,vessel_dict,alpha:float,r_min:float,delta_t:float,mean_wss:float,wss_base:float):
         """
         Helper function to perform the decreasing radius adjustment based on the wss value
 
@@ -2765,7 +3120,7 @@ class GrowthHandler():
         :param vital_pathway_dict: A dictionary with Segment IDs as keys and Booleans as values.
         :return: A boolean that indicates if any segments were pruned.
         """
-        associated_vessels = self.get_vessels_from_segments()
+        associated_vessels,_ = self.get_vessels_from_segments()
         pruned_segment_ids = []
         segment_pruned = False
         for segment_id in pruning_dict.keys():
@@ -2784,6 +3139,25 @@ class GrowthHandler():
 
 
         return segment_pruned, pruned_segment_ids
+    
+    def set_vessel_to_0(self, vessel_id:int, vessel_dict:dict):
+        """
+        NON_FUNCTIONAL
+        This function takes a vessel ID and a dictionary specifying which segments are in which vessel and then sets the radius of those vessels to 0
+        This function has no vital pathway information and render the tree unusuable if utilised incorrectly.
+        Additionally this function instructs the tree to recalculate all junction information.
+
+        :param vessel_id: A unique id number representing the vessel.
+        :param vessel_dict: A dictionary containing the segment ID's associated with the vessel ID {vessel_id:list_of_seg_ids}.
+        :return: A list of the segment IDs which were pruned
+        """
+        seg_id_list = vessel_dict[vessel_id]
+        for seg_id in seg_id_list:
+            self.tree.segment_dict[seg_id].radius = 0
+
+        # self.tree.reset_junctions()
+        # self.tree.populate_junctions()
+        return seg_id_list
     
     def prune_vessel(self, vessel_id:int, vessel_dict:dict):
         """
@@ -2819,7 +3193,95 @@ class GrowthHandler():
         pruned_segment_ids = []
         segments_pruned_in_recursion = None
         segment_pruned = False
-        associated_vessels = self.get_vessels_from_segments()
+        associated_vessels,_ = self.get_vessels_from_segments()
+        vital_pathway_dict = self.check_and_mark_vital_pathways()
+        vessel_radii_dict = {}
+        for vessel_id in associated_vessels.keys():
+            segment_ids_in_vessel = associated_vessels[vessel_id]
+            total_length = 0
+            weighted_radii_contribution = 0
+            for segment_id in segment_ids_in_vessel:
+                length = self.tree.length(segment_id)
+                radius = self.tree.segment_dict[segment_id].radius
+
+                total_length += length
+                weighted_radii_contribution += radius*length
+
+            mean_vessel_radii = weighted_radii_contribution / total_length
+            if verbose:
+                self.logger.log(f"Vessel {vessel_id} has radii: {mean_vessel_radii}")
+            for segment_id in segment_ids_in_vessel:
+                self.tree.segment_dict[segment_id].radius = mean_vessel_radii
+
+            if mean_vessel_radii > 1e-12:
+                vessel_radii_dict.update({vessel_id:mean_vessel_radii})
+        
+        min_id = min(vessel_radii_dict, key=vessel_radii_dict.get) # type: ignore
+        skip_for_vital_id_flag = any(vital_pathway_dict[key] for key in associated_vessels[min_id]) 
+        # If vessel is marked as a vital pathway do not prune it
+        while skip_for_vital_id_flag:
+            self.logger.log(f"Vessel {min_id} passed over for pruning to being vital.")
+            vessel_radii_dict.pop(min_id)
+            min_id = min(vessel_radii_dict, key=vessel_radii_dict.get) # type: ignore
+            skip_for_vital_id_flag = any(vital_pathway_dict[key] for key in associated_vessels[min_id]) 
+
+        self.logger.log(f"Smallest Vessel ({min_id}) has radii: {vessel_radii_dict[min_id]}, Pruning Threshold is: {pruning_threshold}")
+        self.logger.log(f"Vessel Pruned is: {vessel_radii_dict[min_id] < pruning_threshold}")
+        
+
+        if vessel_radii_dict[min_id] < pruning_threshold:
+            pruned_vessel_seg_ids = self.prune_vessel(min_id,associated_vessels)
+            # pruned_vessel_seg_ids = self.set_vessel_to_0(min_id,associated_vessels)
+            pruned_segment_ids.extend(pruned_vessel_seg_ids)
+            segment_pruned = True
+            self.logger.log(f"Vessel {min_id} containing segments {pruned_vessel_seg_ids} pruned.")
+            # self.tree._set_node_and_segement_numbers_by_bfs()
+            if verbose:
+                self.logger.log(f"Entering Recursion")
+            _,segments_pruned_in_recursion = self.perform_pruning_routine_recursive(pruning_threshold)
+        if not segments_pruned_in_recursion is None:
+            pruned_segment_ids.extend(segments_pruned_in_recursion)
+
+        # Final Fusing of Radii for vessels.
+        associated_vessels,_ = self.get_vessels_from_segments()
+        vessel_radii_dict = {}
+        for vessel_id in associated_vessels.keys():
+            segment_ids_in_vessel = associated_vessels[vessel_id]
+            total_length = 0
+            weighted_radii_contribution = 0
+            for segment_id in segment_ids_in_vessel:
+                length = self.tree.length(segment_id)
+                radius = self.tree.segment_dict[segment_id].radius
+
+                total_length += length
+                weighted_radii_contribution += radius*length
+
+            mean_vessel_radii = weighted_radii_contribution / total_length
+            if verbose:
+                self.logger.log(f"Vessel {vessel_id} has radii: {mean_vessel_radii}")
+            for segment_id in segment_ids_in_vessel:
+                self.tree.segment_dict[segment_id].radius = mean_vessel_radii
+
+        return segment_pruned, pruned_segment_ids
+    
+    def clean_zero_radii_vessels(self,verbose=False) -> Tuple[bool,List[int]]:
+        """
+        This function takes a pruning treshold and recursively removes the smalled vessl under the threshold.
+        It does this by claculating connectivity and effective radii of the connected segments and then pruning them.
+        if a segment ID is marked for pruning then all other segment ID's in its vessel segment will also be pruned 
+
+        :param pruning_threshold: A float value specifiying the maximum pruning threshold.
+        :param verbose: A boolean indicating if extra information should be printed.
+        :return: A boolean that indicates if any segments were pruned and a list of Pruned segments.
+        """
+        if verbose:
+            self.logger.log(f"Entering clean up")
+        
+        pruning_threshold = 1e-12
+        pruned_segment_ids = []
+        segments_pruned_in_recursion = None
+        segment_pruned = False
+        associated_vessels,_ = self.get_vessels_from_segments()
         vital_pathway_dict = self.check_and_mark_vital_pathways()
         vessel_radii_dict = {}
         for vessel_id in associated_vessels.keys():
@@ -2842,8 +3304,17 @@ class GrowthHandler():
             vessel_radii_dict.update({vessel_id:mean_vessel_radii})
         
         min_id = min(vessel_radii_dict, key=vessel_radii_dict.get) # type: ignore
+        skip_for_vital_id_flag = any(vital_pathway_dict[key] for key in associated_vessels[min_id]) 
+        # If vessel is marked as a vital pathway do not prune it
+        while skip_for_vital_id_flag:
+            self.logger.log(f"Vessel {min_id} passed over for pruning to being vital.")
+            vessel_radii_dict.pop(min_id)
+            min_id = min(vessel_radii_dict, key=vessel_radii_dict.get) # type: ignore
+            skip_for_vital_id_flag = any(vital_pathway_dict[key] for key in associated_vessels[min_id]) 
+
         self.logger.log(f"Smallest Vessel ({min_id}) has radii: {vessel_radii_dict[min_id]}, Pruning Threshold is: {pruning_threshold}")
         self.logger.log(f"Vessel Pruned is: {vessel_radii_dict[min_id] < pruning_threshold}")
+        
         if vessel_radii_dict[min_id] < pruning_threshold:
             pruned_vessel_seg_ids = self.prune_vessel(min_id,associated_vessels)
             pruned_segment_ids.extend(pruned_vessel_seg_ids)
@@ -2857,7 +3328,7 @@ class GrowthHandler():
             pruned_segment_ids.extend(segments_pruned_in_recursion)
 
         # Final Fusing of Radii for vessels.
-        associated_vessels = self.get_vessels_from_segments()
+        associated_vessels,_ = self.get_vessels_from_segments()
         vessel_radii_dict = {}
         for vessel_id in associated_vessels.keys():
             segment_ids_in_vessel = associated_vessels[vessel_id]
@@ -2958,23 +3429,23 @@ class GrowthHandler():
 
         return position_adjust_flag
 
-    def get_vessels_from_segments(self) -> dict:
+    def get_vessels_from_segments(self) -> tuple[dict,dict]:
         """
         This function converts the tree into a graph structure and then retrieves the segment IDs associated with each individual vessel segment
         
-        :return: A Dictionary that contains lists of segment IDs associated with each vessel segment {vessel_id:list of segment ids}.
+        :return: A tuple containing:
+                - associated_vessels_dict: A dictionary mapping each vessel ID to its corresponding segment {vessel_id:list of segment ids}.
+                - adjacency_dict: A dictionary mapping each vessel ID to a set of adjacent vessel IDs {vessel_id:list of vessel ids}..
         """
         graph = GraphRepresentation()
         graph.build_undirected(self.tree)
-        vessel_list = graph.get_segments()
-        # Convert list of lists to a dictionary
-        associated_vessels_dict = {i: vessel for i, vessel in enumerate(vessel_list)}
+        associated_vessels_dict, adjacency_dict = graph.get_vessels()
     
 
         # self.logger.log(f"List of connected segments")
         # self.logger.log(vessel_list)
 
-        return associated_vessels_dict
+        return associated_vessels_dict, adjacency_dict
     
     def _initialize_vessel_dict(self):
         """
@@ -2986,7 +3457,7 @@ class GrowthHandler():
     def establish_visualizer_base_line(self, visualizer:Visualizer):
         """
         This function serves to populate the visualizer with inital tree information.
-        It is essentially a wrapper of the mat_handler.add_properties_to_visualizer method.
+        This initial information includes the haemodynamic, haematocrit, and oxygen solutions.
 
         :param visualizer: A Visualizer object that stores and handles visualization.
         :return: The updated Visualizer object.
@@ -2997,7 +3468,22 @@ class GrowthHandler():
         n_p_ref = self.getfem_handler_1D.node_point_ref
         visualizer.create_full_mesh_for_growth(self.tree,uv_sol,h_sol,o_sol,n_p_ref)
         # self.mat_handler.add_properties_to_visualizer(visualizer,True,True,True)
-        return
+        return visualizer
+    
+    def visualize_geometry(self, visualizer:Visualizer, file_name:str):
+        """
+        This function serves to populate the visualizer with inital tree information.
+        This initial information includes only the tree geometry.
+
+        :param visualizer: A Visualizer object that stores and handles visualization.
+        :param file_name: A string indicating the file name of resulting visualization.
+        :return: The updated Visualizer object.
+        """
+        visualizer.create_full_geometry_mesh(self.tree)
+        visualizer.set_file_name(file_name)
+        visualizer.save_to_file([0])
+
+        return visualizer
 
     def visualize_sprout_growth(self, visualizer:Visualizer, file_name:str, save:bool=True, display:bool=False):
         """
@@ -3033,9 +3519,155 @@ class GrowthHandler():
         # self.sprout_to_segment_id_list = []
         
         return
+    
+    def get_vascular_statistics(self,generation:int=None,save=True): # type: ignore
+        """
+        This function retrieves a set of information about the tree that is valuable for evaluating it in a statistical sense
+
+        :param: An optional int specifying the generation number on the file name
+        :return: A dictionary containing the information for vascular statistics
+        """
+        vessel_radii = {}
+        vessel_length = {}
+        vessel_oxygen = {}
+        vessel_flow = {}
+        associated_vessels,_ = self.get_vessels_from_segments()
+        oxygen_solution = self.mat_handler.solution_oxygen["ovx"]
+        node_point_ref = self.getfem_handler_1D.node_point_ref
+        
+        # Calculate the statistics for each vessel
+        num_vessels = 0
+        for vessel_id, segment_ids in associated_vessels.items():
+            total_length = 0
+            total_radii = 0
+            total_oxygen = 0
+            total_flow = 0
+            for segment_id in segment_ids:
+                length = self.tree.length(segment_id)
+                total_length += length
+                total_radii += self.tree.segment_dict[segment_id].radius * length
+                id1, id2 = self.tree.get_node_ids_on_segment(segment_id)
+                node_ids = [id1,id2]
+                oxygens = np.array([oxygen_solution[node_point_ref[node_id]] for node_id in node_ids])
+                total_oxygen = np.mean(oxygens)*length
+
+                start_velocity = self.mat_handler.solution_haemodynamic["uvx"][segment_id+1][0]
+                end_velocity = self.mat_handler.solution_haemodynamic["uvx"][segment_id+1][-1]
+                area = self.tree.area(segment_id)
+                start_flow = area*start_velocity
+                end_flow = area*end_velocity
+                flows = np.mean([start_flow,end_flow])
+                total_flow += flows*length
+
+            
+            mean_radii = total_radii / total_length
+            vessel_radii[vessel_id] = mean_radii
+
+            mean_oxygen = total_oxygen / total_length
+            vessel_oxygen[vessel_id] = mean_oxygen
+
+            mean_flows = total_flow / total_length
+            vessel_flow[vessel_id] = mean_flows
+            
+            vessel_length[vessel_id] = total_length
+            
+            num_vessels += 1
+
+        inlet_id_list = self.tree.get_node_ids_inlet()
+        outlet_id_list = self.tree.get_node_ids_outlet()
+        
+        num_terminals = len(inlet_id_list)+len(outlet_id_list)
+        num_bifurcations = (2*num_vessels-num_terminals)/3
+        
+        luminal_volume = self.tree.get_network_volume()
+        tissue_volume = self.tissue.get_tissue_volume()
+
+        vascular_densisty = luminal_volume / tissue_volume
+
+        # Calculate the equivalent hydraulic resistance, R = (Pin - Pout) / Q
+        
+        incoming_flow = 0
+        for inlet_id in inlet_id_list:
+            segment_ids,_ = self.tree.get_segment_ids_on_node(inlet_id)
+            segment_id = segment_ids[0]
+            area = self.tree.area(segment_id)
+            start_velocity = self.mat_handler.solution_haemodynamic["uvx"][segment_id+1][0]
+            end_velocity = self.mat_handler.solution_haemodynamic["uvx"][segment_id+1][-1]
+
+            start_flow = area*start_velocity
+            end_flow = area*end_velocity
+            mean_flow = np.mean([start_flow,end_flow])
+            incoming_flow += mean_flow
+
+        
+        outgoing_flow = 0
+        outgoing_o2 = 0
+        for outlet_id in outlet_id_list:
+            segment_ids,_ = self.tree.get_segment_ids_on_node(outlet_id)
+            segment_id = segment_ids[0]
+            area = self.tree.area(segment_id)
+            start_velocity = self.mat_handler.solution_haemodynamic["uvx"][segment_id+1][0]
+            end_velocity = self.mat_handler.solution_haemodynamic["uvx"][segment_id+1][-1]
+
+            start_flow = area*start_velocity
+            end_flow = area*end_velocity
+            mean_flow = np.mean([start_flow,end_flow])
+            outgoing_flow += mean_flow
+
+            outlet_pid = self.getfem_handler_1D.node_point_ref[outlet_id]
+            O2_value = self.mat_handler.solution_oxygen["ovx"][outlet_pid]
+            outgoing_o2 += O2_value*mean_flow
+
         
 
+        delta_p = self.getfem_handler_1D.pressure_inlet - self.getfem_handler_1D.pressure_outlet
 
+        resistance = delta_p / incoming_flow
+        solubility_O2 = self.config.config_access["1D_CONDITIONS"]["solubility_O2"]
+        P_O2_in = self.config.config_access["1D_CONDITIONS"]["P_O2_in"]
+        oxygen_concentration = solubility_O2 * P_O2_in
+        oxygen_flow = incoming_flow*oxygen_concentration
+        global_o2_mean = self.calculate_global_oxygen_mean()
+        global_VEGF_mean = self.calculate_global_vegf_mean()
+
+        statistical_dict = {"radii":list(vessel_radii.values()),\
+                            "lengths":list(vessel_length.values()),\
+                            "oxygens":list(vessel_oxygen.values()),\
+                            "flows":list(vessel_flow.values()),\
+                            "vascular_density":[luminal_volume,tissue_volume,vascular_densisty],\
+                            "num_vessels":num_vessels,\
+                            "num_bifurcations":num_bifurcations,\
+                            "inlet_pressure":self.getfem_handler_1D.pressure_inlet,\
+                            "outlet_pressure":self.getfem_handler_1D.pressure_outlet,\
+                            "hydraulic_resist":resistance,\
+                            "incoming_flow":incoming_flow,\
+                            "outgoing_flow":outgoing_flow,\
+                            "incoming_oxygen":oxygen_flow,\
+                            "outgoing_oxygen":outgoing_o2,\
+                            "global_oxygen_mean":global_o2_mean,\
+                            "global_VEGF_mean":global_VEGF_mean,\
+                            "age":self.age}
+        
+        if save:
+            # Convert NumPy arrays within lists to lists
+            for key, value in statistical_dict.items():
+                if isinstance(value, list):
+                    for i, item in enumerate(value):
+                        if isinstance(item, np.ndarray):
+                            statistical_dict[key][i] = item.tolist()
+
+            # Define the file path where you want to save the JSON file
+            case = self.config.growth_case
+            file_path = "./"+self.filepath+"/statistic_results/"+f"case_{case}/vascular_statistics"
+            if not generation is None:
+                file_path += f"_{generation}"
+            file_path += ".json"
+
+            # Write the dictionary to a JSON file
+            with open(file_path, 'w') as json_file:
+                json.dump(statistical_dict, json_file)
+        
+        return statistical_dict
 
 
 

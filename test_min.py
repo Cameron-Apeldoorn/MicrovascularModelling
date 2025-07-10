@@ -1,51 +1,110 @@
+import numpy as np
+import os
 import matplotlib.pyplot as plt
 
-# Given list of values (first list)
-values = [0.31307339668273926, 0.38506317138671875, 0.42319560050964355, 0.4707908630371094, 
-          0.5184202194213867, 0.5600779056549072, 0.6068346500396729, 0.659832239151001, 
-          0.7009973526000977, 0.759136438369751, 0.7985773086547852, 0.9201793670654297, 
-          0.8895957469940186, 0.9280188083648682, 0.97013258934021, 1.017019271850586, 
-          1.064307689666748, 1.3170115947723389, 1.359079360961914, 1.4069280624389648, 
-          1.7666492462158203, 1.7873115539550781, 1.8030650615692139, 1.8078958988189697, 
-          1.8192267417907715, 1.8356702327728271, 1.846066951751709, 1.856048583984375, 
-          1.8752450942993164, 1.9003667831420898, 1.9026522636413574, 1.918614387512207, 
-          1.9392836093902588, 1.9566359519958496, 1.9551782608032227, 1.9581913948059082, 
-          1.9851081371307373, 1.9933068752288818, 2.0035576820373535, 2.024660587310791, 
-          2.0270657539367676, 2.0546276569366455, 2.0677289962768555, 2.086648941040039, 
-          2.0864932537078857, 2.0869500637054443, 2.1191201210021973, 2.127021074295044, 
-          2.1444430351257324, 2.153472423553467, 2.175797700881958, 2.1883058547973633, 
-          2.199376344680786, 2.21549654006958, 2.207097291946411, 2.246965169906616, 
-          2.237616539001465, 2.246234178543091, 2.2774200439453125, 2.274542808532715, 
-          1.5117037296295166]
+def main():
+    # x_min = 0.5
+    # x_max = 4.2
+    # x = np.linspace(0.5,x_max,100)
+    # y_min = 0.66666666666666666667
+    # y_max = 1.5
+    # p = 0.6
 
-# Second list of values
-values_2 = [0.30625367164611816, 0.3215169906616211, 0.32203006744384766, 0.32572388648986816, 
-            0.32318830490112305, 0.3251183032989502, 0.3238382339477539, 0.3271596431732178, 
-            0.3242671489715576, 0.3231205940246582, 0.3249948024749756, 0.32643771171569824, 
-            0.3486959934234619, 0.3270683288574219, 0.32504963874816895, 0.33052611351013184, 
-            0.32750988006591797, 0.6117839813232422, 0.3513152599334717, 0.3392512798309326, 
-            1.1979506015777588, 0.33006715774536133, 0.3311629295349121, 0.3298470973968506, 
-            0.333953857421875, 0.3362433910369873, 0.33263397216796875, 0.3321819305419922, 
-            0.33034729957580566, 0.3303821086883545, 0.3305845260620117, 0.33077025413513184, 
-            0.33875203132629395, 0.3332059383392334, 0.3325631618499756, 0.33010411262512207, 
-            0.32958412170410156, 0.33096837997436523, 0.33147120475769043, 0.3359224796295166, 
-            0.3297910690307617, 0.33470964431762695, 0.33030200004577637, 0.33069634437561035, 
-            0.33215880393981934, 0.33155393600463867, 0.3323657512664795, 0.33635449409484863, 
-            0.3295924663543701, 0.330289363861084, 0.33405137062072754, 0.330352783203125, 
-            0.3306446075439453, 0.3332798480987549, 0.3329291343688965, 0.3312191963195801, 
-            0.32990384101867676, 0.33353281021118164, 0.332505464553833, 0.3317122459411621, 
-            0.15442204475402832]
+    # log_min = np.log10(x_min)
+    # log_max = np.log10(x_max)
+    # log_x = np.log10(x)
+    # normalized = (log_x - log_min) / (log_max - log_min)
+    # y = y_min + (y_max - y_min) * (normalized)
 
-# Generating positions for both lists
-positions = list(range(len(values)))
-positions_2 = list(range(len(values_2)))
+    # # Plotting
+    # plt.figure(figsize=(8, 5))
+    # plt.plot(x, y, label='Ratio update factor', color='blue', linewidth=2)
 
-# Plotting both graphs
-plt.figure(figsize=(10,6))
-plt.plot(positions, values, marker='o', linestyle='-', color='b', label='Old Approach')
-plt.plot(positions_2, values_2, marker='o', linestyle='-', color='r', label='New Approach')
-plt.title('Plot of Growth Steps vs. Visualization Time')
-plt.xlabel('Growth Steps')
-plt.ylabel('Visualization Time (s)')
-plt.grid(True)
-plt.show()
+    # # Axis labels and limits
+    # plt.xlabel('VEGF Concentration', fontsize=12)
+    # plt.ylabel('Ratio update factor', fontsize=12)
+    # # plt.xlim(x_min, x_max)
+    # # plt.ylim(min(pressure_drop_mmHg), max(pressure_drop_mmHg))
+
+    # # Grid and legend
+    # plt.grid(True, linestyle='--', alpha=0.6)
+    # plt.legend()
+    # plt.tight_layout()
+
+    # # Show plot
+    # output_dir = "./diagrams/temp"
+    # os.makedirs(output_dir, exist_ok=True)
+    # file_name = f"metabolic_feedback_ratio_update.png"
+    # save_path = os.path.join(output_dir, file_name)
+    # plt.savefig(save_path)
+    # print(f"Saving Figure to {save_path}")
+    # plt.close()
+
+    def pries_viscosity(haematocrit_discharge, radius, temperature=37):
+        #basic establishing coefficients
+        H = haematocrit_discharge
+        diameter = 2 * radius
+        #chain of viscosity calculations
+        viscosity_water_0 = 1.808 #centipoise viscosity at 0 degrees celcius
+        viscosity_ref = 1.8*viscosity_water_0/(1+0.0337*temperature+0.00022*temperature*temperature) #reference viscosity adjusting from water to blood
+        #viscosity_nominal = viscosity_ref*(6*np.exp(-0.085*diameter)+3.2-2.44*np.exp(-0.06*np.power(diameter, 0.645))) #value of a nominal viscosity with H=0.45
+        viscosity_nominal_ref = (6*np.exp(-0.085*diameter)+3.2-2.44*np.exp(-0.06*np.power(diameter, 0.645)))
+        C11 = (0.8+np.exp(-0.075*diameter)) #C is a diameter dependent parameter
+        C12 = (-1+1/(1+np.power(diameter, 12)*1e-11))
+        C1 = C11*C12
+        C2 = 1/(1+np.power(diameter, 12)*1e-11)
+        C = C1 + C2
+        
+        #V1 = (viscosity_nominal/viscosity_ref)-1
+        V1 = (viscosity_nominal_ref)-1
+        # self.logger.log(f"H: {H}, C: {C}")
+        V2_top = np.power(1-H,C)-1
+        V2_bot = np.power(1-0.45,C)-1
+        V2 = (V2_top)/(V2_bot)
+        V3 = np.power((diameter/(diameter-1.1)),2)
+        
+        relative_viscosity = ((1+V1*V2*V3)*V3)
+        viscosity_vessel = viscosity_ref*relative_viscosity
+
+        return viscosity_vessel
+
+    haematocrit_range = np.linspace(0.2,0.8,101)
+    diameter_range = np.linspace(5,15,101)
+
+    # Create mesh for plotting (H on one axis, D on the other)
+    D_grid, H_grid = np.meshgrid(diameter_range, haematocrit_range, indexing='ij')
+
+    # Compute Z-values
+    Z = np.zeros_like(D_grid)
+    for i in range(D_grid.shape[0]):
+        for j in range(D_grid.shape[1]):
+            Z[i, j] = pries_viscosity(H_grid[i, j], D_grid[i, j] / 2) * 1e-3
+
+    # Plot
+    fig = plt.figure(figsize=(8, 6))
+    ax = fig.add_subplot(111, projection='3d')
+    ax.view_init(elev=15)
+
+    surf = ax.plot_surface(
+        D_grid, H_grid, Z,
+        cmap='viridis',
+        edgecolor='k',
+        alpha=0.85
+    )
+
+    ax.set_ylabel('Discharge Haematocrit (%)')
+    ax.set_xlabel('Diameter (μm)')
+    ax.set_zlabel('Viscosity (Pa s)')
+    fig.colorbar(surf, shrink=0.5, aspect=10)
+
+    plt.tight_layout()
+    output_dir = "./diagrams/temp"
+    os.makedirs(output_dir, exist_ok=True)
+    file_name = f"Viscosity Profile.png"
+    save_path = os.path.join(output_dir, file_name)
+    plt.savefig(save_path)
+    print(f"Saving Figure to {save_path}")
+    plt.close()
+
+if __name__ == "__main__":
+    main()

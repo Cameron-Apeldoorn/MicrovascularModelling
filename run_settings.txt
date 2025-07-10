@@ -1,5 +1,5 @@
-max_instances=25
+max_instances=10
 program_name="test_min6.py"
 sub_config_files=(
-  "vegf_bifurcation"
+  "single_growth"
 )

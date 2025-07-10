@@ -8,11 +8,13 @@ import sys
 def main():
     config_file = "vegf_anastomosis"
     growth_case = 188
+    age = 0
     ratio = float(sys.argv[1])
     growth_case = int(sys.argv[2])
 
     config_string = "./config/Cases/"+ config_file +".json"
     config = Config.load_config(config_string)
+    config.set_age_to_load(age)
     config.set_growth_case(growth_case)
     config.config_access["RUN_PARAMETERS"]["output_path"] = "./outputs/FLOW_VOLUME_TEST"
     config.test_name = f"ratio_{ratio}"
@@ -23,16 +25,16 @@ def main():
 
     def make_tree_baseline():
         my_tree = Tree()
-        N0 = my_tree.add_inlet([0,2.5e-4,2.5e-4],0)
-        N1 = my_tree.add_node([0.8e-4,2.5e-4,2.5e-4],1)
-        N2 = my_tree.add_node([1.6e-4,2.5e-4,2.5e-4],2)
-        N3 = my_tree.add_node([2.5e-4,2.5e-4,2.5e-4],3)
-        N4 = my_tree.add_node([2.5e-4,1.6e-4,2.5e-4],4)
-        N5 = my_tree.add_node([2.5e-4,0.8e-4,2.5e-4],5)
-        N6 = my_tree.add_outlet([2.5e-4,0e-4,2.5e-4],6)
-        N7 = my_tree.add_node([2.5e-4,2.5e-4,1.6e-4],7)
-        N8 = my_tree.add_node([2.5e-4,2.5e-4,0.8e-4],8)
-        N9 = my_tree.add_outlet([2.5e-4,2.5e-4,0e-4],9)
+        N0 = my_tree.add_inlet([0,0.5e-4,0.5e-4],0)
+        N1 = my_tree.add_node([1.5e-4,0.5e-4,0.5e-4],1)
+        N2 = my_tree.add_node([3.0e-4,0.5e-4,0.5e-4],2)
+        N3 = my_tree.add_node([4.5e-4,0.5e-4,0.5e-4],3)
+        N4 = my_tree.add_node([4.5e-4,2.0e-4,0.5e-4],4)
+        N5 = my_tree.add_node([4.5e-4,3.5e-4,0.5e-4],5)
+        N6 = my_tree.add_outlet([4.5e-4,5.0e-4,0.5e-4],6)
+        N7 = my_tree.add_node([4.5e-4,0.5e-4,2.0e-4],7)
+        N8 = my_tree.add_node([4.5e-4,0.5e-4,3.5e-4],8)
+        N9 = my_tree.add_outlet([4.5e-4,0.5e-4,5.0e-4],9)
 
         S0 = my_tree.add_segment(N0,N1,0)
         S1 = my_tree.add_segment(N1,N2,1)
@@ -49,9 +51,11 @@ def main():
     
     my_tree = make_tree_baseline()
     my_tree.apply_maximum_segment_length(5e-6)
+    
+    if age != 0:
+        my_tree =  Tree.load_from_config(config,True,age)
 
-
-    mesh_cells = config.config_access["3D_CONDITIONS"]["num_cells"]
+    mesh_cells = config.config_access["3D_CONDITIONS"]["num_cells"] + 1
     tissue_handler = TissueHandler()
     tissue_handler.add_tissue([0,5e-4],[0,5e-4],[0,5e-4],[mesh_cells,mesh_cells,mesh_cells]) # type: ignore
     x,y,z = tissue_handler.current_tissue().tissue_limits()
@@ -72,10 +76,9 @@ def main():
     growth_handler = GrowthHandler(my_tree, mat_handler, solver, tissue_handler.current_tissue(), config)
 
     growth_handler.set_inlet_pressure_for_flow_volume_ratio(ratio)
-    age = 0
-    max_iter = 3
+    max_iter = 1
     config.logger.log("ENTERING GROWTH LOOP")
-    num_loops = 10
+    num_loops = 40
     for loops in range(num_loops):
         for i in range(max_iter):
             mat_handler.reset_system()
@@ -109,7 +112,8 @@ def main():
             growth_handler = GrowthHandler(my_tree, mat_handler, solver, tissue_handler.current_tissue(), config)
 
             getfem_handler_1D.set_inlet_pressure(new_pressure)
-            
+            config.set_age_to_load(age)
+            my_tree.save_from_config(config)
             config.logger.log("ENDING GROWTH STEP")
             
             

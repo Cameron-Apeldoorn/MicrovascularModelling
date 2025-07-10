@@ -1005,6 +1005,7 @@ class MatrixHandler(Tree):
             self.fedback_vegf = True
             
         self.matrix_type = current_state
+        self.set_force_recalculate(True)
 
     def reset_system(self):
         self.tree._set_node_and_segement_numbers_by_bfs()
@@ -1609,8 +1610,8 @@ class MatrixSolver(MatrixHandler):
                     self.logger.log(f"  Haematocrit Capping: {flag_history[-momentum_period:]:}")
                     self.logger.log(f"  Should momentum be reduced: {trigger==1}")
                     self.logger.log(f"  Tolerance to reach: {tolerance:.3g}")
-                    self.logger.log(f"  Current Haemodynamic Value: {sum_norm_diff:.3g}")
-                    self.logger.log(f"  Current Haematocrit Value: {norm_diff_hx:.3g}")
+                    self.logger.log(f"  Current Haemodynamic Error: {sum_norm_diff:.3g}")
+                    self.logger.log(f"  Current Haematocrit Error: {norm_diff_hx:.3g}")
                     self.logger.log("###############################################################")
 
             # Update the iteration count and previous values
@@ -1743,8 +1744,8 @@ class MatrixSolver(MatrixHandler):
                     self.logger.log(f"  Haematocrit Capping: {flag_history[-momentum_period:]:}")
                     self.logger.log(f"  Should momentum be reduced: {trigger==1}")
                     self.logger.log(f"  Tolerance to reach: {tolerance:.3g}")
-                    self.logger.log(f"  Current Haemodynamic Value: {sum_norm_diff:.3g}")
-                    self.logger.log(f"  Current Haemodynamic Value: {norm_diff_hx:.3g}")
+                    self.logger.log(f"  Current Haemodynamic Error: {sum_norm_diff:.3g}")
+                    self.logger.log(f"  Current Haemodynamic Error: {norm_diff_hx:.3g}")
                     self.logger.log("###############################################################")
 
 
@@ -1803,6 +1804,9 @@ class MatrixSolver(MatrixHandler):
             # Compute the sum of the normalized differences
             sum_norm_diff.append(norm_diff_otx + norm_diff_ovx)
 
+             # Set the Decaying Diffusivitiy term using the 1D error term
+            self._mat_handler.getfem_handler_1D.set_decaying_diffusivity(min(sum_norm_diff),iteration)
+
             # Compute the convergence rate
             convergence_rate = sum_norm_diff[-1] / previous_update_norm if iteration > 0 else np.inf # type: ignore
 
@@ -1849,7 +1853,7 @@ class MatrixSolver(MatrixHandler):
                     self.logger.log(f"  Oxygen Convergence: {[f'{x:.3g}' for x in convergence_rates[-momentum_period:]]}")
                     self.logger.log(f"  Should momentum be reduced: {trigger==1}")
                     self.logger.log(f"  Tolerance to reach: {tolerance:.3g}")
-                    self.logger.log(f"  Current Oxygen Value: {sum_norm_diff[-1]:.3g}")
+                    self.logger.log(f"  Current Oxygen Error: {sum_norm_diff[-1]:.3g}")
                     self.logger.log("###############################################################")
 
 
@@ -1882,18 +1886,19 @@ class MatrixSolver(MatrixHandler):
         return sum_norm_diff, convergence_rates # type: ignore
 
 
-    def iterative_solve_vegf(self, tolerance=1e-6, max_iterations = 100, alpha=1, save=False, save_interval=10, save_specific:List[int]=[])-> Tuple[float,List[float]]:
+    def iterative_solve_vegf(self, tolerance=1e-6, max_iterations = 100, alpha=1, save=False, save_interval=10, save_specific:List[int]=[], verbose=True)-> Tuple[float,List[float]]:
         iteration = 0
         sum_norm_diff = []
         convergence_rates = []
         start_time = time.time()
-
-        self.logger.log("###############################################################")
-        self.logger.log("Beginning Picard for VEGF:")
-        self.logger.log(f"  Maximum Iterations = {max_iterations}")
-        self.logger.log(f"  VEGF Tolerance = {tolerance}")
-        self.logger.log(f"  VEGF Relaxation Rate = {alpha}")
-        self.logger.log("###############################################################")
+        
+        if verbose:
+            self.logger.log("###############################################################")
+            self.logger.log("Beginning Picard for VEGF:")
+            self.logger.log(f"  Maximum Iterations = {max_iterations}")
+            self.logger.log(f"  VEGF Tolerance = {tolerance}")
+            self.logger.log(f"  VEGF Relaxation Rate = {alpha}")
+            self.logger.log("###############################################################")
 
         while iteration < max_iterations:
             # Perform the haemodynamic solve and get the normalized difference
@@ -1910,12 +1915,13 @@ class MatrixSolver(MatrixHandler):
                 convergence_rates.append(convergence_rate)
 
             # Print statistics for the current iteration
-            self.logger.log("###############################################################")
-            self.logger.log(f"Iteration {iteration + 1}:")
-            self.logger.log(f"  norm_diff_vtx = {norm_diff_vtx:.6g}")
-            self.logger.log(f"  Norm of VEGF Update = {sum_norm_diff[-1]:.6g}")
-            self.logger.log(f"  Convergence Rate VEGF = {convergence_rate:.6g}")
-            self.logger.log("###############################################################")
+            if verbose:
+                self.logger.log("###############################################################")
+                self.logger.log(f"Iteration {iteration + 1}:")
+                self.logger.log(f"  norm_diff_vtx = {norm_diff_vtx:.6g}")
+                self.logger.log(f"  Norm of VEGF Update = {sum_norm_diff[-1]:.6g}")
+                self.logger.log(f"  Convergence Rate VEGF = {convergence_rate:.6g}")
+                self.logger.log("###############################################################")
 
             # Check if the end condition is satisfied
             if sum_norm_diff[-1] <= tolerance:
@@ -1942,12 +1948,13 @@ class MatrixSolver(MatrixHandler):
         total_time = time.time() - start_time
 
         # Print the summary statistics
-        self.logger.log("###############################################################")
-        self.logger.log("Summary:")
-        self.logger.log(f"  Iterations: {iteration + 1}")
-        self.logger.log(f"  Average Convergence Rate VEGF: {average_convergence_rate:.6g}")
-        self.logger.log(f"  Total Computational Time: {total_time:.6g} seconds")
-        self.logger.log("###############################################################")
+        if verbose:
+            self.logger.log("###############################################################")
+            self.logger.log("Summary:")
+            self.logger.log(f"  Iterations: {iteration + 1}")
+            self.logger.log(f"  Average Convergence Rate VEGF: {average_convergence_rate:.6g}")
+            self.logger.log(f"  Total Computational Time: {total_time:.6g} seconds")
+            self.logger.log("###############################################################")
 
         return sum_norm_diff, convergence_rates # type: ignore
 

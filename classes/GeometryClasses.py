@@ -1,15 +1,19 @@
 import json
+import csv
 from os.path import join as os_path_join
 import copy
 import numpy as np # type: ignore
 import pyvista as pv # type: ignore
 import matplotlib as plt # type: ignore
+import networkx as nx # type: ignore
 from scipy.integrate import simpson # type: ignore
 from scipy.spatial import distance # type: ignore
 from operator import length_hint
 from typing import List, Dict, Tuple, Union
 from classes.ConfigClass import Config
+from collections import defaultdict, deque
 import concurrent.futures
+import heapq
 
 
 class Node:
@@ -109,11 +113,11 @@ class Node:
             self.node_id = node_id
 
         if spatial_location[0] < Node.__X_LIM[0] or spatial_location[0] > Node.__X_LIM[1]:
-            raise ValueError("The x coordinate of this node is not within the spatial limits")
+            raise ValueError(f"The x coordinate of this node ({spatial_location[0]}) is not within the spatial limits ({Node.__X_LIM})")
         elif spatial_location[1] < Node.__Y_LIM[0] or spatial_location[1] > Node.__Y_LIM[1]:
-            raise ValueError("The y coordinate of this node is not within the spatial limits")
+            raise ValueError(f"The y coordinate of this node ({spatial_location[1]}) is not within the spatial limits ({Node.__Y_LIM})")
         elif spatial_location[2] < Node.__Z_LIM[0] or spatial_location[2] > Node.__Z_LIM[1]:
-            raise ValueError("The z coordinate of this node is not within the spatial limits")
+            raise ValueError(f"The z coordinate of this node ({spatial_location[2]}) is not within the spatial limits ({Node.__Z_LIM})")
         else:
             self.spatial_location = spatial_location
 
@@ -310,8 +314,8 @@ class Segment:
     """
 
     __SEGMENT_COUNT = 0
-    __DEFAULT_RADIUS = 6e-6
-    __RADIUS_RANGE = [2e-6, 30e-6]
+    __DEFAULT_RADIUS = 3e-6
+    __RADIUS_RANGE = [0, 30e-6]
 
     def __init__(self, segment_id:int, radius:float, node_1_id:int, node_2_id:int):
         """
@@ -632,7 +636,7 @@ class Tissue:
     __Z_LIM = [0, 100]
     __TISSUE_COUNT = 0
 
-    def __init__(self, x_values: List[float], y_values: List[float], z_values: List[float], num_cells: int, cell_type: int = 0, tissue_id: int = None): # type: ignore
+    def __init__(self, x_values: List[float], y_values: List[float], z_values: List[float], num_cells: int, config:Config=None, cell_type: int = 0, tissue_id: int = None): # type: ignore
         """
         Initializes a Tissue object with specified coordinates, number of cells, and cell type.
 
@@ -651,6 +655,12 @@ class Tissue:
         self.define_box(x_values, y_values, z_values)
         self.num_cells = num_cells
         self._cell_type = cell_type
+        if config is None:
+            self.config = None
+            self.logger = None
+        else:
+            self.config = config
+            self.logger = config.logger
 
     @classmethod
     def increment_count(cls, amount: int = 1):
@@ -719,7 +729,7 @@ class Tissue:
         :param num_cells: A list of integers specifying the number of cells in the tissue mesh in each of the cardinal directions.
         :param cell_type: An int specifying the type of cells making up the mesh of the tissue (default is 0, Tetrahedron).
         """
-        self.num_cell = num_cells
+        self.num_cells = num_cells
         self._cell_type = cell_type
 
     def bottom_corner(self) -> List[float]:
@@ -759,8 +769,496 @@ class Tissue:
         corner1 = np.array(self.bottom_corner())
         corner2 = np.array(self.top_corner())
         point = np.array(point)
+        tol = 1e-10
 
-        return np.all(np.logical_and(corner1 <= point, point <= corner2))
+        # Ensure corners are ordered correctly
+        min_corner = np.minimum(corner1, corner2)
+        max_corner = np.maximum(corner1, corner2)
+
+        # Check if the point is within the bounding box
+        return np.all(np.logical_and(min_corner + tol <= point, point <= max_corner - tol))
+    
+    def get_tissue_volume(self):
+        """
+        Returns the volume of the tissue in m3.
+
+        :return: Float representing the tissue volume.
+        """
+        corner1 = np.array(self.bottom_corner())
+        corner2 = np.array(self.top_corner())
+
+        volume = np.abs((corner2[0]-corner1[0])*(corner2[1]-corner1[1])*(corner2[2]-corner1[2]))
+
+        return volume
+    
+    def generate_subdomain(self,volume_percentage=25., gaussian_bias=False):
+        """
+        Generates a random subdomain box within a given domain.
+
+        Parameters:
+        - volume_percentage: float, the volume percentage of the domain that the subdomain should occupy (0 < volume_percentage <= 100).
+        - gaussian_bias: bool, if True, centers of subdomains are biased towards the domain center using a Gaussian distribution.
+
+        Returns:
+        - subdomain_corners: tuple of two points (min_corner, max_corner) defining the subdomain.
+        """
+        min_corner = np.array(self.bottom_corner())
+        max_corner = np.array(self.top_corner())
+
+        x_min = min_corner[0]
+        y_min = min_corner[1]
+        z_min = min_corner[2]
+
+        x_max = max_corner[0]
+        y_max = max_corner[1]
+        z_max = max_corner[2]
+
+        # Calculate domain size and center
+        dx, dy, dz = x_max - x_min, y_max - y_min, z_max - z_min
+        domain_center = (x_min + dx / 2, y_min + dy / 2, z_min + dz / 2)
+
+        # Calculate subdomain dimensions
+        domain_volume = dx * dy * dz
+        subdomain_volume = volume_percentage / 100 * domain_volume
+        sub_dx = (subdomain_volume ** (1 / 3)) * (dx / (dx * dy * dz) ** (1 / 3))
+        sub_dy = (subdomain_volume ** (1 / 3)) * (dy / (dx * dy * dz) ** (1 / 3))
+        sub_dz = (subdomain_volume ** (1 / 3)) * (dz / (dx * dy * dz) ** (1 / 3))
+
+        # Determine subdomain center
+        if gaussian_bias:
+            # Generate center coordinates using a Gaussian distribution centered at the domain center
+            cx = np.clip(np.random.normal(domain_center[0], dx / 6), x_min + sub_dx / 2, x_max - sub_dx / 2)
+            cy = np.clip(np.random.normal(domain_center[1], dy / 6), y_min + sub_dy / 2, y_max - sub_dy / 2)
+            cz = np.clip(np.random.normal(domain_center[2], dz / 6), z_min + sub_dz / 2, z_max - sub_dz / 2)
+        else:
+            # Uniform random sampling of the center
+            cx = np.random.uniform(x_min + sub_dx / 2, x_max - sub_dx / 2)
+            cy = np.random.uniform(y_min + sub_dy / 2, y_max - sub_dy / 2)
+            cz = np.random.uniform(z_min + sub_dz / 2, z_max - sub_dz / 2)
+
+        # Calculate subdomain corners
+        sx_min, sx_max = cx - sub_dx / 2, cx + sub_dx / 2
+        sy_min, sy_max = cy - sub_dy / 2, cy + sub_dy / 2
+        sz_min, sz_max = cz - sub_dz / 2, cz + sub_dz / 2
+
+        lower_corner = [sx_min, sy_min, sz_min]
+        upper_corner = [sx_max, sy_max, sz_max]
+
+        subdomain = tuple(lower_corner), tuple(upper_corner)
+
+        return subdomain
+    
+    def sample_subdomain_elements(self,tree,subdomain_corners):
+        """
+        Samples Nodes and Segments within the given subdomain.
+
+        Parameters:
+        - Tree: A tree object containing dictionaries of the Node and Segment information
+        - subdomain_corners: tuple of two points (min_corner, max_corner) defining the subdomain.
+
+        Returns:
+        - subdomain_nodes: dictionary of Nodes within the subdomain.
+        - subdomain_segments: dictionary of Segments fully contained within the subdomain.
+        """
+        min_corner, max_corner = np.array(subdomain_corners[0]), np.array(subdomain_corners[1])
+        nodes = tree.node_dict
+        segments = tree.segment_dict
+
+        # Filter nodes within the subdomain
+        subdomain_nodes = {
+            node_id: node for node_id, node in nodes.items()
+            if np.all(min_corner <= node.location()) and np.all(node.location() <= max_corner)
+        }
+
+        # Filter segments where both nodes are in the subdomain
+        subdomain_segments = {
+            segment_id: segment
+            for segment_id, segment in segments.items()
+            if segment.node_1_id in subdomain_nodes and segment.node_2_id in subdomain_nodes
+        }
+
+        return subdomain_nodes, subdomain_segments
+    
+    def get_domain_network(self,tree):
+        """
+        This function converts the tree into a graph structure and then retrieves the segment IDs associated with each individual vessel segment
+        
+        :return: A tuple containing:
+                - associated_vessels_dict: A dictionary mapping each vessel ID to its corresponding segment {vessel_id:list of segment ids}.
+                - adjacency_dict: A dictionary mapping each vessel ID to a set of adjacent vessel IDs {vessel_id:list of vessel ids}..
+        """
+        graph = GraphRepresentation()
+        graph.build_undirected(tree)
+        associated_vessels_dict, adjacency_dict = graph.get_vessels()
+
+        return associated_vessels_dict, adjacency_dict
+    
+    def extract_subdomain_networks(self, tree, subdomain_segments_dict):
+
+        gobal_vessel_dict, global_adjacency_dict = self.get_domain_network(tree)
+
+        segment_list = list(subdomain_segments_dict.keys())
+        # Convert segment_list to a set for fast lookup
+        segment_set = set(segment_list)
+        
+        # Filter the vessel dictionary
+        reduced_vessel_dict = {
+            vessel_id: [seg for seg in segments if seg in segment_set]
+            for vessel_id, segments in gobal_vessel_dict.items()
+        }
+        
+        # Remove empty vessels
+        reduced_vessel_dict = {v_id: segs for v_id, segs in reduced_vessel_dict.items() if segs}
+        
+        # Extract remaining and removed vessel IDs
+        remaining_vessels = list(reduced_vessel_dict.keys())
+        removed_vessels = [v_id for v_id in gobal_vessel_dict if v_id not in reduced_vessel_dict]
+
+         # Convert remaining_vessels to a set for fast lookup
+        remaining_set = set(remaining_vessels)
+        
+        # Filter the adjacency list to keep only remaining vessels
+        filtered_adjacency_dict = {
+            vessel_id: [adj for adj in adj_list if adj in remaining_set]
+            for vessel_id, adj_list in global_adjacency_dict.items()
+            if vessel_id in remaining_set  # Only keep keys that are still valid vessels
+        }
+
+        visited = set()
+        network_dict = {}
+        network_id = 0
+
+        def bfs(start_vessel):
+            """Breadth-First Search to find all vessels in the same connected component."""
+            queue = deque([start_vessel])
+            network_vessels = {}
+
+            while queue:
+                vessel = queue.popleft()
+                if vessel in visited:
+                    continue
+                visited.add(vessel)
+                network_vessels[vessel] = reduced_vessel_dict[vessel]  # Store vessel and its segments
+                
+                for neighbor in filtered_adjacency_dict.get(vessel, []):
+                    if neighbor not in visited:
+                        queue.append(neighbor)
+
+            return network_vessels
+
+        # Find all connected components
+        for vessel in filtered_adjacency_dict:
+            if vessel not in visited:
+                network_vessels = bfs(vessel)
+                if network_vessels:
+                    network_dict[network_id] = network_vessels
+                    network_id += 1
+
+        return network_dict
+
+
+        
+
+    
+    # def classify_subdomain_networks(self, subdomain_nodes, subdomain_segments):
+    #     """
+    #     Classifies Nodes and Segments in a Subdomain into disconnected networks.
+
+    #     Parameters:
+    #     - subdomain_nodes: dictionary of Nodes in the Subdomain {node_id: (x, y, z)}.
+    #     - subdomain_segments: dictionary of Segments in the Subdomain 
+    #                         {segment_id: (node1_id, node2_id, radius)}.
+
+    #     Returns:
+    #     - network_dict: dictionary of disconnected networks in the form
+    #                     {network_id: [network_nodes, network_segments]}.
+    #     """
+    #     # Create a graph from the Nodes and Segments
+    #     G = nx.Graph()
+    #     G.add_nodes_from(subdomain_nodes.keys())  # Add nodes
+    #     G.add_edges_from((segment.node_1_id, segment.node_2_id) for _,segment in subdomain_segments.items())  # Add edges
+
+    #     # Find connected components
+    #     connected_components = list(nx.connected_components(G))
+    #     network_dict = {}
+
+    #     for network_id, component_nodes in enumerate(connected_components):
+    #         # Get nodes and segments for the current connected component
+    #         component_nodes = set(component_nodes)
+    #         component_segments = {
+    #             seg_id: seg_data
+    #             for seg_id, seg_data in subdomain_segments.items()
+    #             if seg_data.node_1_id in component_nodes and seg_data.node_2_id in component_nodes
+    #         }
+
+    #         # Store the network in the dictionary
+    #         network_dict[network_id] = [
+    #             {node_id: subdomain_nodes[node_id] for node_id in component_nodes},  # Network nodes
+    #             component_segments,  # Network segments
+    #         ]
+
+    #     return network_dict
+    
+    # def classify_vessels(self, network_dict):
+    #     """
+    #     Classifies segments in each network into vessels.
+
+    #     Parameters:
+    #     - network_dict: dictionary of the form {network_id: [network_nodes, network_segments]}.
+    #     - network_nodes: dictionary {node_id: (x, y, z)}.
+    #     - network_segments: dictionary {segment_id: (node1_id, node2_id, radius)}.
+
+    #     Returns:
+    #     - vesselized_network_dict: dictionary of the form {network_id: {vessel_id: list of segment_ids}}.
+    #     """
+    #     vesselized_network_dict = {}
+
+    #     for network_id, (network_nodes, network_segments) in network_dict.items():
+    #         # Build adjacency information
+    #         node_to_segments = defaultdict(list)
+    #         for segment_id, segment in network_segments.items():
+    #             node_to_segments[segment.node_1_id].append(segment_id)
+    #             node_to_segments[segment.node_2_id].append(segment_id)
+
+    #         # Identify terminal and bifurcation nodes
+    #         branch_or_terminal_nodes = {node for node, segments in node_to_segments.items() if len(segments) != 2}
+
+    #         # Initialize tracking structures
+    #         visited_segments = set()
+    #         vessels = {}
+    #         vessel_id = 0
+
+    #         def traverse_segment_chain(start_segment):
+    #             """
+    #             Traverses both directions from the start_segment until reaching a branch or terminal node.
+    #             """
+    #             chain_segments = set()  # Use a set to avoid duplication
+    #             to_visit = [start_segment]
+
+    #             while to_visit:
+    #                 current_segment = to_visit.pop()
+    #                 if current_segment in visited_segments:
+    #                     continue
+
+    #                 visited_segments.add(current_segment)
+    #                 chain_segments.add(current_segment)
+
+    #                 # Get both nodes of the current segment
+    #                 node1 = network_segments[current_segment].node_1_id
+    #                 node2 = network_segments[current_segment].node_2_id
+
+    #                 for next_node in (node1, node2):  # Explore both directions
+    #                     if next_node in branch_or_terminal_nodes:
+    #                         continue  # Stop traversal at a branch or terminal
+
+    #                     for next_segment in node_to_segments[next_node]:
+    #                         if next_segment not in visited_segments:
+    #                             to_visit.append(next_segment)
+
+    #             return list(chain_segments)
+
+    #         # Iterate through all segments and classify them into vessels
+    #         for segment_id, segment in network_segments.items():
+    #             if segment_id not in visited_segments:
+    #                 # Start a new vessel traversal
+    #                 vessel_segments = traverse_segment_chain(segment_id)
+    #                 vessels[vessel_id] = vessel_segments
+    #                 vessel_id += 1
+
+    #         # Store the vessels for the current network
+    #         vesselized_network_dict[network_id] = vessels
+
+    #     return vesselized_network_dict
+
+    def get_subdomain_vessel_statistics(self, vesselized_network_dict, tree):
+        """
+        Takes the lists of segments in the vessels of the networks of a subdomain and obtains the vascular statistics.
+
+        Parameters:
+        - vesselized_network_dict: dictionary of the form {network_id: {vessel_id: list of segment_ids}}.
+        - tree: a Tree object containing the original node and segment data.
+
+        Returns:
+        - vascular_statistics_dict: A dictionary containing the information for vascular statistics
+        - luminal_volume: A float representing the total volume of the vessels.
+        """
+        network_stats = {}
+        luminal_volume = 0
+        # Calculate the statistics for each vessel
+        for network_id, vessel_id in vesselized_network_dict.items():
+            vessel_radii = {}
+            vessel_length = {}
+            for vessel_id, segment_ids in vesselized_network_dict.items():
+                total_length = 0
+                total_radii = 0
+                for segment_id in segment_ids:
+                    length = tree.length(segment_id)
+                    total_length += length
+                    total_radii += tree.segment_dict[segment_id].radius * length
+                    luminal_volume += length * np.pi * (tree.segment_dict[segment_id].radius ** 2)
+
+                mean_radii = total_radii / total_length
+                vessel_radii[vessel_id] = mean_radii
+
+                vessel_length[vessel_id] = total_length
+
+                # self.logger.log(f"total_length = {total_length}") # type: ignore 
+
+                network_stats[network_id] = {vessel_id:[mean_radii,total_length]}
+
+        return network_stats, luminal_volume
+    
+    def sample_n_subdomains(self,n_iterations:int,subdomain_volume_percent:float,tree,generation:int=None,gaussian_bias=True,verbose=False, growth_handler=None): # type: ignore
+        """
+        Sample n subdomains obtaining the vessels of the networks of a subdomain and the resulting vascular statistics.
+
+        Parameters:
+        - n_iterations: Number of subdomains to generate and sample.
+        - subdomain_volume_percent: Percentage of volume of the domain each subdomain will occupy.
+        - tree: a Tree object containing the original node and segment data.
+        - generation: An optional int that indicates an additional generation marker in the saved files. 
+        - gaussian_bias: A Boolean indicating whether subdomains should be generated using a gaussian distribution or a uniform distribution.
+
+        Returns:
+        - collated_network_stats: A dictionary containing the information for vascular statistics.
+        - collated_luminal_volumes: A dictionary containing the total volume of the vessels in the subdomains.
+        - expected_subdomain_volume: A float representing the volume of each subdomain.
+        """
+        collated_network_stats = {}
+        collated_luminal_volumes = {}
+        expected_subdomain_volume = (subdomain_volume_percent/100) * self.get_tissue_volume()
+        subdomain_boundaries = []
+        subdomain_points = {}
+        subdomain_tissue_data = {}
+
+        for i in range(n_iterations):
+            luminal_volume = 0
+            collated_network_stats[i] = {}
+            subdomain = self.generate_subdomain(subdomain_volume_percent,True)
+            subdomain_boundaries.append([subdomain[0][0], subdomain[1][0], 
+                  subdomain[0][1], subdomain[1][1], 
+                  subdomain[0][2], subdomain[1][2]])
+            if verbose:
+                self.logger.log(f"Subdomain {i} has boundaries ({subdomain})") # type: ignore
+            nodes, segments = self.sample_subdomain_elements(tree,subdomain)
+            # networks = self.classify_subdomain_networks(nodes, segments)
+            # vesselized_networks = self.classify_vessels(networks)
+            vesselized_networks = self.extract_subdomain_networks(tree,segments)
+            
+            for network_id, vessels in vesselized_networks.items():
+                if verbose:
+                    self.logger.log(f"Network {network_id}:") # type: ignore
+                collated_network_stats[i][network_id] = {}
+                for vessel_id, vessel_segments in vessels.items():
+                    if verbose:
+                        self.logger.log(f"  Vessel {vessel_id}: {vessel_segments}") # type: ignore
+                    length_weighted_radii_sum = 0
+                    vessel_length = 0
+                    for segment_id in vessel_segments:
+                        length = tree.length(segment_id)
+                        vessel_length += length
+                        length_weighted_radii_sum += tree.segment_dict[segment_id].radius * length
+                        luminal_volume += length * np.pi * (tree.segment_dict[segment_id].radius ** 2)
+                
+                    vessel_radii = length_weighted_radii_sum / vessel_length
+                    if verbose:
+                        self.logger.log(f"  Radii {vessel_radii} | Length {vessel_length}") # type: ignore
+                    collated_network_stats[i][network_id][vessel_id] = [vessel_radii,vessel_length]
+
+            if not growth_handler is None:
+                lower_corner, upper_corner = subdomain  
+                x = np.linspace(lower_corner[0], upper_corner[0], 50)
+                y = np.linspace(lower_corner[1], upper_corner[1], 50)
+                z = np.linspace(lower_corner[2], upper_corner[2], 50)
+                X, Y, Z = np.meshgrid(x, y, z, indexing='ij')
+                grid_points = np.vstack([X.ravel(), Y.ravel(), Z.ravel()]).T
+                grid_col = np.hsplit(grid_points, 3)
+                growth_handler._get_growth_info()
+                vegf_values = growth_handler.sample_vegf_values(grid_col)
+                oxygen_values = growth_handler.sample_oxygen_values(grid_col)
+                subdomain_tissue_data.update({i:{"VEGF_Values": vegf_values,"Oxygen_Values": oxygen_values}})
+            
+            collated_luminal_volumes[i] = luminal_volume
+   
+        # Specify the output CSV filename
+        _, _, _, output_path, test_name = self.config.parse_run() # type: ignore
+        filepath = os_path_join(output_path,test_name)
+        case = self.config.growth_case # type: ignore
+        file_path = "./"+filepath+"/statistic_results/"+f"case_{case}/"
+        if gaussian_bias:
+            csv_filename = file_path+"collated_vessel_data_gauss"
+        else:
+            csv_filename = file_path+"collated_vessel_data_uniform"
+
+        if not generation is None:
+            csv_filename += f"_{generation}"
+        csv_filename += ".csv"
+
+        # Writing to CSV
+        with open(csv_filename, mode="w", newline="") as file:
+            writer = csv.writer(file)
+            
+            # Write header
+            writer.writerow(["Subdomain", "Network_ID", "Vessel_ID", "Vessel_Radii", "Vessel_Length"])
+            
+            # Write data
+            if verbose:
+                self.logger.log(collated_network_stats)  # type: ignore
+            for subdomain, data in collated_network_stats.items():
+                if isinstance(data, dict):  # Check if it's another dictionary
+                    if verbose:
+                        self.logger.log(f"Subdomain {subdomain}:")# type: ignore
+                    for network_id, vessels in data.items():
+                        if isinstance(vessels, dict):  # Check if it's another dictionary
+                            if verbose:
+                                self.logger.log(f"  Network {network_id}:") # type: ignore
+                            for vessel_id, (vessel_radius, vessel_length) in vessels.items():
+                                if verbose:
+                                    self.logger.log(f"      Vessel {vessel_id}| {vessel_radius}, {vessel_length}") # type: ignore
+                                writer.writerow([subdomain, network_id, vessel_id, vessel_radius, vessel_length])
+
+        if gaussian_bias:
+            subdomain_filename = file_path+"subdomain_data_gauss"
+        else:
+            subdomain_filename = file_path+"subdomain_data_uniform"
+        if not generation is None:
+            subdomain_filename += f"_{generation}"
+        subdomain_filename += ".csv"
+         # Writing to CSV
+        with open(subdomain_filename, mode="w", newline="") as file:
+            writer = csv.writer(file)
+            
+            # Write header
+            writer.writerow(["Subdomain", "X_min", "X_max", "Y_min", "Y_max", "Z_min", "Z_max", "Luminal_Volume", "Subdomain_volume"])
+            for i,subdomain in enumerate(subdomain_boundaries):
+                writer.writerow([i, subdomain[0], subdomain[1], subdomain[2], subdomain[3], subdomain[4], subdomain[5],\
+                                  collated_luminal_volumes[i], expected_subdomain_volume])
+        
+        if not growth_handler is None:
+            if gaussian_bias:
+                vegf_filename = file_path+"tissue_data_gauss"
+            else:
+                vegf_filename = file_path+"tissue_data_uniform"
+            if not generation is None:
+                vegf_filename += f"_{generation}"
+            vegf_filename += ".csv"
+            # Writing to CSV
+            with open(vegf_filename, mode="w", newline="") as file:
+                writer = csv.writer(file)
+                
+                # Write header
+                writer.writerow(["Subdomain", "VEGF_Values", "Oxygen_Values"])
+                
+                for subdomain, data in subdomain_tissue_data.items():
+                    vegf_values = data["VEGF_Values"]
+                    oxygen_values = data["Oxygen_Values"]
+                    
+                    for vegf, oxygen in zip(vegf_values, oxygen_values):
+                        writer.writerow([subdomain, vegf, oxygen])
+        
+
+        return collated_network_stats, collated_luminal_volumes, expected_subdomain_volume
+
 
     def __str__(self):
         """
@@ -835,7 +1333,15 @@ class TissueHandler(Tissue):
         else:
             self._tissue_age = 0
 
+        self.config = None
+
         Tissue.increment_count(self.count_tissues())
+
+
+    def set_config(self,config:Config):
+        self.config = config
+        self.logger = config.logger
+        return
 
     @staticmethod
     def to_jsons(dict: Dict[int, Tissue]) -> str:
@@ -890,7 +1396,7 @@ class TissueHandler(Tissue):
         :param tissue_id: A unique id number representing the tissue (default is None).
         :return: The tissue_id of the newly added tissue.
         """
-        temp_tissue = Tissue(x_values, y_values, z_values, num_cells, cell_type, tissue_id)
+        temp_tissue = Tissue(x_values, y_values, z_values, num_cells, self.config, cell_type, tissue_id) # type: ignore
         self.tissue_dict.update({temp_tissue.tissue_id: temp_tissue})
         Tissue.increment_count()
 
@@ -1095,24 +1601,39 @@ class Tree(Node,Segment,Junction):
         :param dict: The dict to be converted to json
         :return: The json string to be used for saving to file.
         """
+        def convert(obj):
+            # If the object is a numpy ndarray, convert it to a list
+            if isinstance(obj, np.ndarray):
+                return obj.tolist()
+            # If the object has a __dict__, return that; otherwise, use the object itself
+            return obj.__dict__ if hasattr(obj, '__dict__') else obj
+
         json_string = ''
         for key, object in dict.items():
-            json_string += json.dumps({key:object.__dict__}) 
+            # Serialize the object with the custom convert function
+            json_string += json.dumps({key: convert(object)}, default=convert)
             json_string += ";\;"
         return json_string
     
     @classmethod
-    def load_from_config(cls, config:Config):
+    def load_from_config(cls, config:Config, aged:bool=False, age=0):
         """
         Loads an instance of the tree from file.
 
         :param config: A config object which contains the filepath to the location the tree data is saved
         :return: A Tree class object loaded from file.
         """
-        node_path = config.return_filepath("node")
-        segment_path = config.return_filepath("segment")
-        junction_path = config.return_filepath("junction")
-        age = config.age_to_load
+        if aged is True:
+            config.set_age_to_load(age)
+            node_path = config.return_filepath("node",True)
+            segment_path = config.return_filepath("node",True)
+            junction_path = config.return_filepath("node",True)
+        elif aged is False:
+            age = config.age_to_load
+            node_path = config.return_filepath("node")
+            segment_path = config.return_filepath("segment")
+            junction_path = config.return_filepath("junction")
+        
         
         with open(node_path, "r") as f:
             data = json.load(f)
@@ -1143,19 +1664,22 @@ class Tree(Node,Segment,Junction):
 
         :param config: A config object which contains the filepath to the location the tree data is saved.
         """
-        node_path = config.return_filepath("node")
-        segment_path = config.return_filepath("segment")
-        junction_path = config.return_filepath("junction")
+        node_path = config.return_filepath("node",True)
+        segment_path = config.return_filepath("segment",True)
+        junction_path = config.return_filepath("junction",True)
 
         with open(node_path, "w") as f:
             save_string = self.to_jsons(self.node_dict)
             json.dump(save_string, f)
+            config.logger.log(f"Nodes Saved to {node_path}")
         with open(segment_path, "w") as f:
             save_string = self.to_jsons(self.segment_dict)
             json.dump(save_string, f)
+            config.logger.log(f"Segments Saved to {segment_path}")
         with open(junction_path, "w") as f:
             save_string = self.to_jsons(self.junction_dict)
             json.dump(save_string, f)
+            config.logger.log(f"Junctions Saved to {junction_path}")
         
 
     def add_node(self, spatial_location:List[float], node_id:int = None): # type: ignore
@@ -1510,8 +2034,6 @@ class Tree(Node,Segment,Junction):
             if np.allclose(new_node_location, node_2_loc, 1e-9):
                 if self.get_junction_on_node(node_2_id) is False:
                     seg_ids = self.get_segment_ids_on_node(node_2_id)
-                    print(f"node id: {node_2_id}")
-                    print(f"seg ids: {seg_ids}")
                     self.add_junction(node_2_id, seg_ids[0][0], seg_ids[0][1])
                 return node_2_id, [segment_id]
         else:
@@ -1520,9 +2042,7 @@ class Tree(Node,Segment,Junction):
         new_node_id = self.add_node(new_node_location)
         self.segment_dict[segment_id].node_2_id = new_node_id
 
-        self.add_segment(new_node_id,node_2_id, radius=self.segment_dict[segment_id].radius)
-        new_segment_id = next(reversed(self.segment_dict.keys()))
-
+        new_segment_id = self.add_segment(new_node_id,node_2_id, radius=self.segment_dict[segment_id].radius)
         self.add_junction(new_node_id, int(segment_id), new_segment_id)
 
         if self.node_dict[node_2_id].node_type == 2:
@@ -1535,75 +2055,7 @@ class Tree(Node,Segment,Junction):
 
         return new_node_id, [segment_id,new_segment_id]
 
-    def subdivide_segment(self, segment_id:int, new_num_segments:int):
-        """
-        Take an existing segment and seperate it into n smaller segments
-        It is recommended that you call populate_junctions after using this function. 
-
-        :param segment_id: The ID of the segment to be subdivided.
-        :param new_num_segments: The number of new segments that should result from the subdivision
-        """
-        if segment_id in self.segment_dict:
-            node_first_id = self.segment_dict[segment_id].node_1_id
-            node_last_id = self.segment_dict[segment_id].node_2_id
-        else:
-            raise ValueError("Segment ID is not valid")
-        
-        node_first_pos = self.node_dict[node_first_id].location()
-        node_last_pos = self.node_dict[node_last_id].location()
-
-        pos_list = np.linspace(node_first_pos,node_last_pos, new_num_segments+2)
-        
-        node_id_list = []
-        segment_id_list = []
-        radius = self.segment_dict[segment_id].radius
-
-        for position in range(1,len(pos_list)-1):
-            new_node_id = self.add_node(pos_list[position])
-            node_id_list.append(new_node_id)
-
-        new_segment_id = self.add_segment(node_first_id,node_id_list[0],radius=radius)
-        segment_id_list.append(new_segment_id) 
-
-        for i,node_id in enumerate(node_id_list[:-1]):
-            new_segment_id = self.add_segment(node_id_list[i],node_id_list[i+1],radius=radius)
-            segment_id_list.append(new_segment_id)
-
-        new_segment_id = self.add_segment(node_id_list[-1],node_last_id,radius=radius)
-        segment_id_list.append(new_segment_id)
-
-        self.segment_dict.pop(segment_id)
-
-        return segment_id_list
-        # if segment_id in self.segment_dict:
-        #     node_first_id = self.segment_dict[segment_id].node_1_id
-        #     node_last_id = self.segment_dict[segment_id].node_2_id
-        # else:
-        #     raise ValueError("Segment ID is not valid")
-        
-        # node_first_pos = self.node_dict[node_first_id].location()
-        # node_last_pos = self.node_dict[node_last_id].location()
-
-        # pos_list = np.linspace(node_first_pos,node_last_pos, new_num_segments+2)
-        
-        # node_id_list = [node_first_id]
-        # segment_id_list = [segment_id]
-        # radius = self.segment_dict[segment_id].radius
-
-        # for position in range(1,len(pos_list)-1):
-        #     new_node_id = self.add_node(pos_list[position])
-        #     node_id_list.append(new_node_id)
-        #     if position == 1:
-        #         self.segment_dict[segment_id].node_2_id = node_id_list[-1]
-        #     else:
-        #         new_segment_id = self.add_segment(node_id_list[-2],node_id_list[-1],radius=radius)
-        #         segment_id_list.append(new_segment_id)
-                
-        # node_id_list.append(node_last_id)
-        # new_segment_id = self.add_segment(node_id_list[-2],node_id_list[-1],radius=radius)
-        # segment_id_list.append(new_segment_id)
-
-        # return segment_id_list
+    
 
     def get_fractional_segment_position(self, segment_id:int, fraction:float) -> List[float]:
         """
@@ -1909,7 +2361,7 @@ class Tree(Node,Segment,Junction):
 
         self.junction_dict = {}
         Junction.reset_count()
-
+        return
 
     def populate_junctions(self):
         """
@@ -1939,7 +2391,7 @@ class Tree(Node,Segment,Junction):
                     else:
                         # self.visualize_geometry()
                         raise ValueError(f"Unusual number of segments ({len(segments_on_node)}) with IDs: ({segments_on_node}) connecting to internal node {node_id} found")
-
+        return
 
     def __str__(self):
         """
@@ -2013,7 +2465,8 @@ class Tree(Node,Segment,Junction):
         Returns the spatial positions of the nodes associated with a segment
 
         :param segment_id: The segment ID in question.
-        :return: The x,y,z positions of the two nodes defining the segment.
+        :return node_1_pos: The x,y,z positions of node 1
+        :return node_2_pos: The x,y,z positions of node 2
         """
         if not segment_id in self.segment_dict:
             raise ValueError(f"Segment ID {segment_id} is not valid")
@@ -2066,21 +2519,23 @@ class Tree(Node,Segment,Junction):
     def apply_maximum_segment_length(self, cell_size:float, verbose=False):
         """
         Modifies the tree to enforce a maximum segment length by subdiving segments that are too long.
+        THERE IS AN ERROR IN HERE OR IN subdivide_segment() THAT CAUSES INCORRECT CONNECTIVITY
 
         :param cell_size: The maximum allowed segment length.
         :param verbose: Boolean determining if information about the subdivision is needed.
         """
         # Create a copy of the dictionary keys before iterating
+        
         key_list = list(self.segment_dict.keys())
         any_changes = False
 
         for keys in key_list:
             current_length = self.length(keys)
             subdivisions = int(current_length // cell_size)
-            if verbose:
-                print(f"Segment {keys}, has length: {current_length}")
-                print(f"this results in {subdivisions} subdivisions given cell size: {cell_size}")
             if subdivisions > 0:
+                if verbose:
+                    print(f"Segment {keys}, has length: {current_length}")
+                    print(f"this results in {subdivisions} subdivisions given cell size: {cell_size}")
                 self.subdivide_segment(keys,subdivisions)
                 any_changes = True
                 # node_1_pos, node_2_pos = self.get_segment_node_locations(keys)
@@ -2091,8 +2546,80 @@ class Tree(Node,Segment,Junction):
 
         if any_changes:
             self._set_node_and_segement_numbers_by_bfs()
-            self.populate_junctions()
+            # self.populate_junctions()
+
         return
+
+    def subdivide_segment(self, segment_id:int, new_num_segments:int):
+        """
+        Take an existing segment and seperate it into n smaller segments
+        It is recommended that you call populate_junctions after using this function. 
+        THERE IS AN ERROR IN HERE OR IN apply_maximum_segment_length() THAT CAUSES INCORRECT CONNECTIVITY
+
+        :param segment_id: The ID of the segment to be subdivided.
+        :param new_num_segments: The number of new segments that should result from the subdivision
+        """
+        if segment_id in self.segment_dict:
+            node_first_id = self.segment_dict[segment_id].node_1_id
+            node_last_id = self.segment_dict[segment_id].node_2_id
+        else:
+            raise ValueError("Segment ID is not valid")
+        
+        node_first_pos = self.node_dict[node_first_id].location()
+        node_last_pos = self.node_dict[node_last_id].location()
+
+        pos_list = np.linspace(node_first_pos,node_last_pos, new_num_segments+2)
+        
+        node_id_list = []
+        segment_id_list = []
+        radius = self.segment_dict[segment_id].radius
+
+        for position in range(1,len(pos_list)-1):
+            new_node_id = self.add_node(pos_list[position])
+            node_id_list.append(new_node_id)
+
+        new_segment_id = self.add_segment(node_first_id,node_id_list[0],radius=radius)
+        segment_id_list.append(new_segment_id) 
+
+        for i,node_id in enumerate(node_id_list[:-1]):
+            new_segment_id = self.add_segment(node_id_list[i],node_id_list[i+1],radius=radius)
+            segment_id_list.append(new_segment_id)
+
+        new_segment_id = self.add_segment(node_id_list[-1],node_last_id,radius=radius)
+        segment_id_list.append(new_segment_id)
+
+        self.segment_dict.pop(segment_id)
+
+        return segment_id_list
+        # if segment_id in self.segment_dict:
+        #     node_first_id = self.segment_dict[segment_id].node_1_id
+        #     node_last_id = self.segment_dict[segment_id].node_2_id
+        # else:
+        #     raise ValueError("Segment ID is not valid")
+        
+        # node_first_pos = self.node_dict[node_first_id].location()
+        # node_last_pos = self.node_dict[node_last_id].location()
+
+        # pos_list = np.linspace(node_first_pos,node_last_pos, new_num_segments+2)
+        
+        # node_id_list = [node_first_id]
+        # segment_id_list = [segment_id]
+        # radius = self.segment_dict[segment_id].radius
+
+        # for position in range(1,len(pos_list)-1):
+        #     new_node_id = self.add_node(pos_list[position])
+        #     node_id_list.append(new_node_id)
+        #     if position == 1:
+        #         self.segment_dict[segment_id].node_2_id = node_id_list[-1]
+        #     else:
+        #         new_segment_id = self.add_segment(node_id_list[-2],node_id_list[-1],radius=radius)
+        #         segment_id_list.append(new_segment_id)
+                
+        # node_id_list.append(node_last_id)
+        # new_segment_id = self.add_segment(node_id_list[-2],node_id_list[-1],radius=radius)
+        # segment_id_list.append(new_segment_id)
+
+        # return segment_id_list
     
     @staticmethod
     def _distance_point_to_line(query_point: List[float], line_start: List[float], line_end: List[float]) -> Tuple[float, np.ndarray]:
@@ -2162,6 +2689,7 @@ class Tree(Node,Segment,Junction):
         """
         Converts a Sprout object into a series of nodes, segments, and junctions on the tree. 
         Sprout is attached from base to tip unless reverse is set to true. In which case the sprout is attached from tip to base.
+        Includes a safety check to ensure that the base node has not become a bifurcating junction.
 
         :param sprout: The Sprout object to be attached
         :param use_base_raidus: Boolean to determine if you use the radius of the segment the sprout connects to for the sprout size
@@ -2171,24 +2699,58 @@ class Tree(Node,Segment,Junction):
         # get information associated with the base of the sprout
         node_1_id = sprout.base_node_id
         base_segments = []
+        connected_nodes = []
         seg_ids = []
-        for seg_id in self.segment_dict.keys():
-            seg_node_1_id = self.segment_dict[seg_id].node_1_id
-            seg_node_2_id = self.segment_dict[seg_id].node_2_id
-            if node_1_id == seg_node_1_id or node_1_id == seg_node_2_id:
-                base_segments.append(seg_id)
+        base_segments, sides = self.get_segment_ids_on_node(node_1_id)
+
+        # Check if the base of the sprout has become a bifurcating junciton.
+        if len(base_segments) > 2:
+            # Get the adjacent node ids
+            for i, segment_id in enumerate(base_segments):
+                if sides[i] == 1:
+                    connected_nodes.append(self.segment_dict[segment_id].node_2_id)
+                if sides[i] == 2:
+                    connected_nodes.append(self.segment_dict[segment_id].node_1_id)
+
+            # Find the distance between the sprout connection and the adjacent nodes:
+            distances = {
+            node: np.linalg.norm(self.node_dict[node].location() - sprout.snail_trail_dict[1])
+            for node in connected_nodes
+            }
+
+            # Sort connected nodes by distance
+            node_segment_pairs = list(zip(connected_nodes, base_segments))  # Pair nodes with their respective segments
+            sorted_pairs = sorted(node_segment_pairs, key=lambda pair: distances[pair[0]])  # Sort by node distance
+            sorted_nodes, sorted_segments = zip(*sorted_pairs)  # Unzip into sorted nodes and segments
+
+            # Check for an adjacent node with fewer than 3 segments
+            for node in sorted_nodes:
+                if not self.check_node_in_junction(node):
+                    node_1_id = node
+                    break
+
+            # If no adjacent noeds are valid break one of the segments to make a new node.
+            for segment in sorted_segments:
+                # Use appropriate segment ID and break that segment in the middle
+                node_1_loc, node_2_loc = self.get_segment_node_locations(segment)
+                node_1_id, _ = self.break_segment(segment, [(c1 + c2) / 2 for c1, c2 in zip(node_1_loc, node_2_loc)])
+                break
+
+
 
         # turn the sprout into segments
         first = True
-        for keys in sprout.snail_trail_dict.keys():
-            if keys != 0:
-                node_2_id = self.add_node(sprout.snail_trail_dict[keys])
+        for key, value in sprout.snail_trail_dict.items():
+            if key != 0:
+                # Create the next node and the connecting segment. 
+                node_2_id = self.add_node(sprout.snail_trail_dict[key])
                 if use_base_raidus:
                     R1 = self.segment_dict[base_segments[0]].radius
                     R2 = self.segment_dict[base_segments[1]].radius
                     seg_id = self.add_segment(node_1_id,node_2_id,radius=(R1+R2)/2)
                 else:
                     seg_id = self.add_segment(node_1_id,node_2_id)
+
                 # add the junction associated with the base of the sprout
                 if first:
                     junction_id = self.get_junction_on_node(node_1_id)
@@ -2374,6 +2936,7 @@ class Tree(Node,Segment,Junction):
         then merges nodes that are under the specified tolerance into a single node. 
         Then corrects segment connectivity based on the new nodes.
         THIS MAY RESULT IN ILLEGAL TRIFURCATIONS.
+        FUNCTION IS UNFINISHED AND UNUSED
 
         :param point_dist_tolerance: The minimum distance any nodes can be from one another before being merged
         """
@@ -2435,7 +2998,95 @@ class Tree(Node,Segment,Junction):
 
 
         return
+    
+    def export_vessel_array_to_csv(self, output_file:str):
+        """
+        Exports the custom vessel array data structure to a CSV file for use with circulatory autogen.
+        Format takes the form of 5 collumns  as follows:
+            name: Name of the vessel
+            BC_type: some combination of p's and v's indicating pressure or flow boundaries
+            vessel_type: string referencing the local behaviour template
+            inp_vessels: List of input vessel names.
+            out_vessels: List of output vessel names.
 
+        :param output_file: str. Path to the output CSV file.
+        """
+
+        # Build vessel_array info from the segment dictionary.
+        vessel_array = []
+        for segment_key in self.segment_dict.keys():
+            vessel = {}
+            vessel["name"] = f"segment_{self.segment_dict[segment_key].segment_id}"
+            vessel["BC_type"] = "pv"
+            vessel["vessel_type"] = "capillary"
+            inp_vessels = []
+            for segment_id in self.get_segment_ids_on_node(self.segment_dict[segment_key].node_1_id):
+                if segment_id != self.segment_dict[segment_key].segment_id:
+                    inp_vessels.append(f"segment_{segment_id}")
+            vessel["inp_vessels"] = inp_vessels
+            out_vessels = []
+            for segment_id in self.get_segment_ids_on_node(self.segment_dict[segment_key].node_1_id):
+                if segment_id != self.segment_dict[segment_key].segment_id:
+                    out_vessels.append(f"segment_{segment_id}")
+            vessel["out_vessels"] = out_vessels
+
+
+        # Write to CSV file
+        with open(output_file, mode='w', newline='') as csvfile:
+            writer = csv.writer(csvfile)
+            
+            # Write header
+            writer.writerow(["name", "BC_type", "vessel_type", "inp_vessels", "out_vessels"])
+            
+            # Write vessel data
+            for vessel in vessel_array:
+                writer.writerow([
+                    vessel["name"],
+                    vessel["BC_type"],
+                    vessel["vessel_type"],
+                    " ".join(vessel["inp_vessels"]),  # Space-separated string
+                    " ".join(vessel["out_vessels"])  # Space-separated string
+                ])
+
+        print(f"Vessel array successfully exported to {output_file}")
+
+    def homogenous_fit_to_tissue(self, old_tissue:Tissue, new_tissue:Tissue):
+        """
+        This function scales the network homogenously with the transformation from an old tissue to a new tissue.
+        First a transformation from the old_tissue bounding box to the new_tissue bounding box will be calculated
+        Then that transformation will be applied to all nodal locations.
+
+        :param old_tissue: A Tissue object for the previous tissue state.
+        :param new_tissue: A Tissue object for the new tissue state.
+        """
+
+        old_corner_1 = old_tissue.bottom_corner()
+        old_corner_2 = old_tissue.top_corner()
+
+        new_corner_1 = new_tissue.bottom_corner()
+        new_corner_2 = new_tissue.top_corner()
+
+        for node in self.node_dict.values():
+            node_pos = node.location()
+
+            node_x_relative_old = (node_pos[0]-old_corner_1[0]) / (old_corner_2[0]-old_corner_1[0])
+            node_y_relative_old = (node_pos[1]-old_corner_1[1]) / (old_corner_2[1]-old_corner_1[1])
+            node_z_relative_old = (node_pos[2]-old_corner_1[2]) / (old_corner_2[2]-old_corner_1[2])
+
+            node_relative_pos = [node_x_relative_old,node_y_relative_old,node_z_relative_old]
+            mask = [pos>1 or pos<0 for pos in node_relative_pos]
+            if any(mask):
+                raise ValueError(f"Node found outside bounds of supplied old tissue. This suggests the tissue and tree do not match.")
+
+            node_x_new = (new_corner_2[0]-new_corner_1[0]) * node_x_relative_old + new_corner_1[0]
+            node_y_new = (new_corner_2[1]-new_corner_1[1]) * node_y_relative_old + new_corner_1[1]
+            node_z_new = (new_corner_2[2]-new_corner_1[2]) * node_z_relative_old + new_corner_1[2]
+
+            node.spatial_location[0] = node_x_new
+            node.spatial_location[1] = node_y_new
+            node.spatial_location[2] = node_z_new
+
+        
 
 class Sprout():
     """
@@ -2508,6 +3159,7 @@ class Sprout():
         self.base_segment_vector = tree.get_tangent_versor(segment_id)
         self.macrophage_connection = None
         self.num_macrophages = 0
+        self.base_radius = tree.segment_dict[segment_id]._Segment__DEFAULT_RADIUS
 
     @classmethod
     def increment_count(cls, amount=1):
@@ -2749,6 +3401,112 @@ class GraphRepresentation():
         self.edge_list[u][v] = edge_id
         return
 
+    def shortest_path(self, start: int, end: int, edge_lengths: dict) -> float:
+        """
+        Computes the shortest path distance between two vertices based on edge lengths.
+
+        :param start: The starting vertex.
+        :param end: The destination vertex.
+        :param edge_lengths: A dictionary mapping edge IDs to their lengths.
+        :return: The shortest path distance or float('inf') if no path exists.
+        """
+        pq = [(0, start)]  # Priority queue storing (distance, vertex)
+        distances = {vertex: float('inf') for vertex in self.adjacency_list}
+        distances[start] = 0
+
+        while pq:
+            current_distance, current_vertex = heapq.heappop(pq)
+
+            # If we reached the target vertex, return the distance
+            if current_vertex == end:
+                return current_distance
+
+            # If a shorter path to current_vertex has already been found, skip processing
+            if current_distance > distances[current_vertex]:
+                continue
+
+            # Process all neighbors
+            for neighbor in self.adjacency_list[current_vertex]:
+                edge_id = self.edge_list[current_vertex][neighbor]
+                edge_length = edge_lengths.get(edge_id, float('inf'))  # Default to infinity if edge length is missing
+
+                new_distance = current_distance + edge_length
+
+                if new_distance < distances[neighbor]:
+                    distances[neighbor] = new_distance
+                    heapq.heappush(pq, (new_distance, neighbor))
+
+        return float('inf')  # Return infinity if no path exists
+
+    def shortest_distances_from_source(self, start: int, edge_lengths: dict) -> dict:
+        """
+        Computes the shortest travel distances from a source vertex to all other vertices.
+
+        :param start: The starting vertex.
+        :param edge_lengths: A dictionary mapping edge IDs to their lengths.
+        :return: A dictionary mapping each vertex to its shortest distance from the source.
+        """
+        pq = [(0, start)]  # Min-heap storing (distance, vertex)
+        distances = {vertex: float('inf') for vertex in self.adjacency_list}
+        distances[start] = 0
+
+        while pq:
+            current_distance, current_vertex = heapq.heappop(pq)
+
+            # If a shorter path to current_vertex has already been found, skip processing
+            if current_distance > distances[current_vertex]:
+                continue
+
+            # Process all neighbors
+            for neighbor in self.adjacency_list[current_vertex]:
+                edge_id = self.edge_list[current_vertex][neighbor]
+                edge_length = edge_lengths.get(edge_id, float('inf'))  # Default to infinity if missing
+
+                new_distance = current_distance + edge_length
+
+                if new_distance < distances[neighbor]:  # Relaxation step
+                    distances[neighbor] = new_distance
+                    heapq.heappush(pq, (new_distance, neighbor))
+
+        return distances  # Dictionary of shortest distances from the source to every vertex
+
+    def shortest_distances_from_sources(self, sources: list, edge_lengths: dict) -> dict:
+        """
+        Computes the shortest travel distance from any of multiple source vertices to every other vertex.
+
+        :param sources: A list of starting vertices.
+        :param edge_lengths: A dictionary mapping edge IDs to their lengths.
+        :return: A dictionary mapping each vertex to its shortest distance from any source.
+        """
+        pq = []  # Min-heap storing (distance, vertex)
+        distances = {vertex: float('inf') for vertex in self.adjacency_list}
+
+        # Initialize all source vertices with distance 0
+        for source in sources:
+            distances[source] = 0
+            heapq.heappush(pq, (0, source))
+
+        while pq:
+            current_distance, current_vertex = heapq.heappop(pq)
+
+            # If a shorter path to current_vertex has already been found, skip processing
+            if current_distance > distances[current_vertex]:
+                continue
+
+            # Process all neighbors
+            for neighbor in self.adjacency_list[current_vertex]:
+                edge_id = self.edge_list[current_vertex][neighbor]
+                edge_length = edge_lengths.get(edge_id, float('inf'))  # Default to infinity if missing
+
+                new_distance = current_distance + edge_length
+
+                if new_distance < distances[neighbor]:  # Relaxation step
+                    distances[neighbor] = new_distance
+                    heapq.heappush(pq, (new_distance, neighbor))
+
+        return distances  # Dictionary of shortest distances from any source to every vertex
+
+
     def reset_graph(self):
         """
         Resets the dictionaries containing the graph information.
@@ -2788,6 +3546,20 @@ class GraphRepresentation():
             self.add_undirected_edge(node_1_id,node_2_id,segment_id) #(u, v, id) where u and v are the vertices and id is the edge ID.
         
         return
+    
+    def build_undirected_sub(self, segment_dict:dict):
+        """
+        Takes a dictionary of segment objects to build an undirected graph.
+
+        :param segment_dict: A Dictionary containing Segment objects.
+        """
+        self.connectivity_graph = []
+        for segment_id in segment_dict.keys():
+            node_1_id = segment_dict[segment_id].node_1_id
+            node_2_id = segment_dict[segment_id].node_2_id
+            self.add_undirected_edge(node_1_id,node_2_id,segment_id) #(u, v, id) where u and v are the vertices and id is the edge ID.
+        
+        return
 
     def add_undirected_edge(self, u:int, v:int, edge_id:int):
         """
@@ -2809,6 +3581,10 @@ class GraphRepresentation():
         self.adjacency_list[v].append(u)
         self.edge_list[u][v] = edge_id
         self.edge_list[v][u] = edge_id
+
+        return
+
+    
 
     def _dfs(self, u:int, parent:int, time:int, discovery_time:list, low:list, visited:list, bridges:list) -> int:
         """
@@ -2944,14 +3720,20 @@ class GraphRepresentation():
 
         return segment_edges
 
-    def get_segments(self) -> list:
+    def get_vessels(self) -> tuple[dict,dict]:
         """
-        Finds all segments of edges between non-2-edge vertices in the graph.
+        Finds all segments of edges between non-2-edge vertices in the graph, determines adjacency between vessels,
+        and creates a mapping from each segment to its vessel.
 
-        :return: A list of lists, where each inner list contains edge IDs that form a segment.
+        :return: A tuple containing:
+                - associated_vessels_dict: A dictionary mapping each vessel ID to its corresponding segment {vessel_id:list of segment ids}.
+                - adjacency_dict: A dictionary mapping each vessel ID to a set of adjacent vessel IDs {vessel_id:list of vessel ids}.
         """
         visited_edges = set()
         segments = []
+        vessel_nodes = {}               # Dictionary to store which nodes belong to which vessel
+        adjacency_dict = {}             # Dictionary to track adjacency between vessels
+        associated_vessels_dict = {}    # Dictionary to map vessel IDs to their segments
 
         for vertex in self.adjacency_list:
             if len(self.adjacency_list[vertex]) != 2:
@@ -2965,7 +3747,33 @@ class GraphRepresentation():
                             segment_edges.extend(self.traverse_segment(neighbor, visited_edges))
                         segments.append(segment_edges)
 
-        return segments
+                        # Track nodes in the current vessel and assign it an ID
+                        vessel_id = len(segments) - 1
+                        vessel_nodes[vessel_id] = set([vertex])
+
+                        # Add all nodes from each edge in segment_edges
+                        for edge_id in segment_edges:
+                            # Assuming self.edge_list has an entry like {vertex: {neighbor: edge_id}}
+                            # Find the vertices for each edge_id and add them to the set
+                            for node1, neighbors in self.edge_list.items():
+                                for node2, edge in neighbors.items():
+                                    if edge == edge_id:
+                                        vessel_nodes[vessel_id].update([node1, node2])
+
+                        # Map vessel_id to its segment
+                        associated_vessels_dict[vessel_id] = segment_edges
+
+
+        # Build adjacency dictionary based on shared nodes
+        for vessel_id, nodes in vessel_nodes.items():
+            for other_vessel_id, other_nodes in vessel_nodes.items():
+                if vessel_id != other_vessel_id and not nodes.isdisjoint(other_nodes):
+                    if vessel_id not in adjacency_dict:
+                        adjacency_dict[vessel_id] = set()
+                    adjacency_dict[vessel_id].add(other_vessel_id)
+
+        return associated_vessels_dict, adjacency_dict
+
 
     def __str__(self):
         return f"""
@@ -3242,7 +4050,79 @@ class Visualizer():
             "Node_id": np.full((number_of_points,), np.nan)
         }
 
-        self.populate_full_data(tree,haemodynamic_solution,haematocrit_solution,node_point_ref=node_point_ref)
+        self.populate_full_data(tree,haemodynamic_solution,haematocrit_solution,node_point_ref=node_point_ref,haemodynamic=True)
+
+        # Assigning all cell data at once
+        for name, data in self.cell_data.items():
+            combined_mesh.cell_data[name] = data
+        
+        # Assigning all point data at once
+        for name, data in self.point_data.items():
+            combined_mesh.point_data[name] = data
+            
+        self.add_mesh_to_layer(0,combined_mesh,0)
+
+        return combined_mesh
+    
+    def create_full_geometry_mesh(self,tree:Tree):
+        """
+        Function to create a vtk mesh for the entire Tree at once for the Growth purpose
+
+        :param tree: A tree object representing the geometry to be constructed.
+        :param haemodynamic_solution: A dictionary containing the haemodynamic solution
+        :param haematocrit_solution: A dictionary containing the haematocrit solution
+        :param oxygen_solution: A dictionary containing the oxygen solution
+        :param node_point_ref: A dictionary containing the node_point_ref
+        :return: A Pyvista Polydata object containing the full mesh. 
+        """
+
+        node_locs = np.array([tree.node_dict[node_key].location() for node_key in tree.node_dict])
+        # Vectorized retrieval of node pairs for all segment_ids
+        node_pairs = np.array([tree.get_node_ids_on_segment(seg_id) for seg_id in tree.segment_dict])
+        # Prepare an array of 2s for each line segment
+        twos = np.full((node_pairs.shape[0], 1), 2)
+        # Concatenate the 2s and the node pairs along the columns
+        connectivity_array = np.column_stack((twos, node_pairs))
+        connectivity_array.flatten()
+        
+        # Create a combined PolyData object
+        self.original_tree_locs = node_locs
+        self.original_connectivity = connectivity_array
+        combined_mesh = pv.PolyData(node_locs, lines=connectivity_array)
+
+        # Batch addition of cell and point data
+        number_of_cells = combined_mesh.n_cells
+        number_of_points = combined_mesh.n_points
+        volume = tree.get_network_volume()
+        self.num_cells = number_of_cells
+        self.num_points = number_of_points
+
+        # Create Baseline
+        self.cell_data = {
+            "Mesh Type": np.full(number_of_cells, 0),
+            "Segment_id": np.full(number_of_cells, np.nan),
+            "WSS": np.full(number_of_cells, np.nan),
+            "Velocity": np.full(number_of_cells, np.nan),
+            "Flow": np.full(number_of_cells, np.nan),
+            "Haematocrit": np.full(number_of_cells, np.nan),
+            "Viscosity": np.full(number_of_cells, np.nan),
+            "Length": np.full(number_of_cells, np.nan),
+            "Pressure Drop": np.full(number_of_cells, np.nan),
+            "Pressure Drop by Length": np.full(number_of_cells, np.nan),
+            "Vessel Number": np.full(number_of_cells, np.nan),
+            "Total Luminal Volume": np.full(number_of_cells, volume),
+            "Sprout_id": np.full(number_of_cells, np.nan)
+        }
+
+        self.point_data = {
+            "Radius": np.full((number_of_points,), np.nan),
+            "Pressure": np.full((number_of_points,), np.nan),
+            "Oxygen": np.full((number_of_points,), np.nan),
+            "Oxygen Proportion": np.full((number_of_points,), np.nan),
+            "Node_id": np.full((number_of_points,), np.nan)
+        }
+
+        self.populate_full_data(tree)
 
         # Assigning all cell data at once
         for name, data in self.cell_data.items():
@@ -3370,6 +4250,7 @@ class Visualizer():
             offset_points = len(np.unique(node_pairs))
             cells_count = len(sprout_to_segment_id_list)
             node_ids = np.array([tree.node_dict[node_key].node_id for node_key in np.unique(node_pairs)])
+            base_radius = tree.segment_dict[sprout_to_segment_id_list[0]]._Segment__DEFAULT_RADIUS
 
             # Create Baseline
             ss_extend_cell_data = {
@@ -3389,7 +4270,7 @@ class Visualizer():
             }
 
             ss_extend_point_data = {
-                "Radius": np.full((offset_points,), 6e-6),
+                "Radius": np.full((offset_points,), base_radius),
                 "Pressure": np.full((offset_points,), np.nan),
                 "Oxygen": np.full((offset_points,), np.nan),
                 "Oxygen Proportion": np.full((offset_points,), np.nan),
@@ -3463,7 +4344,7 @@ class Visualizer():
                 }
 
                 sprout_extend_point_data = {
-                    "Radius": np.full((new_offset,), 6e-6),
+                    "Radius": np.full((new_offset,), sprout_obj.base_radius),
                     "Pressure": np.full((new_offset,), np.nan),
                     "Oxygen": np.full((new_offset,), np.nan),
                     "Oxygen Proportion": np.full((new_offset,), np.nan),
@@ -3581,7 +4462,7 @@ class Visualizer():
 
 
     
-    def populate_full_data(self,tree:Tree,haemodynamic_solution=None,haematocrit_solution=None,oxygen_solution=None,node_point_ref:dict=None,geometry=True,haemodynamic=True,oxygen=False): # type: ignore
+    def populate_full_data(self,tree:Tree,haemodynamic_solution=None,haematocrit_solution=None,oxygen_solution=None,node_point_ref:dict=None,geometry=True,haemodynamic=False,oxygen=False): # type: ignore
         """
         Function to populate the cell data and point data objects with information for plotting with a single full mesh
 
@@ -3862,8 +4743,7 @@ class Visualizer():
         # Continue with the graph representation part (can also be parallelized if needed)
         graph = GraphRepresentation()
         graph.build_undirected(tree)
-        vessel_list = graph.get_segments()
-        associated_vessels_dict = {i: vessel for i, vessel in enumerate(vessel_list)}
+        associated_vessels_dict,_ = graph.get_vessels()
 
         for vessel_num, segment_list in associated_vessels_dict.items():
             for segment_id in segment_list:

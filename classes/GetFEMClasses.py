@@ -79,9 +79,9 @@ class GetFEMHandler1D(Tree):
         kappa1:float, solubility_O2:float, diffusivity_O2:float, half_saturation:float, hill_exponent:float, P_O2_in:float,\
             P_O2_out:float, beta_ov:float, logger:Logger):
         self.logger = logger
-        self.pressure_inlet_max = p_inlet * 133.32
+        self.pressure_inlet_nominal = p_inlet * 133.32
         self.pressure_outlet = p_outlet * 133.32
-        self.pressure_inlet = self.set_inlet_pressure(0.4*self.pressure_inlet_max+0.6*self.pressure_outlet)
+        self.pressure_inlet = self.set_inlet_pressure(0.4*self.pressure_inlet_nominal+0.6*self.pressure_outlet)
         self.haematocrit_inlet = h_inlet
         self.wall_hydraulic_conductivity = wall_hydraulic_conductivity
         self.num_cells = num_cells
@@ -98,6 +98,7 @@ class GetFEMHandler1D(Tree):
         self.recalculate_vector = True
         self.recalculate_geometry = True
         self.recalculate_O2_matrix = True
+        self.decaying_diffusivity = 1e-6
 
     @classmethod
     def load_config(cls, config:Config):
@@ -107,16 +108,22 @@ class GetFEMHandler1D(Tree):
                 data["diffusivity_O2"],data["half_saturation"],data["hill_exponent"],data["P_O2_in"],data["P_O2_out"],\
                     data["beta_ov"],config.logger)
 
-    def set_inlet_pressure(self, P_in:float, verbose:bool=False) -> float:
-        P_max = self.pressure_inlet_max
+    def set_inlet_pressure(self, P_in:float, verbose:bool=True) -> float:
+        P_abs_max = 120*133.32 # 120mmHg (heart output Pressure)
+        P_max = self.pressure_inlet_nominal
         P_min = self.pressure_outlet + 1
 
         P_in = max(P_min, P_in)
         self.pressure_inlet = P_in
         if P_in > P_max:
             if verbose:
-                self.logger.log(f"Warning!: Inlet Pressure Greater tham specified Inlet Maximum")
+                self.logger.log(f"Warning!: Inlet Pressure Greater than specified Nominal Inlet Pressure")
                 self.logger.log(f"P_in = {P_in}, P_max = {P_max}")
+        if P_in > P_abs_max:
+            if verbose:
+                self.logger.log(f"Warning!: Inlet Pressure Greater than Allowable Heart Maximum")
+                self.logger.log(f"P_in = {P_in}, P_abs_max = {P_abs_max}")
+                P_in = P_abs_max
         
         self.logger.log(f"Inlet Pressure set to {P_in} Pa.")
 
@@ -1587,10 +1594,13 @@ class GetFEMHandler1D(Tree):
                 Dovi = self._build_Dovi(tree, keys)
                 self.Static_O2_Mat.add(range(0,o_dofs),range(0,o_dofs),Dovi)
 
+            
             Aovi = self._build_Aovi(tree, keys, uv_i_sol, h_i_sol, o_solution)
             O_MAT.add(range(0,o_dofs),range(0,o_dofs),Aovi)
             # Add the Dovi and Aovi component to the monolithic matrix
-            
+        # This is the EXPERIMENTAL DECATING DIFFUSIVITY
+        DDovi = self._build_DecayingDovi()
+        O_MAT.add(range(0,o_dofs),range(0,o_dofs),DDovi) 
            
         if self.recalculate_O2_matrix is True:
             Fo_vector = np.zeros(o_dofs)
@@ -1614,6 +1624,21 @@ class GetFEMHandler1D(Tree):
         self.recalculate_O2_matrix = False
         
         return O_MAT, O_VEC, self.o_element, x
+    
+    def set_decaying_diffusivity(self,error_value,iteration):
+        """
+        This function updates the value of the error dependent decaying diffusivity term for the stabilisation of the oxygen problem
+
+        :param error_value: A float indicating the current error value of the oxygen problem.
+        :param error_value: A int indicating the current iteration of the oxygen problem.
+        """
+        D0 = 1e-8
+        # alpha controls the iteration dependent decay rate
+        alpha = 3e-2
+        # beta controls the error dependent decay rate, at 6.9e-7: Dk ~= 1/1000 D0 at error = 1e-7
+        beta = 6.9e-5
+        self.decaying_diffusivity = D0 * np.exp(-(beta/error_value+alpha*iteration))
+        return
 
     def _build_Dovi(self, tree:Tree, segment_id:int) -> gf.Spmat:
         """         # Establish parameters specific to the oxygen system
@@ -1638,6 +1663,32 @@ class GetFEMHandler1D(Tree):
         scale = np.ones(dof_total)
         scale = scale*scale_term
         Dovi = gf.asm_laplacian(self.mim, self.o_element, self.o_element, scale, segment_id+1)
+
+        return Dovi
+    
+    def _build_DecayingDovi(self) -> gf.Spmat:
+        """         # Establish parameters specific to the oxygen system
+        diffusivity_O2_v = self.diffusivity_O2
+
+        # Establish the FEM model, and assign variables to it
+        model=gf.Model('real') # real or complex space.
+        model.add_fem_variable("o", self.o_element)
+
+        model.add_initialized_data("diffusivity_O2_v", diffusivity_O2_v)
+        model.add_initialized_data("area",tree.segment_dict[segment_id].area())
+
+        # expression = f"area*diffusivity_O2_v*Grad_o.Grad_Test_o"
+        Dovi = model.add_linear_term(self.mim, "area*diffusivity_O2_v*Grad_o.Grad_Test_o", segment_id+1)
+
+        model.assembly("build_matrix")
+        Dov_mat = model.tangent_matrix() """
+
+        area = np.pi*(6e-6)**2
+        scale_term = area*self.decaying_diffusivity
+        dof_total = self.o_dofs
+        scale = np.ones(dof_total)
+        scale = scale*scale_term
+        Dovi = gf.asm_laplacian(self.mim, self.o_element, self.o_element, scale)
 
         return Dovi
 
@@ -2004,7 +2055,7 @@ class GetFEMHandler3D(Tissue,Tree):
     def _make_mesh(tissue:Tissue, cylinder=False, mesh_name="tissue.msh",rotation=False) -> gf.Mesh:
         if cylinder:
             mo = gf.MesherObject('cylinder', [5,5,0], [0,0,1], [10], [5])
-            h = 10/tissue.num_cell[2]
+            h = 10/tissue.num_cells[2] # type: ignore
             mesh3D = gf.Mesh('generate', mo, h, 2)
 
             # Define the scaling factors for each coordinate axis
@@ -2035,7 +2086,7 @@ class GetFEMHandler3D(Tissue,Tree):
             # x0 = x0+3
             # x1 = x1+3
 
-            nx,ny,nz = tissue.num_cell
+            nx,ny,nz = tissue.num_cells # type: ignore
 
             mesh3D = gf.Mesh("regular simplices", np.arange(x0,x1+(x1-x0)/nx,(x1-x0)/nx), np.arange(y0,y1+(y1-y0)/ny,(y1-y0)/ny), np.arange(z0,z1+(z1-z0)/nz,(z1-z0)/nz))
             mesh3D.save(mesh_name)
@@ -2918,7 +2969,7 @@ class GetFEMHandler3D(Tissue,Tree):
 
         Ovt, Ovt_RHS = self._build_Ovt(o_solution)
 
-        Full_MAT.add(range(0,dof_total),range(0,dof_total), Dvt)
+        Full_MAT.add(range(0,dof_total),range(0,dof_total), -Dvt)
         Full_MAT.add(range(0,dof_total),range(0,dof_total), -Kvt)
         Full_MAT.add(range(0,dof_total),range(0,dof_total), Ovt)
         # Full_MAT.add(range(0,dof_total),range(0,dof_total), Avt)
@@ -3322,7 +3373,7 @@ class GetFEMHandler3D(Tissue,Tree):
 
     def save_haemodynamic_3D(self,save_string:str,run_string:str,utfem:gf.MeshFem,utx:np.ndarray,ptfem:gf.MeshFem,ptx:np.ndarray,iteration:Union[int,None]=None):
         if not iteration is None:
-            run_string = f"{run_string}_haemodynamic_{iteration}"
+            run_string = f"{run_string}_{iteration}"
             
         print_string = save_string+"/getfem_full_tissue_"+run_string+".vtk"
 
