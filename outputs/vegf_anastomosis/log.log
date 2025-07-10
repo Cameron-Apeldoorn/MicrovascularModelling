@@ -2094,3 +2094,867 @@
 2024-10-31|16:03:22 - Time to check for pruning: 0.43627071380615234
 2024-10-31|16:03:22 - Saving Adapted Growth at age 243
 2024-10-31|16:03:23 - Total Adaptation Time = 0.5214090347290039
+2024-10-31|16:04:40 - Inlet Pressure set to 4168.448703673248 Pa.
+2024-10-31|16:04:40 - ENDING ADAPTATION STEP 9
+2024-10-31|16:04:40 - Was there an adjustment: True
+2024-10-31|16:04:40 - Inlet Pressure set to 3986.268 Pa.
+2024-10-31|16:04:41 - Inlet Pressure set to 4168.448703673248 Pa.
+2024-10-31|16:04:41 - STARTING ADAPTATION STEP 10
+2024-10-31|16:05:56 - Total Visualisation Time = 0.00016045570373535156
+2024-10-31|16:05:56 - Mean time per Segment = 1.0640298656190422e-07
+2024-10-31|16:05:56 - Time to get wss: 0.030849456787109375
+2024-10-31|16:05:56 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_244.vtk
+2024-10-31|16:05:56 - Time to update Visualizer: 0.03908371925354004
+2024-10-31|16:05:56 - Time to do radial adjustments: 0.010250329971313477
+2024-10-31|16:05:56 - Smallest Vessel (100) has radii: 2.4991704269177664e-06, Pruning Threshold is: 2.5e-06
+2024-10-31|16:05:56 - Vessel Pruned is: True
+2024-10-31|16:05:57 - Vessel 100 containing segments [849, 869, 892, 912, 932, 954, 971, 989, 1005, 1021] pruned.
+2024-10-31|16:05:57 - Smallest Vessel (22) has radii: 2.595406138510964e-06, Pruning Threshold is: 2.5e-06
+2024-10-31|16:05:57 - Vessel Pruned is: False
+2024-10-31|16:05:57 - Time to check for pruning: 0.4276547431945801
+2024-10-31|16:05:57 - Saving Adapted Growth at age 244
+2024-10-31|16:05:57 - Total Adaptation Time = 0.507838249206543
+2024-10-31|16:07:17 - Inlet Pressure set to 4166.211733863473 Pa.
+2024-10-31|16:07:17 - ENDING ADAPTATION STEP 10
+2024-10-31|16:07:17 - Was there an adjustment: True
+2024-10-31|16:07:17 - Inlet Pressure set to 3986.268 Pa.
+2024-10-31|16:07:18 - Inlet Pressure set to 4166.211733863473 Pa.
+2024-10-31|16:07:18 - STARTING ADAPTATION STEP 11
+2024-10-31|16:08:31 - Total Visualisation Time = 0.00023818016052246094
+2024-10-31|16:08:31 - Mean time per Segment = 1.5899877204436645e-07
+2024-10-31|16:08:31 - Time to get wss: 0.031812429428100586
+2024-10-31|16:08:31 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_245.vtk
+2024-10-31|16:08:31 - Time to update Visualizer: 0.08733439445495605
+2024-10-31|16:08:31 - Time to do radial adjustments: 0.010129690170288086
+2024-10-31|16:08:31 - Smallest Vessel (22) has radii: 2.518855914597437e-06, Pruning Threshold is: 2.5e-06
+2024-10-31|16:08:31 - Vessel Pruned is: False
+2024-10-31|16:08:31 - Time to check for pruning: 0.024605274200439453
+2024-10-31|16:08:31 - Saving Adapted Growth at age 245
+2024-10-31|16:08:31 - Total Adaptation Time = 0.15388178825378418
+2024-10-31|16:08:56 - Inlet Pressure set to 4164.7600053799915 Pa.
+2024-10-31|16:08:56 - ENDING ADAPTATION STEP 11
+2024-10-31|16:08:56 - Was there an adjustment: True
+2024-10-31|16:08:56 - Inlet Pressure set to 3986.268 Pa.
+2024-10-31|16:08:57 - Inlet Pressure set to 4164.7600053799915 Pa.
+2024-10-31|16:08:57 - STARTING ADAPTATION STEP 12
+2024-10-31|16:10:07 - Total Visualisation Time = 0.0001621246337890625
+2024-10-31|16:10:07 - Mean time per Segment = 1.0822739238255174e-07
+2024-10-31|16:10:07 - Time to get wss: 0.030936002731323242
+2024-10-31|16:10:07 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_246.vtk
+2024-10-31|16:10:07 - Time to update Visualizer: 0.04334115982055664
+2024-10-31|16:10:07 - Time to do radial adjustments: 0.010192155838012695
+2024-10-31|16:10:07 - Smallest Vessel (22) has radii: 2.4548870134986337e-06, Pruning Threshold is: 2.5e-06
+2024-10-31|16:10:07 - Vessel Pruned is: True
+2024-10-31|16:10:08 - Vessel 22 containing segments [125, 137, 149, 165, 181, 200, 222, 242, 261, 279, 296, 313, 329, 341, 354, 367, 380, 393] pruned.
+2024-10-31|16:10:08 - Smallest Vessel (24) has radii: 2.4612080038015627e-06, Pruning Threshold is: 2.5e-06
+2024-10-31|16:10:08 - Vessel Pruned is: True
+2024-10-31|16:10:08 - Vessel 24 containing segments [157, 173, 191] pruned.
+2024-10-31|16:10:08 - Smallest Vessel (82) has radii: 2.4693990935919426e-06, Pruning Threshold is: 2.5e-06
+2024-10-31|16:10:08 - Vessel Pruned is: True
+2024-10-31|16:10:08 - Vessel 82 containing segments [733, 751, 768, 787, 804, 821, 838, 856, 875, 896, 915] pruned.
+2024-10-31|16:10:08 - Smallest Vessel (24) has radii: 2.4755496725554245e-06, Pruning Threshold is: 2.5e-06
+2024-10-31|16:10:08 - Vessel Pruned is: True
+2024-10-31|16:10:09 - Vessel 24 containing segments [159, 175, 193, 213, 234, 253, 271, 288, 305, 318, 301, 284, 266, 247, 228, 206, 187] pruned.
+2024-10-31|16:10:09 - Smallest Vessel (92) has radii: 2.4850807370819975e-06, Pruning Threshold is: 2.5e-06
+2024-10-31|16:10:09 - Vessel Pruned is: True
+2024-10-31|16:10:09 - Vessel 92 containing segments [886, 905, 924, 945, 961, 978, 993, 1008, 1021, 1033] pruned.
+2024-10-31|16:10:09 - Smallest Vessel (36) has radii: 2.497237987118186e-06, Pruning Threshold is: 2.5e-06
+2024-10-31|16:10:09 - Vessel Pruned is: True
+2024-10-31|16:10:10 - Vessel 36 containing segments [325, 339, 352, 365, 378, 391, 403, 415] pruned.
+2024-10-31|16:10:10 - Smallest Vessel (143) has radii: 2.501303689195979e-06, Pruning Threshold is: 2.5e-06
+2024-10-31|16:10:10 - Vessel Pruned is: False
+2024-10-31|16:10:10 - Time to check for pruning: 2.3346011638641357
+2024-10-31|16:10:10 - Saving Adapted Growth at age 246
+2024-10-31|16:10:10 - Total Adaptation Time = 2.4190704822540283
+2024-10-31|16:11:14 - Inlet Pressure set to 4161.227051616766 Pa.
+2024-10-31|16:11:14 - ENDING ADAPTATION STEP 12
+2024-10-31|16:11:14 - Was there an adjustment: True
+2024-10-31|16:11:14 - Inlet Pressure set to 3986.268 Pa.
+2024-10-31|16:11:15 - Inlet Pressure set to 4161.227051616766 Pa.
+2024-10-31|16:11:15 - STARTING ADAPTATION STEP 13
+2024-10-31|16:12:20 - Total Visualisation Time = 0.00016307830810546875
+2024-10-31|16:12:20 - Mean time per Segment = 1.1396108183470912e-07
+2024-10-31|16:12:20 - Time to get wss: 0.03003382682800293
+2024-10-31|16:12:20 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_247.vtk
+2024-10-31|16:12:20 - Time to update Visualizer: 0.03972291946411133
+2024-10-31|16:12:20 - Time to do radial adjustments: 0.009556770324707031
+2024-10-31|16:12:20 - Smallest Vessel (141) has radii: 2.4403382657703353e-06, Pruning Threshold is: 2.5e-06
+2024-10-31|16:12:20 - Vessel Pruned is: True
+2024-10-31|16:12:20 - Vessel 141 containing segments [1342, 1360, 1361, 1343] pruned.
+2024-10-31|16:12:20 - Smallest Vessel (138) has radii: 2.4599536035336215e-06, Pruning Threshold is: 2.5e-06
+2024-10-31|16:12:20 - Vessel Pruned is: True
+2024-10-31|16:12:20 - Vessel 138 containing segments [1265, 1281, 1297, 1313, 1329, 1345, 1363, 1377, 1364] pruned.
+2024-10-31|16:12:20 - Smallest Vessel (7) has radii: 2.4632438753909138e-06, Pruning Threshold is: 2.5e-06
+2024-10-31|16:12:20 - Vessel Pruned is: True
+2024-10-31|16:12:21 - Vessel 7 containing segments [28, 33, 39, 45, 51, 58, 66, 75, 84, 94, 105, 116, 127, 138, 150, 163, 177, 192, 209, 225, 241, 258, 247, 231, 215, 198] pruned.
+2024-10-31|16:12:21 - Smallest Vessel (52) has radii: 2.4864842421317704e-06, Pruning Threshold is: 2.5e-06
+2024-10-31|16:12:21 - Vessel Pruned is: True
+2024-10-31|16:12:21 - Vessel 52 containing segments [536, 545, 555, 566, 577, 589, 600, 612, 624, 636] pruned.
+2024-10-31|16:12:21 - Smallest Vessel (127) has radii: 2.4903732594300628e-06, Pruning Threshold is: 2.5e-06
+2024-10-31|16:12:21 - Vessel Pruned is: True
+2024-10-31|16:12:21 - Vessel 127 containing segments [1180, 1198, 1216, 1235, 1254, 1272, 1288, 1304, 1320, 1336, 1353, 1371, 1383, 1391, 1399, 1407, 1412, 1418, 1415] pruned.
+2024-10-31|16:12:21 - Smallest Vessel (129) has radii: 2.5020376108009834e-06, Pruning Threshold is: 2.5e-06
+2024-10-31|16:12:21 - Vessel Pruned is: False
+2024-10-31|16:12:21 - Time to check for pruning: 1.8623244762420654
+2024-10-31|16:12:21 - Saving Adapted Growth at age 247
+2024-10-31|16:12:22 - Total Adaptation Time = 1.9416379928588867
+2024-10-31|16:13:13 - Inlet Pressure set to 4157.384957696055 Pa.
+2024-10-31|16:13:13 - ENDING ADAPTATION STEP 13
+2024-10-31|16:13:13 - Was there an adjustment: True
+2024-10-31|16:13:13 - Inlet Pressure set to 3986.268 Pa.
+2024-10-31|16:13:14 - Inlet Pressure set to 4157.384957696055 Pa.
+2024-10-31|16:13:14 - STARTING ADAPTATION STEP 14
+2024-10-31|16:14:09 - Total Visualisation Time = 0.0001690387725830078
+2024-10-31|16:14:09 - Mean time per Segment = 1.2401964239398959e-07
+2024-10-31|16:14:09 - Time to get wss: 0.031786203384399414
+2024-10-31|16:14:09 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_248.vtk
+2024-10-31|16:14:09 - Time to update Visualizer: 0.04125571250915527
+2024-10-31|16:14:09 - Time to do radial adjustments: 0.010668516159057617
+2024-10-31|16:14:09 - Smallest Vessel (129) has radii: 2.445440368155809e-06, Pruning Threshold is: 2.5e-06
+2024-10-31|16:14:09 - Vessel Pruned is: True
+2024-10-31|16:14:09 - Vessel 129 containing segments [1298, 1311, 1321, 1328, 1335, 1342, 1346, 1350, 1354, 1358, 1360, 1362, 1361, 1359, 1355, 1351, 1347, 1343, 1338] pruned.
+2024-10-31|16:14:09 - Smallest Vessel (85) has radii: 2.447333880388346e-06, Pruning Threshold is: 2.5e-06
+2024-10-31|16:14:09 - Vessel Pruned is: True
+2024-10-31|16:14:09 - Vessel 85 containing segments [825, 843, 860, 878, 894, 896] pruned.
+2024-10-31|16:14:09 - Smallest Vessel (53) has radii: 2.4479851342344136e-06, Pruning Threshold is: 2.5e-06
+2024-10-31|16:14:09 - Vessel Pruned is: True
+2024-10-31|16:14:10 - Vessel 53 containing segments [534, 544, 555, 566, 577, 580, 569] pruned.
+2024-10-31|16:14:10 - Smallest Vessel (71) has radii: 2.671440268821041e-06, Pruning Threshold is: 2.5e-06
+2024-10-31|16:14:10 - Vessel Pruned is: False
+2024-10-31|16:14:10 - Time to check for pruning: 1.0703413486480713
+2024-10-31|16:14:10 - Saving Adapted Growth at age 248
+2024-10-31|16:14:10 - Total Adaptation Time = 1.1540517807006836
+2024-10-31|16:15:08 - Inlet Pressure set to 4155.737295592147 Pa.
+2024-10-31|16:15:08 - ENDING ADAPTATION STEP 14
+2024-10-31|16:15:08 - Was there an adjustment: True
+2024-10-31|16:15:08 - Inlet Pressure set to 3986.268 Pa.
+2024-10-31|16:15:09 - Inlet Pressure set to 4155.737295592147 Pa.
+2024-10-31|16:15:09 - STARTING ADAPTATION STEP 15
+2024-10-31|16:15:57 - Total Visualisation Time = 0.0001685619354248047
+2024-10-31|16:15:57 - Mean time per Segment = 1.2664307695327175e-07
+2024-10-31|16:15:57 - Time to get wss: 0.03387331962585449
+2024-10-31|16:15:57 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_249.vtk
+2024-10-31|16:15:57 - Time to update Visualizer: 0.042075395584106445
+2024-10-31|16:15:57 - Time to do radial adjustments: 0.010884761810302734
+2024-10-31|16:15:57 - Smallest Vessel (71) has radii: 2.5909490378467487e-06, Pruning Threshold is: 2.5e-06
+2024-10-31|16:15:57 - Vessel Pruned is: False
+2024-10-31|16:15:57 - Time to check for pruning: 0.026053667068481445
+2024-10-31|16:15:57 - Saving Adapted Growth at age 249
+2024-10-31|16:15:57 - Total Adaptation Time = 0.11288714408874512
+2024-10-31|16:16:07 - Inlet Pressure set to 4155.347941307153 Pa.
+2024-10-31|16:16:07 - ENDING ADAPTATION STEP 15
+2024-10-31|16:16:07 - Was there an adjustment: True
+2024-10-31|16:16:07 - Inlet Pressure set to 3986.268 Pa.
+2024-10-31|16:16:08 - Inlet Pressure set to 4155.347941307153 Pa.
+2024-10-31|16:16:08 - STARTING ADAPTATION STEP 16
+2024-10-31|16:17:06 - Total Visualisation Time = 0.0001671314239501953
+2024-10-31|16:17:06 - Mean time per Segment = 1.2556831250953817e-07
+2024-10-31|16:17:06 - Time to get wss: 0.03014349937438965
+2024-10-31|16:17:06 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_250.vtk
+2024-10-31|16:17:06 - Time to update Visualizer: 0.18491029739379883
+2024-10-31|16:17:06 - Time to do radial adjustments: 0.010193109512329102
+2024-10-31|16:17:07 - Smallest Vessel (71) has radii: 2.5227427110297165e-06, Pruning Threshold is: 2.5e-06
+2024-10-31|16:17:07 - Vessel Pruned is: False
+2024-10-31|16:17:07 - Time to check for pruning: 0.024410486221313477
+2024-10-31|16:17:07 - Saving Adapted Growth at age 250
+2024-10-31|16:17:07 - Total Adaptation Time = 0.24965739250183105
+2024-10-31|16:17:18 - Inlet Pressure set to 4155.0379709207255 Pa.
+2024-10-31|16:17:18 - ENDING ADAPTATION STEP 16
+2024-10-31|16:17:18 - Was there an adjustment: True
+2024-10-31|16:17:18 - Inlet Pressure set to 3986.268 Pa.
+2024-10-31|16:17:19 - Inlet Pressure set to 4155.0379709207255 Pa.
+2024-10-31|16:17:19 - STARTING ADAPTATION STEP 17
+2024-10-31|16:18:17 - Total Visualisation Time = 0.00015854835510253906
+2024-10-31|16:18:17 - Mean time per Segment = 1.1911972584713678e-07
+2024-10-31|16:18:17 - Time to get wss: 0.030986547470092773
+2024-10-31|16:18:17 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_251.vtk
+2024-10-31|16:18:17 - Time to update Visualizer: 0.04481625556945801
+2024-10-31|16:18:17 - Time to do radial adjustments: 0.01016998291015625
+2024-10-31|16:18:17 - Smallest Vessel (71) has radii: 2.4644474991450507e-06, Pruning Threshold is: 2.5e-06
+2024-10-31|16:18:17 - Vessel Pruned is: True
+2024-10-31|16:18:17 - Vessel 71 containing segments [680, 697, 714, 729, 746, 764, 771] pruned.
+2024-10-31|16:18:17 - Smallest Vessel (92) has radii: 2.4870746881746853e-06, Pruning Threshold is: 2.5e-06
+2024-10-31|16:18:17 - Vessel Pruned is: True
+2024-10-31|16:18:18 - Vessel 92 containing segments [959, 972, 986, 999] pruned.
+2024-10-31|16:18:18 - Smallest Vessel (12) has radii: 2.577685664532401e-06, Pruning Threshold is: 2.5e-06
+2024-10-31|16:18:18 - Vessel Pruned is: False
+2024-10-31|16:18:18 - Time to check for pruning: 0.6609599590301514
+2024-10-31|16:18:18 - Saving Adapted Growth at age 251
+2024-10-31|16:18:18 - Total Adaptation Time = 0.7469327449798584
+2024-10-31|16:19:20 - Inlet Pressure set to 4154.396943819527 Pa.
+2024-10-31|16:19:20 - ENDING ADAPTATION STEP 17
+2024-10-31|16:19:20 - Was there an adjustment: True
+2024-10-31|16:19:20 - Inlet Pressure set to 3986.268 Pa.
+2024-10-31|16:19:21 - Inlet Pressure set to 4154.396943819527 Pa.
+2024-10-31|16:19:21 - STARTING ADAPTATION STEP 18
+2024-10-31|16:20:08 - Total Visualisation Time = 0.00010275840759277344
+2024-10-31|16:20:08 - Mean time per Segment = 7.784727847937382e-08
+2024-10-31|16:20:08 - Time to get wss: 0.02714848518371582
+2024-10-31|16:20:08 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_252.vtk
+2024-10-31|16:20:08 - Time to update Visualizer: 0.04381680488586426
+2024-10-31|16:20:08 - Time to do radial adjustments: 0.00864863395690918
+2024-10-31|16:20:08 - Smallest Vessel (12) has radii: 2.510829657702213e-06, Pruning Threshold is: 2.5e-06
+2024-10-31|16:20:08 - Vessel Pruned is: False
+2024-10-31|16:20:08 - Time to check for pruning: 0.02150273323059082
+2024-10-31|16:20:08 - Saving Adapted Growth at age 252
+2024-10-31|16:20:08 - Total Adaptation Time = 0.10111665725708008
+2024-10-31|16:20:18 - Inlet Pressure set to 4154.203616112292 Pa.
+2024-10-31|16:20:18 - ENDING ADAPTATION STEP 18
+2024-10-31|16:20:18 - Was there an adjustment: True
+2024-10-31|16:20:18 - Inlet Pressure set to 3986.268 Pa.
+2024-10-31|16:20:19 - Inlet Pressure set to 4154.203616112292 Pa.
+2024-10-31|16:20:19 - STARTING ADAPTATION STEP 19
+2024-10-31|16:21:10 - Total Visualisation Time = 0.00015687942504882812
+2024-10-31|16:21:10 - Mean time per Segment = 1.1884804927941524e-07
+2024-10-31|16:21:10 - Time to get wss: 0.027234315872192383
+2024-10-31|16:21:10 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_253.vtk
+2024-10-31|16:21:10 - Time to update Visualizer: 0.037976741790771484
+2024-10-31|16:21:10 - Time to do radial adjustments: 0.008723735809326172
+2024-10-31|16:21:10 - Smallest Vessel (12) has radii: 2.4536904437063967e-06, Pruning Threshold is: 2.5e-06
+2024-10-31|16:21:10 - Vessel Pruned is: True
+2024-10-31|16:21:10 - Vessel 12 containing segments [55, 62, 70, 78, 87, 97, 107, 117, 127, 138, 150, 163, 177, 192, 206, 220, 234, 248, 262, 275, 285, 296, 307, 318, 315, 304, 293, 282, 273, 260, 246, 232, 217, 203, 189, 174, 160] pruned.
+2024-10-31|16:21:10 - Smallest Vessel (102) has radii: 2.4611912936023305e-06, Pruning Threshold is: 2.5e-06
+2024-10-31|16:21:10 - Vessel Pruned is: True
+2024-10-31|16:21:10 - Vessel 102 containing segments [1024, 1036, 1050, 1064, 1078, 1093, 1110, 1127, 1144, 1162, 1180, 1197, 1211, 1225, 1239, 1253, 1265, 1277, 1286, 1293, 1284, 1274, 1261, 1249, 1235, 1221, 1207] pruned.
+2024-10-31|16:21:10 - Smallest Vessel (106) has radii: 2.464041749785529e-06, Pruning Threshold is: 2.5e-06
+2024-10-31|16:21:10 - Vessel Pruned is: True
+2024-10-31|16:21:11 - Vessel 106 containing segments [1081, 1096, 1113, 1130, 1147, 1165, 1183, 1200, 1214, 1228, 1242, 1256, 1268, 1280, 1289, 1295, 1301, 1306, 1310, 1314, 1317, 1319, 1318, 1316, 1312, 1308, 1304, 1298] pruned.
+2024-10-31|16:21:11 - Smallest Vessel (30) has radii: 4.234595610544633e-06, Pruning Threshold is: 2.5e-06
+2024-10-31|16:21:11 - Vessel Pruned is: False
+2024-10-31|16:21:11 - Time to check for pruning: 0.9010422229766846
+2024-10-31|16:21:11 - Saving Adapted Growth at age 253
+2024-10-31|16:21:11 - Total Adaptation Time = 0.9749770164489746
+2024-10-31|16:21:53 - Inlet Pressure set to 4150.615243738829 Pa.
+2024-10-31|16:21:53 - ENDING ADAPTATION STEP 19
+2024-10-31|16:21:53 - Was there an adjustment: True
+2024-10-31|16:21:53 - Inlet Pressure set to 3986.268 Pa.
+2024-10-31|16:21:54 - Inlet Pressure set to 4150.615243738829 Pa.
+2024-10-31|16:21:54 - STARTING ADAPTATION STEP 20
+2024-10-31|16:22:33 - Total Visualisation Time = 0.00015306472778320312
+2024-10-31|16:22:33 - Mean time per Segment = 1.2464554379739668e-07
+2024-10-31|16:22:33 - Time to get wss: 0.02493882179260254
+2024-10-31|16:22:33 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_254.vtk
+2024-10-31|16:22:33 - Time to update Visualizer: 0.033641815185546875
+2024-10-31|16:22:33 - Time to do radial adjustments: 0.008070945739746094
+2024-10-31|16:22:33 - Smallest Vessel (30) has radii: 3.919678781773446e-06, Pruning Threshold is: 2.5e-06
+2024-10-31|16:22:33 - Vessel Pruned is: False
+2024-10-31|16:22:33 - Time to check for pruning: 0.02002716064453125
+2024-10-31|16:22:33 - Saving Adapted Growth at age 254
+2024-10-31|16:22:33 - Total Adaptation Time = 0.08667874336242676
+2024-10-31|16:22:40 - Inlet Pressure set to 4150.3361593053305 Pa.
+2024-10-31|16:22:40 - ENDING ADAPTATION STEP 20
+2024-10-31|16:22:40 - Was there an adjustment: True
+2024-10-31|16:22:40 - Inlet Pressure set to 3986.268 Pa.
+2024-10-31|16:22:41 - Inlet Pressure set to 4150.3361593053305 Pa.
+2024-10-31|16:22:41 - STARTING ADAPTATION STEP 21
+2024-10-31|16:23:25 - Total Visualisation Time = 0.00015592575073242188
+2024-10-31|16:23:25 - Mean time per Segment = 1.2697536704594616e-07
+2024-10-31|16:23:25 - Time to get wss: 0.025326251983642578
+2024-10-31|16:23:25 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_255.vtk
+2024-10-31|16:23:25 - Time to update Visualizer: 0.04031634330749512
+2024-10-31|16:23:25 - Time to do radial adjustments: 0.008108139038085938
+2024-10-31|16:23:25 - Smallest Vessel (30) has radii: 3.650551987347565e-06, Pruning Threshold is: 2.5e-06
+2024-10-31|16:23:25 - Vessel Pruned is: False
+2024-10-31|16:23:25 - Time to check for pruning: 0.020071744918823242
+2024-10-31|16:23:25 - Saving Adapted Growth at age 255
+2024-10-31|16:23:25 - Total Adaptation Time = 0.09382247924804688
+2024-10-31|16:23:32 - Inlet Pressure set to 4150.101280625168 Pa.
+2024-10-31|16:23:32 - ENDING ADAPTATION STEP 21
+2024-10-31|16:23:32 - Was there an adjustment: True
+2024-10-31|16:23:32 - Inlet Pressure set to 3986.268 Pa.
+2024-10-31|16:23:33 - Inlet Pressure set to 4150.101280625168 Pa.
+2024-10-31|16:23:33 - STARTING ADAPTATION STEP 22
+2024-10-31|16:24:15 - Total Visualisation Time = 0.00016427040100097656
+2024-10-31|16:24:15 - Mean time per Segment = 1.3377068485421545e-07
+2024-10-31|16:24:15 - Time to get wss: 0.02517247200012207
+2024-10-31|16:24:15 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_256.vtk
+2024-10-31|16:24:15 - Time to update Visualizer: 0.03888535499572754
+2024-10-31|16:24:15 - Time to do radial adjustments: 0.008038759231567383
+2024-10-31|16:24:15 - Smallest Vessel (30) has radii: 3.4215932430976148e-06, Pruning Threshold is: 2.5e-06
+2024-10-31|16:24:15 - Vessel Pruned is: False
+2024-10-31|16:24:15 - Time to check for pruning: 0.02009272575378418
+2024-10-31|16:24:15 - Saving Adapted Growth at age 256
+2024-10-31|16:24:15 - Total Adaptation Time = 0.09218931198120117
+2024-10-31|16:24:26 - Inlet Pressure set to 4149.775688963611 Pa.
+2024-10-31|16:24:26 - ENDING ADAPTATION STEP 22
+2024-10-31|16:24:26 - Was there an adjustment: True
+2024-10-31|16:24:26 - Inlet Pressure set to 3986.268 Pa.
+2024-10-31|16:24:27 - Inlet Pressure set to 4149.775688963611 Pa.
+2024-10-31|16:24:27 - STARTING ADAPTATION STEP 23
+2024-10-31|16:25:09 - Total Visualisation Time = 0.0003323554992675781
+2024-10-31|16:25:09 - Mean time per Segment = 2.7064780070649686e-07
+2024-10-31|16:25:09 - Time to get wss: 0.02539229393005371
+2024-10-31|16:25:09 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_257.vtk
+2024-10-31|16:25:09 - Time to update Visualizer: 0.039046525955200195
+2024-10-31|16:25:09 - Time to do radial adjustments: 0.008149147033691406
+2024-10-31|16:25:09 - Smallest Vessel (30) has radii: 3.2269793062543486e-06, Pruning Threshold is: 2.5e-06
+2024-10-31|16:25:09 - Vessel Pruned is: False
+2024-10-31|16:25:09 - Time to check for pruning: 0.02013564109802246
+2024-10-31|16:25:09 - Saving Adapted Growth at age 257
+2024-10-31|16:25:09 - Total Adaptation Time = 0.09272360801696777
+2024-10-31|16:25:16 - Inlet Pressure set to 4149.579989897609 Pa.
+2024-10-31|16:25:16 - ENDING ADAPTATION STEP 23
+2024-10-31|16:25:16 - Was there an adjustment: True
+2024-10-31|16:25:16 - Inlet Pressure set to 3986.268 Pa.
+2024-10-31|16:25:17 - Inlet Pressure set to 4149.579989897609 Pa.
+2024-10-31|16:25:17 - STARTING ADAPTATION STEP 24
+2024-10-31|16:25:57 - Total Visualisation Time = 0.0002486705780029297
+2024-10-31|16:25:57 - Mean time per Segment = 2.0250047068642484e-07
+2024-10-31|16:25:57 - Time to get wss: 0.025351285934448242
+2024-10-31|16:25:57 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_258.vtk
+2024-10-31|16:25:57 - Time to update Visualizer: 0.04433846473693848
+2024-10-31|16:25:57 - Time to do radial adjustments: 0.008083820343017578
+2024-10-31|16:25:57 - Smallest Vessel (30) has radii: 3.0631743150454495e-06, Pruning Threshold is: 2.5e-06
+2024-10-31|16:25:57 - Vessel Pruned is: False
+2024-10-31|16:25:57 - Time to check for pruning: 0.020010948181152344
+2024-10-31|16:25:57 - Saving Adapted Growth at age 258
+2024-10-31|16:25:57 - Total Adaptation Time = 0.09778451919555664
+2024-10-31|16:26:04 - Inlet Pressure set to 4149.4577256698185 Pa.
+2024-10-31|16:26:04 - ENDING ADAPTATION STEP 24
+2024-10-31|16:26:04 - Was there an adjustment: True
+2024-10-31|16:26:04 - Inlet Pressure set to 3986.268 Pa.
+2024-10-31|16:26:05 - Inlet Pressure set to 4149.4577256698185 Pa.
+2024-10-31|16:26:05 - STARTING ADAPTATION STEP 25
+2024-10-31|16:26:47 - Total Visualisation Time = 0.00035762786865234375
+2024-10-31|16:26:47 - Mean time per Segment = 2.9122790606868386e-07
+2024-10-31|16:26:47 - Time to get wss: 0.025454282760620117
+2024-10-31|16:26:47 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_259.vtk
+2024-10-31|16:26:47 - Time to update Visualizer: 0.03721761703491211
+2024-10-31|16:26:47 - Time to do radial adjustments: 0.00813150405883789
+2024-10-31|16:26:47 - Smallest Vessel (30) has radii: 2.925577280121753e-06, Pruning Threshold is: 2.5e-06
+2024-10-31|16:26:47 - Vessel Pruned is: False
+2024-10-31|16:26:47 - Time to check for pruning: 0.020127058029174805
+2024-10-31|16:26:47 - Saving Adapted Growth at age 259
+2024-10-31|16:26:47 - Total Adaptation Time = 0.09093046188354492
+2024-10-31|16:26:54 - Inlet Pressure set to 4149.35929117156 Pa.
+2024-10-31|16:26:54 - ENDING ADAPTATION STEP 25
+2024-10-31|16:26:54 - Was there an adjustment: True
+2024-10-31|16:26:54 - Inlet Pressure set to 3986.268 Pa.
+2024-10-31|16:26:55 - Inlet Pressure set to 4149.35929117156 Pa.
+2024-10-31|16:26:55 - STARTING ADAPTATION STEP 26
+2024-10-31|16:27:38 - Total Visualisation Time = 0.00018453598022460938
+2024-10-31|16:27:38 - Mean time per Segment = 1.5027359953144085e-07
+2024-10-31|16:27:38 - Time to get wss: 0.025299072265625
+2024-10-31|16:27:38 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_260.vtk
+2024-10-31|16:27:38 - Time to update Visualizer: 0.0414276123046875
+2024-10-31|16:27:38 - Time to do radial adjustments: 0.008231639862060547
+2024-10-31|16:27:38 - Smallest Vessel (30) has radii: 2.8099073126936313e-06, Pruning Threshold is: 2.5e-06
+2024-10-31|16:27:38 - Vessel Pruned is: False
+2024-10-31|16:27:38 - Time to check for pruning: 0.02034306526184082
+2024-10-31|16:27:38 - Saving Adapted Growth at age 260
+2024-10-31|16:27:38 - Total Adaptation Time = 0.09530138969421387
+2024-10-31|16:27:45 - Inlet Pressure set to 4149.279252317913 Pa.
+2024-10-31|16:27:45 - ENDING ADAPTATION STEP 26
+2024-10-31|16:27:45 - Was there an adjustment: True
+2024-10-31|16:27:45 - Inlet Pressure set to 3986.268 Pa.
+2024-10-31|16:27:46 - Inlet Pressure set to 4149.279252317913 Pa.
+2024-10-31|16:27:46 - STARTING ADAPTATION STEP 27
+2024-10-31|16:28:27 - Total Visualisation Time = 0.00017786026000976562
+2024-10-31|16:28:27 - Mean time per Segment = 1.4483734528482544e-07
+2024-10-31|16:28:27 - Time to get wss: 0.025637149810791016
+2024-10-31|16:28:27 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_261.vtk
+2024-10-31|16:28:27 - Time to update Visualizer: 0.03726601600646973
+2024-10-31|16:28:27 - Time to do radial adjustments: 0.008552789688110352
+2024-10-31|16:28:27 - Smallest Vessel (30) has radii: 2.712357863060848e-06, Pruning Threshold is: 2.5e-06
+2024-10-31|16:28:27 - Vessel Pruned is: False
+2024-10-31|16:28:27 - Time to check for pruning: 0.020895957946777344
+2024-10-31|16:28:27 - Saving Adapted Growth at age 261
+2024-10-31|16:28:27 - Total Adaptation Time = 0.09235191345214844
+2024-10-31|16:28:36 - Inlet Pressure set to 4149.2130848878005 Pa.
+2024-10-31|16:28:36 - ENDING ADAPTATION STEP 27
+2024-10-31|16:28:36 - Was there an adjustment: True
+2024-10-31|16:28:36 - Inlet Pressure set to 3986.268 Pa.
+2024-10-31|16:28:37 - Inlet Pressure set to 4149.2130848878005 Pa.
+2024-10-31|16:28:37 - STARTING ADAPTATION STEP 28
+2024-10-31|16:29:26 - Total Visualisation Time = 8.296966552734375e-05
+2024-10-31|16:29:26 - Mean time per Segment = 6.756487420793465e-08
+2024-10-31|16:29:26 - Time to get wss: 0.02839350700378418
+2024-10-31|16:29:26 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_262.vtk
+2024-10-31|16:29:26 - Time to update Visualizer: 0.03860187530517578
+2024-10-31|16:29:26 - Time to do radial adjustments: 0.00926828384399414
+2024-10-31|16:29:26 - Smallest Vessel (30) has radii: 2.6296704940311262e-06, Pruning Threshold is: 2.5e-06
+2024-10-31|16:29:26 - Vessel Pruned is: False
+2024-10-31|16:29:26 - Time to check for pruning: 0.0225374698638916
+2024-10-31|16:29:26 - Saving Adapted Growth at age 262
+2024-10-31|16:29:26 - Total Adaptation Time = 0.0988011360168457
+2024-10-31|16:29:33 - Inlet Pressure set to 4149.156256805484 Pa.
+2024-10-31|16:29:33 - ENDING ADAPTATION STEP 28
+2024-10-31|16:29:33 - Was there an adjustment: True
+2024-10-31|16:29:33 - Inlet Pressure set to 3986.268 Pa.
+2024-10-31|16:29:34 - Inlet Pressure set to 4149.156256805484 Pa.
+2024-10-31|16:29:34 - STARTING ADAPTATION STEP 29
+2024-10-31|16:30:28 - Total Visualisation Time = 0.00015115737915039062
+2024-10-31|16:30:28 - Mean time per Segment = 1.230923282983637e-07
+2024-10-31|16:30:28 - Time to get wss: 0.028536319732666016
+2024-10-31|16:30:28 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_263.vtk
+2024-10-31|16:30:28 - Time to update Visualizer: 0.042893171310424805
+2024-10-31|16:30:28 - Time to do radial adjustments: 0.009279012680053711
+2024-10-31|16:30:28 - Smallest Vessel (30) has radii: 2.5591296985838316e-06, Pruning Threshold is: 2.5e-06
+2024-10-31|16:30:28 - Vessel Pruned is: False
+2024-10-31|16:30:28 - Time to check for pruning: 0.022400379180908203
+2024-10-31|16:30:28 - Saving Adapted Growth at age 263
+2024-10-31|16:30:28 - Total Adaptation Time = 0.10310888290405273
+2024-10-31|16:30:37 - Inlet Pressure set to 4149.09560760975 Pa.
+2024-10-31|16:30:37 - ENDING ADAPTATION STEP 29
+2024-10-31|16:30:37 - Was there an adjustment: True
+2024-10-31|16:30:37 - Inlet Pressure set to 3986.268 Pa.
+2024-10-31|16:30:37 - Inlet Pressure set to 4149.09560760975 Pa.
+2024-10-31|16:30:37 - STARTING ADAPTATION STEP 30
+2024-10-31|16:31:31 - Total Visualisation Time = 8.726119995117188e-05
+2024-10-31|16:31:31 - Mean time per Segment = 7.105960908075886e-08
+2024-10-31|16:31:31 - Time to get wss: 0.028564453125
+2024-10-31|16:31:31 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_264.vtk
+2024-10-31|16:31:31 - Time to update Visualizer: 0.03736567497253418
+2024-10-31|16:31:31 - Time to do radial adjustments: 0.009333133697509766
+2024-10-31|16:31:31 - Smallest Vessel (30) has radii: 2.498527225257646e-06, Pruning Threshold is: 2.5e-06
+2024-10-31|16:31:31 - Vessel Pruned is: True
+2024-10-31|16:31:31 - Vessel 30 containing segments [253, 262, 271, 280, 290, 300, 311, 322, 332, 342, 351, 341, 331, 321, 310, 299, 289] pruned.
+2024-10-31|16:31:31 - Smallest Vessel (57) has radii: 4.592612187134533e-06, Pruning Threshold is: 2.5e-06
+2024-10-31|16:31:31 - Vessel Pruned is: False
+2024-10-31|16:31:31 - Time to check for pruning: 0.28846263885498047
+2024-10-31|16:31:31 - Saving Adapted Growth at age 264
+2024-10-31|16:31:32 - Total Adaptation Time = 0.3637259006500244
+2024-10-31|16:32:10 - Inlet Pressure set to 4148.270077345899 Pa.
+2024-10-31|16:32:10 - ENDING ADAPTATION STEP 30
+2024-10-31|16:32:10 - Was there an adjustment: True
+2024-10-31|16:32:10 - Inlet Pressure set to 3986.268 Pa.
+2024-10-31|16:32:11 - Inlet Pressure set to 4148.270077345899 Pa.
+2024-10-31|16:32:11 - STARTING ADAPTATION STEP 31
+2024-10-31|16:32:52 - Total Visualisation Time = 0.00016045570373535156
+2024-10-31|16:32:52 - Mean time per Segment = 1.3249851670962143e-07
+2024-10-31|16:32:52 - Time to get wss: 0.024854183197021484
+2024-10-31|16:32:52 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_265.vtk
+2024-10-31|16:32:52 - Time to update Visualizer: 0.04205155372619629
+2024-10-31|16:32:52 - Time to do radial adjustments: 0.00827646255493164
+2024-10-31|16:32:52 - Smallest Vessel (57) has radii: 4.592612187134533e-06, Pruning Threshold is: 2.5e-06
+2024-10-31|16:32:52 - Vessel Pruned is: False
+2024-10-31|16:32:52 - Time to check for pruning: 0.020238637924194336
+2024-10-31|16:32:52 - Saving Adapted Growth at age 265
+2024-10-31|16:32:52 - Total Adaptation Time = 0.09542083740234375
+2024-10-31|16:32:52 - ENDING ADAPTATION STEP 31
+2024-10-31|16:32:52 - Was there an adjustment: False
+2024-10-31|16:32:52 - Inlet Pressure set to 3986.268 Pa.
+2024-10-31|16:32:53 - Inlet Pressure set to 4148.270077345899 Pa.
+2024-10-31|16:32:53 - ###############################################################
+2024-10-31|16:32:53 - Beginning Picard for Haemodynamics and Haematocrit:
+2024-10-31|16:32:53 -   Maximum Iterations = 100
+2024-10-31|16:32:53 -   Haemodynamic Tolerance = 1e-08
+2024-10-31|16:32:53 -   Haemodynamic Relaxation = 0.9
+2024-10-31|16:32:53 -   Haematocrit Tolerance = 1e-08
+2024-10-31|16:32:53 -   Haematocrit Relaxation = 0.7
+2024-10-31|16:32:53 - ###############################################################
+2024-10-31|16:34:02 - ###############################################################
+2024-10-31|16:34:02 - Evaluating Momentum:
+2024-10-31|16:34:02 -   Haemodynamic Convergence: ['0.0169', '0.0859', '0.427', '0.348', '0.19', '0.157', '0.215', '0.324', '0.278', '0.267']
+2024-10-31|16:34:02 -   Haematocrit Convergence: ['0.00819', '0.481', '0.268', '0.166', '0.153', '0.275', '0.276', '0.353', '0.263', '0.2']
+2024-10-31|16:34:02 -   Haematocrit Capping: [False, False, False, False, False, False, False, False, False, False]
+2024-10-31|16:34:02 -   Should momentum be reduced: False
+2024-10-31|16:34:02 -   Tolerance to reach: 1e-08
+2024-10-31|16:34:02 -   Current Haemodynamic Value: 0.00132
+2024-10-31|16:34:02 -   Current Haematocrit Value: 0.000379
+2024-10-31|16:34:02 - ###############################################################
+2024-10-31|16:34:32 - ###############################################################
+2024-10-31|16:34:32 - Summary:
+2024-10-31|16:34:32 -   Iterations: 21
+2024-10-31|16:34:32 -   Norm of Haemodynamic Update = 6.31362e-09
+2024-10-31|16:34:32 -   Norm of Haematocrit Update = 8.58425e-09
+2024-10-31|16:34:32 -   Average Convergence Rate Haemodynamic: 0.270653
+2024-10-31|16:34:32 -   Average Convergence Rate Haematocrit: 0.306505
+2024-10-31|16:34:32 -   Total Computational Time: 98.8331 seconds
+2024-10-31|16:34:32 -   Haemodynamic Momentum reduced: 0 times
+2024-10-31|16:34:32 -   Haematocrit Momentum reduced: 0 times
+2024-10-31|16:34:32 - ###############################################################
+2024-10-31|16:34:32 - ###############################################################
+2024-10-31|16:34:32 - Beginning Picard for Oxygen:
+2024-10-31|16:34:32 -   Maximum Iterations = 200
+2024-10-31|16:34:32 -   Oxygen Tolerance = 1e-08
+2024-10-31|16:34:32 -   Oxygen Relaxation Rate = 0.85
+2024-10-31|16:34:32 - ###############################################################
+2024-10-31|16:35:56 - ###############################################################
+2024-10-31|16:35:56 - Evaluating Momentum:
+2024-10-31|16:35:56 -   Oxygen Convergence: ['0.0207', '0.00424', '0.728', '0.73', '0.764', '28.8', '0.0422', '0.98', '4.09', '0.241']
+2024-10-31|16:35:56 -   Should momentum be reduced: True
+2024-10-31|16:35:56 -   Tolerance to reach: 9.5e-09
+2024-10-31|16:35:56 -   Current Oxygen Value: 0.838
+2024-10-31|16:35:56 - ###############################################################
+2024-10-31|16:37:13 - ###############################################################
+2024-10-31|16:37:13 - Evaluating Momentum:
+2024-10-31|16:37:13 -   Oxygen Convergence: ['0.695', '0.62', '0.742', '1.24', '0.649', '2.29', '0.783', '0.387', '0.428', '0.529']
+2024-10-31|16:37:13 -   Should momentum be reduced: True
+2024-10-31|16:37:13 -   Tolerance to reach: 9.02e-09
+2024-10-31|16:37:13 -   Current Oxygen Value: 0.0341
+2024-10-31|16:37:13 - ###############################################################
+2024-10-31|16:38:31 - ###############################################################
+2024-10-31|16:38:31 - Evaluating Momentum:
+2024-10-31|16:38:31 -   Oxygen Convergence: ['0.478', '0.479', '0.361', '0.332', '0.386', '0.462', '0.509', '0.535', '0.55', '0.559']
+2024-10-31|16:38:31 -   Should momentum be reduced: False
+2024-10-31|16:38:31 -   Tolerance to reach: 9.02e-09
+2024-10-31|16:38:31 -   Current Oxygen Value: 1.4e-05
+2024-10-31|16:38:31 - ###############################################################
+2024-10-31|16:39:51 - ###############################################################
+2024-10-31|16:39:51 - Evaluating Momentum:
+2024-10-31|16:39:51 -   Oxygen Convergence: ['0.566', '0.57', '0.574', '0.576', '0.578', '0.579', '0.58', '0.581', '0.582', '0.583']
+2024-10-31|16:39:51 -   Should momentum be reduced: False
+2024-10-31|16:39:51 -   Tolerance to reach: 9.02e-09
+2024-10-31|16:39:51 -   Current Oxygen Value: 5.72e-08
+2024-10-31|16:39:51 - ###############################################################
+2024-10-31|16:40:24 - ###############################################################
+2024-10-31|16:40:24 - Summary:
+2024-10-31|16:40:24 -   Iterations: 45
+2024-10-31|16:40:24 -   norm_diff_otx = 6.38617e-09
+2024-10-31|16:40:24 -   norm_diff_ovx = 2.85009e-10
+2024-10-31|16:40:24 -   Average Convergence Rate Oxygen: 1.30677
+2024-10-31|16:40:24 -   Total Computational Time: 351.259 seconds
+2024-10-31|16:40:24 -   Momentum reduced: 2 times
+2024-10-31|16:40:24 - ###############################################################
+2024-10-31|16:40:24 - ###############################################################
+2024-10-31|16:40:24 - Beginning Picard for VEGF:
+2024-10-31|16:40:24 -   Maximum Iterations = 100
+2024-10-31|16:40:24 -   VEGF Tolerance = 1e-06
+2024-10-31|16:40:24 -   VEGF Relaxation Rate = 1
+2024-10-31|16:40:24 - ###############################################################
+2024-10-31|16:40:26 - ###############################################################
+2024-10-31|16:40:26 - Iteration 1:
+2024-10-31|16:40:26 -   norm_diff_vtx = 10000
+2024-10-31|16:40:26 -   Norm of VEGF Update = 10000
+2024-10-31|16:40:26 -   Convergence Rate VEGF = inf
+2024-10-31|16:40:26 - ###############################################################
+2024-10-31|16:40:28 - ###############################################################
+2024-10-31|16:40:28 - Iteration 2:
+2024-10-31|16:40:28 -   norm_diff_vtx = 0
+2024-10-31|16:40:28 -   Norm of VEGF Update = 0
+2024-10-31|16:40:28 -   Convergence Rate VEGF = 0
+2024-10-31|16:40:28 - ###############################################################
+2024-10-31|16:40:28 - ###############################################################
+2024-10-31|16:40:28 - Summary:
+2024-10-31|16:40:28 -   Iterations: 2
+2024-10-31|16:40:28 -   Average Convergence Rate VEGF: 0
+2024-10-31|16:40:28 -   Total Computational Time: 4.83058 seconds
+2024-10-31|16:40:28 - ###############################################################
+2024-10-31|16:40:31 - Saving 3D mesh (VEGF) to outputs/FLOW_VOLUME_TEST/ratio_1.8/tissue_results/case_188/getfem_full_tissue_ratio_1.8_266.vtk
+2024-10-31|16:40:31 - STARTING GROWTH STEP
+2024-10-31|16:40:43 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_266.vtk
+2024-10-31|16:40:48 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_267.vtk
+2024-10-31|16:40:53 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_268.vtk
+2024-10-31|16:40:55 - Killed Sprouts 1 and 0 for bad flow characteristic.
+2024-10-31|16:40:57 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_269.vtk
+2024-10-31|16:40:59 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_270.vtk
+2024-10-31|16:41:00 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_271.vtk
+2024-10-31|16:41:01 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_272.vtk
+2024-10-31|16:41:03 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_273.vtk
+2024-10-31|16:41:04 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_274.vtk
+2024-10-31|16:41:06 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_275.vtk
+2024-10-31|16:41:07 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_276.vtk
+2024-10-31|16:41:08 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_277.vtk
+2024-10-31|16:41:10 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_278.vtk
+2024-10-31|16:41:10 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_279.vtk
+2024-10-31|16:41:12 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_280.vtk
+2024-10-31|16:41:12 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_281.vtk
+2024-10-31|16:41:12 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_282.vtk
+2024-10-31|16:41:13 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_283.vtk
+2024-10-31|16:41:13 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_284.vtk
+2024-10-31|16:41:13 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_285.vtk
+2024-10-31|16:41:13 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_286.vtk
+2024-10-31|16:41:14 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_287.vtk
+2024-10-31|16:41:14 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_288.vtk
+2024-10-31|16:41:14 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_289.vtk
+2024-10-31|16:41:14 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_290.vtk
+2024-10-31|16:41:15 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_291.vtk
+2024-10-31|16:41:15 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_292.vtk
+2024-10-31|16:41:15 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_293.vtk
+2024-10-31|16:41:15 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_294.vtk
+2024-10-31|16:41:16 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_295.vtk
+2024-10-31|16:41:16 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_296.vtk
+2024-10-31|16:41:17 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_297.vtk
+2024-10-31|16:41:20 - Time for Growth = 32.738303899765015
+2024-10-31|16:41:20 - Time for Visualization = 1.3306787014007568
+2024-10-31|16:41:20 - Total Time = 36.76278638839722
+2024-10-31|16:42:16 - Inlet Pressure set to 4186.263061598541 Pa.
+2024-10-31|16:42:16 - 
+        Tree Information:
+          Number of Nodes: 1364
+          Number of Segments: 1406
+          Number of Junctions: 1361
+          Tree Age: 0
+        
+2024-10-31|16:42:16 - Inlet Pressure set to 3986.268 Pa.
+2024-10-31|16:42:18 - Inlet Pressure set to 4186.263061598541 Pa.
+2024-10-31|16:42:18 - ENDING GROWTH STEP
+2024-10-31|16:42:19 - ###############################################################
+2024-10-31|16:42:19 - Beginning Picard for Haemodynamics and Haematocrit:
+2024-10-31|16:42:19 -   Maximum Iterations = 100
+2024-10-31|16:42:19 -   Haemodynamic Tolerance = 1e-08
+2024-10-31|16:42:19 -   Haemodynamic Relaxation = 0.9
+2024-10-31|16:42:19 -   Haematocrit Tolerance = 1e-08
+2024-10-31|16:42:19 -   Haematocrit Relaxation = 0.7
+2024-10-31|16:42:19 - ###############################################################
+2024-10-31|16:43:41 - ###############################################################
+2024-10-31|16:43:41 - Evaluating Momentum:
+2024-10-31|16:43:41 -   Haemodynamic Convergence: ['0.0207', '0.129', '0.429', '0.317', '0.221', '0.22', '0.321', '0.349', '0.362', '0.394']
+2024-10-31|16:43:41 -   Haematocrit Convergence: ['0.0139', '0.458', '0.798', '0.176', '0.27', '0.315', '0.333', '0.347', '0.36', '0.369']
+2024-10-31|16:43:41 -   Haematocrit Capping: [False, False, False, False, False, False, False, False, False, False]
+2024-10-31|16:43:41 -   Should momentum be reduced: False
+2024-10-31|16:43:41 -   Tolerance to reach: 1e-08
+2024-10-31|16:43:41 -   Current Haemodynamic Value: 0.0114
+2024-10-31|16:43:41 -   Current Haematocrit Value: 0.0116
+2024-10-31|16:43:41 - ###############################################################
+2024-10-31|16:44:12 - ###############################################################
+2024-10-31|16:44:12 - Evaluating Momentum:
+2024-10-31|16:44:12 -   Haemodynamic Convergence: ['0.401', '0.394', '0.39', '0.393', '0.395', '0.395', '0.395', '0.394', '0.395', '0.395']
+2024-10-31|16:44:12 -   Haematocrit Convergence: ['0.374', '0.377', '0.378', '0.382', '0.397', '0.401', '0.4', '0.399', '0.398', '0.398']
+2024-10-31|16:44:12 -   Haematocrit Capping: [False, False, False, False, False, False, False, False, False, False]
+2024-10-31|16:44:12 -   Should momentum be reduced: False
+2024-10-31|16:44:12 -   Tolerance to reach: 1e-08
+2024-10-31|16:44:12 -   Current Haemodynamic Value: 1.04e-06
+2024-10-31|16:44:12 -   Current Haematocrit Value: 9.52e-07
+2024-10-31|16:44:12 - ###############################################################
+2024-10-31|16:44:32 - ###############################################################
+2024-10-31|16:44:32 - Summary:
+2024-10-31|16:44:32 -   Iterations: 27
+2024-10-31|16:44:32 -   Norm of Haemodynamic Update = 8.44539e-09
+2024-10-31|16:44:32 -   Norm of Haematocrit Update = 1.09265e-08
+2024-10-31|16:44:32 -   Average Convergence Rate Haemodynamic: 0.365149
+2024-10-31|16:44:32 -   Average Convergence Rate Haematocrit: 0.396121
+2024-10-31|16:44:32 -   Total Computational Time: 132.327 seconds
+2024-10-31|16:44:32 -   Haemodynamic Momentum reduced: 0 times
+2024-10-31|16:44:32 -   Haematocrit Momentum reduced: 0 times
+2024-10-31|16:44:32 - ###############################################################
+2024-10-31|16:44:32 - ###############################################################
+2024-10-31|16:44:32 - Beginning Picard for Oxygen:
+2024-10-31|16:44:32 -   Maximum Iterations = 200
+2024-10-31|16:44:32 -   Oxygen Tolerance = 1e-08
+2024-10-31|16:44:32 -   Oxygen Relaxation Rate = 0.85
+2024-10-31|16:44:32 - ###############################################################
+2024-10-31|16:46:08 - ###############################################################
+2024-10-31|16:46:08 - Evaluating Momentum:
+2024-10-31|16:46:08 -   Oxygen Convergence: ['8.35e-05', '0.699', '3.05', '0.234', '1.93', '0.481', '0.755', '0.814', '1.02', '1.2']
+2024-10-31|16:46:08 -   Should momentum be reduced: True
+2024-10-31|16:46:08 -   Tolerance to reach: 9.5e-09
+2024-10-31|16:46:08 -   Current Oxygen Value: 0.584
+2024-10-31|16:46:08 - ###############################################################
+2024-10-31|16:47:33 - ###############################################################
+2024-10-31|16:47:33 - Evaluating Momentum:
+2024-10-31|16:47:33 -   Oxygen Convergence: ['0.767', '0.449', '0.466', '0.508', '0.845', '1.84', '0.48', '0.278', '0.326', '0.357']
+2024-10-31|16:47:33 -   Should momentum be reduced: True
+2024-10-31|16:47:33 -   Tolerance to reach: 9.02e-09
+2024-10-31|16:47:33 -   Current Oxygen Value: 0.00114
+2024-10-31|16:47:33 - ###############################################################
+2024-10-31|16:48:55 - ###############################################################
+2024-10-31|16:48:55 - Evaluating Momentum:
+2024-10-31|16:48:55 -   Oxygen Convergence: ['0.394', '0.476', '0.497', '0.511', '0.522', '0.53', '0.536', '0.541', '0.546', '0.55']
+2024-10-31|16:48:55 -   Should momentum be reduced: False
+2024-10-31|16:48:55 -   Tolerance to reach: 9.02e-09
+2024-10-31|16:48:55 -   Current Oxygen Value: 1.32e-06
+2024-10-31|16:48:55 - ###############################################################
+2024-10-31|16:50:08 - ###############################################################
+2024-10-31|16:50:08 - Summary:
+2024-10-31|16:50:08 -   Iterations: 40
+2024-10-31|16:50:08 -   norm_diff_otx = 7.63616e-09
+2024-10-31|16:50:08 -   norm_diff_ovx = 2.39189e-10
+2024-10-31|16:50:08 -   Average Convergence Rate Oxygen: 0.684756
+2024-10-31|16:50:08 -   Total Computational Time: 336.641 seconds
+2024-10-31|16:50:08 -   Momentum reduced: 2 times
+2024-10-31|16:50:08 - ###############################################################
+2024-10-31|16:50:08 - ###############################################################
+2024-10-31|16:50:08 - Beginning Picard for VEGF:
+2024-10-31|16:50:08 -   Maximum Iterations = 100
+2024-10-31|16:50:08 -   VEGF Tolerance = 1e-06
+2024-10-31|16:50:08 -   VEGF Relaxation Rate = 1
+2024-10-31|16:50:08 - ###############################################################
+2024-10-31|16:50:10 - ###############################################################
+2024-10-31|16:50:10 - Iteration 1:
+2024-10-31|16:50:10 -   norm_diff_vtx = 10000
+2024-10-31|16:50:10 -   Norm of VEGF Update = 10000
+2024-10-31|16:50:10 -   Convergence Rate VEGF = inf
+2024-10-31|16:50:10 - ###############################################################
+2024-10-31|16:50:12 - ###############################################################
+2024-10-31|16:50:12 - Iteration 2:
+2024-10-31|16:50:12 -   norm_diff_vtx = 0
+2024-10-31|16:50:12 -   Norm of VEGF Update = 0
+2024-10-31|16:50:12 -   Convergence Rate VEGF = 0
+2024-10-31|16:50:12 - ###############################################################
+2024-10-31|16:50:12 - ###############################################################
+2024-10-31|16:50:12 - Summary:
+2024-10-31|16:50:12 -   Iterations: 2
+2024-10-31|16:50:12 -   Average Convergence Rate VEGF: 0
+2024-10-31|16:50:12 -   Total Computational Time: 4.04334 seconds
+2024-10-31|16:50:12 - ###############################################################
+2024-10-31|16:50:14 - Saving 3D mesh (VEGF) to outputs/FLOW_VOLUME_TEST/ratio_1.8/tissue_results/case_188/getfem_full_tissue_ratio_1.8_297.vtk
+2024-10-31|16:50:14 - STARTING GROWTH STEP
+2024-10-31|16:50:32 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_297.vtk
+2024-10-31|16:50:36 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_298.vtk
+2024-10-31|16:50:39 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_299.vtk
+2024-10-31|16:50:40 - Killed Sprouts 21 and 14 for bad flow characteristic.
+2024-10-31|16:50:41 - Killed Sprouts 1 and 0 for bad flow characteristic.
+2024-10-31|16:50:42 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_300.vtk
+2024-10-31|16:50:45 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_301.vtk
+2024-10-31|16:50:48 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_302.vtk
+2024-10-31|16:50:49 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_303.vtk
+2024-10-31|16:50:51 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_304.vtk
+2024-10-31|16:50:52 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_305.vtk
+2024-10-31|16:50:53 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_306.vtk
+2024-10-31|16:50:54 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_307.vtk
+2024-10-31|16:50:54 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_308.vtk
+2024-10-31|16:50:55 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_309.vtk
+2024-10-31|16:50:55 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_310.vtk
+2024-10-31|16:50:55 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_311.vtk
+2024-10-31|16:50:56 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_312.vtk
+2024-10-31|16:50:56 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_313.vtk
+2024-10-31|16:50:57 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_314.vtk
+2024-10-31|16:50:57 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_315.vtk
+2024-10-31|16:50:58 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_316.vtk
+2024-10-31|16:50:59 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_317.vtk
+2024-10-31|16:51:02 - Time for Growth = 26.503978729248047
+2024-10-31|16:51:02 - Time for Visualization = 0.5986554622650146
+2024-10-31|16:51:02 - Total Time = 30.47134494781494
+2024-10-31|16:52:18 - Inlet Pressure set to 4219.678832540645 Pa.
+2024-10-31|16:52:18 - 
+        Tree Information:
+          Number of Nodes: 1547
+          Number of Segments: 1599
+          Number of Junctions: 1544
+          Tree Age: 0
+        
+2024-10-31|16:52:18 - Inlet Pressure set to 3986.268 Pa.
+2024-10-31|16:52:20 - Inlet Pressure set to 4219.678832540645 Pa.
+2024-10-31|16:52:20 - ENDING GROWTH STEP
+2024-10-31|16:52:21 - ###############################################################
+2024-10-31|16:52:21 - Beginning Picard for Haemodynamics and Haematocrit:
+2024-10-31|16:52:21 -   Maximum Iterations = 100
+2024-10-31|16:52:21 -   Haemodynamic Tolerance = 1e-08
+2024-10-31|16:52:21 -   Haemodynamic Relaxation = 0.9
+2024-10-31|16:52:21 -   Haematocrit Tolerance = 1e-08
+2024-10-31|16:52:21 -   Haematocrit Relaxation = 0.7
+2024-10-31|16:52:21 - ###############################################################
+2024-10-31|16:54:06 - ###############################################################
+2024-10-31|16:54:06 - Evaluating Momentum:
+2024-10-31|16:54:06 -   Haemodynamic Convergence: ['0.0266', '0.103', '0.462', '0.298', '0.204', '0.221', '0.284', '0.328', '0.29', '0.306']
+2024-10-31|16:54:06 -   Haematocrit Convergence: ['0.0176', '0.492', '0.281', '0.277', '0.326', '0.327', '0.327', '0.324', '0.363', '0.371']
+2024-10-31|16:54:06 -   Haematocrit Capping: [False, False, False, False, False, False, False, False, False, False]
+2024-10-31|16:54:06 -   Should momentum be reduced: False
+2024-10-31|16:54:06 -   Tolerance to reach: 1e-08
+2024-10-31|16:54:06 -   Current Haemodynamic Value: 0.00562
+2024-10-31|16:54:06 -   Current Haematocrit Value: 0.0102
+2024-10-31|16:54:06 - ###############################################################
+2024-10-31|16:54:37 - ###############################################################
+2024-10-31|16:54:37 - Evaluating Momentum:
+2024-10-31|16:54:37 -   Haemodynamic Convergence: ['0.385', '0.407', '0.421', '0.433', '0.428', '0.425', '0.425', '0.423', '0.423', '0.425']
+2024-10-31|16:54:37 -   Haematocrit Convergence: ['0.379', '0.389', '0.396', '0.401', '0.406', '0.41', '0.415', '0.417', '0.418', '0.423']
+2024-10-31|16:54:37 -   Haematocrit Capping: [False, False, False, False, False, False, False, False, False, False]
+2024-10-31|16:54:37 -   Should momentum be reduced: False
+2024-10-31|16:54:37 -   Tolerance to reach: 1e-08
+2024-10-31|16:54:37 -   Current Haemodynamic Value: 9.47e-07
+2024-10-31|16:54:37 -   Current Haematocrit Value: 1.22e-06
+2024-10-31|16:54:37 - ###############################################################
+2024-10-31|16:55:11 - ###############################################################
+2024-10-31|16:55:11 - Evaluating Momentum:
+2024-10-31|16:55:11 -   Haemodynamic Convergence: ['0.429', '0.42', '0.48', '0.434', '0.539', '1.19', '0.546', '1.31', '0.731', '1.22']
+2024-10-31|16:55:11 -   Haematocrit Convergence: ['0.416', '0.441', '0.424', '0.478', '0.758', '0.552', '1.06', '0.712', '1.22', '1.03']
+2024-10-31|16:55:11 -   Haematocrit Capping: [False, False, False, False, False, False, False, False, False, False]
+2024-10-31|16:55:11 -   Should momentum be reduced: True
+2024-10-31|16:55:11 -   Tolerance to reach: 9.5e-09
+2024-10-31|16:55:11 -   Current Haemodynamic Value: 1.46e-08
+2024-10-31|16:55:11 -   Current Haematocrit Value: 1.8e-08
+2024-10-31|16:55:11 - ###############################################################
+2024-10-31|16:55:30 - ###############################################################
+2024-10-31|16:55:30 - Summary:
+2024-10-31|16:55:30 -   Iterations: 37
+2024-10-31|16:55:30 -   Norm of Haemodynamic Update = 7.81912e-09
+2024-10-31|16:55:30 -   Norm of Haematocrit Update = 1.19099e-08
+2024-10-31|16:55:30 -   Average Convergence Rate Haemodynamic: 0.552034
+2024-10-31|16:55:30 -   Average Convergence Rate Haematocrit: 0.561883
+2024-10-31|16:55:30 -   Total Computational Time: 188.137 seconds
+2024-10-31|16:55:30 -   Haemodynamic Momentum reduced: 1 times
+2024-10-31|16:55:30 -   Haematocrit Momentum reduced: 1 times
+2024-10-31|16:55:30 - ###############################################################
+2024-10-31|16:55:30 - ###############################################################
+2024-10-31|16:55:30 - Beginning Picard for Oxygen:
+2024-10-31|16:55:30 -   Maximum Iterations = 200
+2024-10-31|16:55:30 -   Oxygen Tolerance = 1e-08
+2024-10-31|16:55:30 -   Oxygen Relaxation Rate = 0.85
+2024-10-31|16:55:30 - ###############################################################
+2024-10-31|16:57:10 - ###############################################################
+2024-10-31|16:57:10 - Evaluating Momentum:
+2024-10-31|16:57:10 -   Oxygen Convergence: ['0.000619', '0.0931', '1.2', '0.7', '1.53', '1.58', '0.37', '1.85', '0.551', '0.511']
+2024-10-31|16:57:10 -   Should momentum be reduced: True
+2024-10-31|16:57:10 -   Tolerance to reach: 9.5e-09
+2024-10-31|16:57:10 -   Current Oxygen Value: 0.452
+2024-10-31|16:57:10 - ###############################################################
+2024-10-31|16:58:45 - ###############################################################
+2024-10-31|16:58:45 - Evaluating Momentum:
+2024-10-31|16:58:45 -   Oxygen Convergence: ['0.457', '0.266', '0.815', '0.279', '0.346', '0.449', '0.519', '0.536', '0.543', '0.547']
+2024-10-31|16:58:45 -   Should momentum be reduced: False
+2024-10-31|16:58:45 -   Tolerance to reach: 9.5e-09
+2024-10-31|16:58:45 -   Current Oxygen Value: 0.000161
+2024-10-31|16:58:45 - ###############################################################
+2024-10-31|17:00:16 - ###############################################################
+2024-10-31|17:00:16 - Evaluating Momentum:
+2024-10-31|17:00:16 -   Oxygen Convergence: ['0.55', '0.552', '0.554', '0.555', '0.556', '0.557', '0.558', '0.559', '0.559', '0.56']
+2024-10-31|17:00:16 -   Should momentum be reduced: False
+2024-10-31|17:00:16 -   Tolerance to reach: 9.5e-09
+2024-10-31|17:00:16 -   Current Oxygen Value: 4.52e-07
+2024-10-31|17:00:16 - ###############################################################
+2024-10-31|17:01:22 - ###############################################################
+2024-10-31|17:01:22 - Summary:
+2024-10-31|17:01:22 -   Iterations: 38
+2024-10-31|17:01:22 -   norm_diff_otx = 7.82103e-09
+2024-10-31|17:01:22 -   norm_diff_ovx = 1.98134e-10
+2024-10-31|17:01:22 -   Average Convergence Rate Oxygen: 0.611998
+2024-10-31|17:01:22 -   Total Computational Time: 352.643 seconds
+2024-10-31|17:01:22 -   Momentum reduced: 1 times
+2024-10-31|17:01:22 - ###############################################################
+2024-10-31|17:01:22 - ###############################################################
+2024-10-31|17:01:22 - Beginning Picard for VEGF:
+2024-10-31|17:01:22 -   Maximum Iterations = 100
+2024-10-31|17:01:22 -   VEGF Tolerance = 1e-06
+2024-10-31|17:01:22 -   VEGF Relaxation Rate = 1
+2024-10-31|17:01:22 - ###############################################################
+2024-10-31|17:01:24 - ###############################################################
+2024-10-31|17:01:24 - Iteration 1:
+2024-10-31|17:01:24 -   norm_diff_vtx = 10000
+2024-10-31|17:01:24 -   Norm of VEGF Update = 10000
+2024-10-31|17:01:24 -   Convergence Rate VEGF = inf
+2024-10-31|17:01:24 - ###############################################################
+2024-10-31|17:01:26 - ###############################################################
+2024-10-31|17:01:26 - Iteration 2:
+2024-10-31|17:01:26 -   norm_diff_vtx = 0
+2024-10-31|17:01:26 -   Norm of VEGF Update = 0
+2024-10-31|17:01:26 -   Convergence Rate VEGF = 0
+2024-10-31|17:01:26 - ###############################################################
+2024-10-31|17:01:26 - ###############################################################
+2024-10-31|17:01:26 - Summary:
+2024-10-31|17:01:26 -   Iterations: 2
+2024-10-31|17:01:26 -   Average Convergence Rate VEGF: 0
+2024-10-31|17:01:26 -   Total Computational Time: 3.92883 seconds
+2024-10-31|17:01:26 - ###############################################################
+2024-10-31|17:01:28 - Saving 3D mesh (VEGF) to outputs/FLOW_VOLUME_TEST/ratio_1.8/tissue_results/case_188/getfem_full_tissue_ratio_1.8_317.vtk
+2024-10-31|17:01:28 - STARTING GROWTH STEP
+2024-10-31|17:01:50 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_317.vtk
+2024-10-31|17:01:53 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_318.vtk
+2024-10-31|17:01:56 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_319.vtk
+2024-10-31|17:01:57 - Killed Sprouts 1 and 0 for bad flow characteristic.
+2024-10-31|17:01:59 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_320.vtk
+2024-10-31|17:02:01 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_321.vtk
+2024-10-31|17:02:02 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_322.vtk
+2024-10-31|17:02:04 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_323.vtk
+2024-10-31|17:02:05 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_324.vtk
+2024-10-31|17:02:06 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_325.vtk
+2024-10-31|17:02:07 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_326.vtk
+2024-10-31|17:02:08 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_327.vtk
+2024-10-31|17:02:09 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_328.vtk
+2024-10-31|17:02:09 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_329.vtk
+2024-10-31|17:02:10 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_330.vtk
+2024-10-31|17:02:11 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_331.vtk
+2024-10-31|17:02:12 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_332.vtk
+2024-10-31|17:02:13 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_333.vtk
+2024-10-31|17:02:13 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_334.vtk
+2024-10-31|17:02:13 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_335.vtk
+2024-10-31|17:02:14 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_336.vtk
+2024-10-31|17:02:14 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_337.vtk
+2024-10-31|17:02:15 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_338.vtk
+2024-10-31|17:02:15 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_339.vtk
+2024-10-31|17:02:15 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_340.vtk
+2024-10-31|17:02:15 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_341.vtk
+2024-10-31|17:02:15 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_342.vtk
+2024-10-31|17:02:16 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_343.vtk
+2024-10-31|17:02:17 - Saved file to outputs/FLOW_VOLUME_TEST/ratio_1.8/test_metrics/case_188/growth_344.vtk
