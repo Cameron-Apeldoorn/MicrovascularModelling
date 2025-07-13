@@ -1,4 +1,0 @@
-Traceback (most recent call last):
-  File "/hpc/cape764/Git-for-project/MicrovascularModelling/config_runner_test.py", line 3, in <module>
-    from classes.MatrixHandlerClasses import MatrixHandler1D, MatrixSolver1D, MatrixHandler3D, MatrixSolver3D, Iterator1D3D
-ImportError: cannot import name 'MatrixHandler1D' from 'classes.MatrixHandlerClasses' (/hpc/cape764/Git-for-project/MicrovascularModelling/classes/MatrixHandlerClasses.py)

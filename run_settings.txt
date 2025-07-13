@@ -1,5 +1,0 @@
-max_instances=10
-program_name="test_min6.py"
-sub_config_files=(
-  "single_growth"
-)
