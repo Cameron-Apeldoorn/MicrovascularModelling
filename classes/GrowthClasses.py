@@ -2316,11 +2316,11 @@ class GrowthHandler():
             while resolve_anastomosis:
                 i+=1
                 resolve_anastomosis = self.run_anastomosis_candidate_checks()
-                self.logger.log(f"CHECK num {i}")
+                # self.logger.log(f"CHECK num {i}")
                 if resolve_anastomosis:
                     # while len(self.anastomosis_pairs) > 0:
                     pair = self.anastomosis_pairs.popitem()[-1]
-                    self.logger.log(f"Pair = {pair}")
+                    # self.logger.log(f"Pair = {pair}")
                     self.resolve_anastomosis_process(pair)
                     # self.tree._set_node_and_segement_numbers_by_bfs()
         
