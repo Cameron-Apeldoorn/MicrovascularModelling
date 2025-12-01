@@ -103,8 +103,8 @@ def main():
 
     # Or Run until a target global oxygen level is reached
     current_o2 = 0
-    target_o2 = 0.075 # SET YOUR TARGET GLOBAL OXYGEN LEVEL HERE
-    o2_wiggle_room = 0.005 # SET YOUR WIGGLE ROOM HERE
+    target_o2 = 0.0003 # SET YOUR TARGET GLOBAL OXYGEN LEVEL HERE (mLO2/cm3)
+    o2_wiggle_room = 0.00005 # SET YOUR WIGGLE ROOM HERE
     max_loops = 10
     loops = 0
     while (current_o2 < (target_o2 - o2_wiggle_room) or current_o2 > (target_o2 + o2_wiggle_room)) and loops < max_loops:
