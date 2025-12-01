@@ -3532,6 +3532,7 @@ class GrowthHandler():
         vessel_oxygen = {}
         vessel_flow = {}
         associated_vessels,_ = self.get_vessels_from_segments()
+        self._get_growth_info()
         oxygen_solution = self.mat_handler.solution_oxygen["ovx"]
         node_point_ref = self.getfem_handler_1D.node_point_ref
         
